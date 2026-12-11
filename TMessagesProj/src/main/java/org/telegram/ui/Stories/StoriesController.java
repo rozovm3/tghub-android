@@ -1345,6 +1345,7 @@ public class StoriesController {
             TL_stories.TL_stories_readStories req = new TL_stories.TL_stories_readStories();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.max_id = storyItem.id;
+            if (!org.telegram.tghub.TGHubGhostMode.getInstance(currentAccount).dontReadStories()) // TGHub: Ghost Mode
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesReadUpdated);
             return true;
@@ -3773,6 +3774,7 @@ public class StoriesController {
             TL_stories.TL_stories_incrementStoryViews req = new TL_stories.TL_stories_incrementStoryViews();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.id.add(storyId);
+            if (!org.telegram.tghub.TGHubGhostMode.getInstance(currentAccount).dontReadStories()) // TGHub: Ghost Mode
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {});
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesReadUpdated);
             return true;
