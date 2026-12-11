@@ -265,7 +265,9 @@ def getProps(String propName) {
         return "";
     }
 }
-apply plugin: 'com.google.gms.google-services'
+// TGHub: no google-services, so no Firebase project: Telegram's google-services.json is for its own app ids.
+// apply plugin: 'com.google.gms.google-services'
+apply from: rootProject.file('tghub.gradle') // TGHub
 
 task checkVisibility {
     doFirst {

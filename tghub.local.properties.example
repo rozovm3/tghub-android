@@ -1,0 +1,13 @@
+# TGHub: copy to tghub.local.properties (git-ignored) and fill in. Never commit the copy.
+
+# From https://my.telegram.org > API development tools.
+TGHUB_API_ID=
+TGHUB_API_HASH=
+
+# Optional: your signing key, kept outside the repo. Without it debug builds are signed with
+# Android's standard debug key and release builds are unsigned.
+# Use forward slashes in the path, e.g. C:/Users/you/keys/tghub.jks
+TGHUB_KEYSTORE_FILE=
+TGHUB_KEYSTORE_PASSWORD=
+TGHUB_KEY_ALIAS=
+TGHUB_KEY_PASSWORD=

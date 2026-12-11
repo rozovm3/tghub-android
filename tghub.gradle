@@ -1,0 +1,53 @@
+// TGHub: our build settings, applied at the end of TMessagesProj/build.gradle and
+// TMessagesProj_App/build.gradle.
+//
+// The api_id/api_hash and the signing key are the owner's and live only on their computer:
+// tghub.local.properties in the repo root (git-ignored; tghub.local.properties.example shows the
+// keys). Without the file the build still works: api_id 0 (no login possible, Telegram's own
+// keys are never built in) and the debug build is signed with Android's standard debug key.
+
+def tghubLocalFile = rootProject.file('tghub.local.properties')
+def tghubProps = new Properties()
+if (tghubLocalFile.exists()) {
+    tghubLocalFile.withReader('UTF-8') { tghubProps.load(it) }
+}
+def tghubLocal = { String key -> (tghubProps.getProperty(key) ?: '').trim() }
+
+if (plugins.hasPlugin('com.android.library')) {
+    def apiId = tghubLocal('TGHUB_API_ID')
+    def apiHash = tghubLocal('TGHUB_API_HASH')
+    if (!apiId.isInteger() || !apiHash.matches('[0-9a-f]{32}')) {
+        logger.warn('TGHub: no TGHUB_API_ID / TGHUB_API_HASH in tghub.local.properties: the app will not be able to log in.')
+        apiId = '0'
+        apiHash = ''
+    }
+    android.defaultConfig.buildConfigField 'int', 'TGHUB_API_ID', apiId
+    android.defaultConfig.buildConfigField 'String', 'TGHUB_API_HASH', '"' + apiHash + '"'
+}
+
+if (plugins.hasPlugin('com.android.application')) {
+    def keystore = tghubLocal('TGHUB_KEYSTORE_FILE')
+    if (keystore) {
+        // The owner's key signs every build type.
+        ['debug', 'release'].each { name ->
+            def config = android.signingConfigs.getByName(name)
+            config.storeFile = file(keystore)
+            config.storePassword = tghubLocal('TGHUB_KEYSTORE_PASSWORD')
+            config.keyAlias = tghubLocal('TGHUB_KEY_ALIAS')
+            config.keyPassword = tghubLocal('TGHUB_KEY_PASSWORD')
+        }
+    } else {
+        // Not the repo's shared keystore: debug is signed with Android's standard debug key
+        // (~/.android/debug.keystore, made by the build), release is left unsigned.
+        def debug = android.signingConfigs.getByName('debug')
+        debug.storeFile = new File(System.getProperty('user.home'), '.android/debug.keystore')
+        debug.storePassword = 'android'
+        debug.keyAlias = 'androiddebugkey'
+        debug.keyPassword = 'android'
+        android.buildTypes.each { type ->
+            if (type.name != 'debug') {
+                type.signingConfig = null
+            }
+        }
+    }
+}
