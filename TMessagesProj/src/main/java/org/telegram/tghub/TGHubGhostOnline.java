@@ -18,8 +18,8 @@ public final class TGHubGhostOnline {
         return TGHubGhostMode.getInstance(account).dontSendOnline();
     }
 
-    /** Turned on while the app is open: one offline, so the account does not stay online. */
-    static void onEnabled(int account) {
+    /** One "offline": "Don't send online" turned on while the app is open, "Go offline automatically". */
+    static void sendOffline(int account) {
         final TL_account.updateStatus req = new TL_account.updateStatus();
         req.offline = true;
         ConnectionsManager.getInstance(account).sendRequest(req, null);

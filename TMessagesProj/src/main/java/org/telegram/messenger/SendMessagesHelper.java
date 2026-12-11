@@ -2247,6 +2247,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (messages == null || messages.isEmpty()) {
             return 0;
         }
+        { // TGHub: Ghost Mode, "Send without sound" and "Use scheduled messages" for forwarded messages
+            final boolean tghubNotify = org.telegram.tghub.TGHubGhostActions.forwardNotify(currentAccount, peer, notify);
+            final int tghubScheduleDate = org.telegram.tghub.TGHubGhostActions.forwardScheduleDate(currentAccount, peer, scheduleDate, payStars);
+            if (tghubNotify != notify || tghubScheduleDate != scheduleDate) {
+                return sendMessage(messages, peer, forwardFromMyName, hideCaption, tghubNotify, tghubScheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
+            }
+            org.telegram.tghub.TGHubGhostActions.afterSend(currentAccount, peer, replyToTopMsg);
+        }
         int sendResult = 0;
         long myId = getUserConfig().getClientUserId();
         boolean isChannel = false;
@@ -4003,6 +4011,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (messageObject == null || parentFragment == null) {
             return;
         }
+        org.telegram.tghub.TGHubGhostActions.afterReaction(currentAccount, messageObject, visibleReactions); // TGHub: Ghost Mode
         TLRPC.TL_messages_sendReaction req = new TLRPC.TL_messages_sendReaction();
         if (messageObject.messageOwner.isThreadMessage && messageObject.messageOwner.fwd_from != null) {
             req.peer = getMessagesController().getInputPeer(messageObject.getFromChatId());
@@ -4440,6 +4449,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public void sendMessage(SendMessageParams sendMessageParams) {
+        org.telegram.tghub.TGHubGhostActions.beforeSend(currentAccount, sendMessageParams); // TGHub: Ghost Mode
         final SendMessageChatArguments sendMessageChatArguments = sendMessageParams.sendMessageChatArguments != null ?
                 sendMessageParams.sendMessageChatArguments : SendMessageChatArguments.EMPTY;
         String message = sendMessageParams.message;
