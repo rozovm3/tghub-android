@@ -100,6 +100,9 @@ public final class TGHubGhostMode {
             values[option.ordinal()] = enabled;
         }
         preferences().edit().putBoolean(key(userId, option), enabled).apply();
+        if (option == Option.ONLINE && enabled) {
+            TGHubGhostOnline.onEnabled(account);
+        }
     }
 
     public boolean dontReadMessages() {
