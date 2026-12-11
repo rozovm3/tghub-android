@@ -803,6 +803,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         items.add(SettingCell.Factory.of(8, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.settings_devices, getString(R.string.SettingsDevices), getString(R.string.SettingsDevicesInfo)));
         items.add(SettingCell.Factory.of(9, IconBackgroundColors.ORANGE_DEEP.top, IconBackgroundColors.ORANGE_DEEP.bottom, R.drawable.settings_power, getString(R.string.SettingsPowerSaving), getString(R.string.SettingsPowerSavingInfo)));
         items.add(SettingCell.Factory.of(10, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_language, getString(R.string.SettingsLanguage), LocaleController.getCurrentLanguageName()));
+        items.add(SettingCell.Factory.of(org.telegram.tghub.TGHubSettingsActivity.SETTINGS_ROW_ID, org.telegram.tghub.TGHubSettingsActivity.SETTINGS_ICON_TOP, org.telegram.tghub.TGHubSettingsActivity.SETTINGS_ICON_BOTTOM, R.drawable.tghub_settings, org.telegram.tghub.TGHubStrings.tghub(), org.telegram.tghub.TGHubStrings.tghubInfo())); // TGHub
 
         items.add(UItem.asShadow(null));
         if (!walletAbove && getMessagesController().config.walletAvailable.get()) {
@@ -933,6 +934,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
             case 10:
                 presentSettingFragment(new LanguageSelectActivity());
+                break;
+            case org.telegram.tghub.TGHubSettingsActivity.SETTINGS_ROW_ID: // TGHub
+                presentSettingFragment(new org.telegram.tghub.TGHubSettingsActivity());
                 break;
 
             case 11:
