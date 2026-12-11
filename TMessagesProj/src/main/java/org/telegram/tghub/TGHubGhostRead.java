@@ -59,6 +59,18 @@ public final class TGHubGhostRead {
         return true;
     }
 
+    /**
+     * Whether a listen of a voice or video message is kept on the phone: the message is marked
+     * listened here, {@code readMessageContents} is not sent. View-once and timed media and secret
+     * chats still report it: their timers depend on it.
+     */
+    public static boolean holdsContentRead(MessageObject message) {
+        if (message.getId() <= 0 || message.isSecretMedia() || message.messageOwner.ttl > 0) {
+            return false;
+        }
+        return holdsAutomaticRead(message.currentAccount, message.getDialogId());
+    }
+
     /** Whether the message menu offers "Read" for this message. */
     public static boolean canReadUntil(ChatActivity chat, MessageObject message) {
         if (message == null || message.isOut() || message.getId() <= 0 || message.scheduled || message.isSponsored()) {
