@@ -64,12 +64,4 @@ public final class TGHubStrings {
     public static String appIcon() {
         return pick("Иконка приложения", "App icon");
     }
-
-    public static String appIconDefault() {
-        return pick("Основная", "Default");
-    }
-
-    public static String appIconStreaks() {
-        return pick("Острые полосы", "Speed lines");
-    }
 }

@@ -44,76 +44,13 @@
         android:requestLegacyExternalStorage="true"
         tools:replace="android:supportsRtl">
 
+        <!-- TGHub: our second icon, Speed lines; Telegram's alternate icons are not offered (API terms 2.4). -->
         <activity-alias
             android:enabled="false"
-            android:name="org.telegram.messenger.VintageIcon"
+            android:name="org.telegram.messenger.StreaksIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_6_launcher_sa"
-            android:roundIcon="@mipmap/icon_6_launcher_sa"
-            android:exported="true"
-            tools:node="replace">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:enabled="false"
-            android:name="org.telegram.messenger.AquaIcon"
-            android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_4_launcher_sa"
-            android:roundIcon="@mipmap/icon_4_launcher_sa"
-            android:exported="true"
-            tools:node="replace">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:enabled="false"
-            android:name="org.telegram.messenger.PremiumIcon"
-            android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_3_launcher_sa"
-            android:roundIcon="@mipmap/icon_3_launcher_sa"
-            android:exported="true"
-            tools:node="replace">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:enabled="false"
-            android:name="org.telegram.messenger.TurboIcon"
-            android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_5_launcher_sa"
-            android:roundIcon="@mipmap/icon_5_launcher_sa"
-            android:exported="true"
-            tools:node="replace">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:enabled="false"
-            android:name="org.telegram.messenger.NoxIcon"
-            android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_2_launcher_sa"
-            android:roundIcon="@mipmap/icon_2_launcher_sa"
+            android:icon="@mipmap/tghub_streaks_launcher"
+            android:roundIcon="@mipmap/tghub_streaks_launcher_round"
             android:exported="true"
             tools:node="replace">
 
@@ -152,7 +89,6 @@
             android:name="org.telegram.messenger.SMSResultService"
             android:exported="false">
         </receiver>
-
 
         <service
             tools:replace="android:enabled"

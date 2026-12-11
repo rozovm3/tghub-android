@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TGHub: the icon picker's names (LauncherIconController). Telegram's server language packs have
+     no TGHub keys, so these resources are what is shown. -->
+<resources>
+    <string name="TGHubAppIconDefault">Default</string>
+    <string name="TGHubAppIconStreaks">Speed lines</string>
+</resources>

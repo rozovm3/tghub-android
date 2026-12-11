@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TGHub: the Speed lines app icon, the dart with three streaks.
+     The 1024 canvas of the iOS icon (Plane.svg) is the adaptive icon's visible 72dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+  <group
+      android:translateX="18"
+      android:translateY="18"
+      android:scaleX="0.0703125"
+      android:scaleY="0.0703125">
+    <path
+        android:fillColor="#C96F00"
+        android:pathData="M280,538 L377,434 L405,455 Z" />
+    <path
+        android:fillColor="#FF9000"
+        android:pathData="M296,668 L434,526 L466,555 Z" />
+    <path
+        android:fillColor="#C96F00"
+        android:pathData="M445,692 L519,600 L544,626 Z" />
+    <path
+        android:fillColor="#FFB040"
+        android:strokeColor="#0B0B0B"
+        android:strokeWidth="16"
+        android:strokeLineJoin="round"
+        android:pathData="M819,223.8 L205,386.3 L493.7,444.2 Z" />
+    <path
+        android:fillColor="#C96F00"
+        android:strokeColor="#0B0B0B"
+        android:strokeWidth="16"
+        android:strokeLineJoin="round"
+        android:pathData="M819,223.8 L493.7,444.2 L462.3,523.1 L545.4,505.9 Z" />
+    <path
+        android:fillColor="#FF9000"
+        android:strokeColor="#0B0B0B"
+        android:strokeWidth="16"
+        android:strokeLineJoin="round"
+        android:pathData="M819,223.8 L545.4,505.9 L552.3,800.2 Z" />
+  </group>
+</vector>

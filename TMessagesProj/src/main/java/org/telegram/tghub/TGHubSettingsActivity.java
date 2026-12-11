@@ -3,6 +3,7 @@ package org.telegram.tghub;
 import android.view.View;
 
 import org.telegram.messenger.R;
+import org.telegram.ui.Cells.AppIconsSelectorCell;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
@@ -22,6 +23,8 @@ public class TGHubSettingsActivity extends UniversalFragment {
 
     private static final int ID_GHOST_MODE = 1;
 
+    private AppIconsSelectorCell appIconsCell;
+
     @Override
     protected CharSequence getTitle() {
         return TGHubStrings.tghub();
@@ -40,6 +43,13 @@ public class TGHubSettingsActivity extends UniversalFragment {
         final TGHubGhostMode ghostMode = TGHubGhostMode.getInstance(currentAccount);
         items.add(UItem.asButton(ID_GHOST_MODE, R.drawable.ghost, TGHubStrings.ghostMode(),
             ghostMode.enabledCount() + "/" + TGHubGhostMode.Option.values().length));
+        items.add(UItem.asShadow(null));
+
+        if (appIconsCell == null) {
+            appIconsCell = new AppIconsSelectorCell(getContext(), this, currentAccount);
+        }
+        items.add(UItem.asHeader(TGHubStrings.appIcon()));
+        items.add(UItem.asCustom(appIconsCell));
         items.add(UItem.asShadow(null));
     }
 
