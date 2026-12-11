@@ -1,42 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- TGHub: the Speed lines app icon, the dart with three streaks.
-     The 1024 canvas of the iOS icon (Plane.svg) is the adaptive icon's visible 72dp. -->
+     Generated from docs/brand/tghub-plane-streaks.svg: its 1024 canvas spans the adaptive icon's 66dp safe zone, so the
+     dart keeps its proportions (~60% of the icon, ~20% margins) under round and square masks. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
   <group
-      android:translateX="18"
-      android:translateY="18"
-      android:scaleX="0.0703125"
-      android:scaleY="0.0703125">
+      android:translateX="21.0"
+      android:translateY="21.0"
+      android:scaleX="0.064453125"
+      android:scaleY="0.064453125">
     <path
         android:fillColor="#C96F00"
-        android:pathData="M280,538 L377,434 L405,455 Z" />
+        android:strokeColor="#0B0B0B"
+        android:strokeWidth="18"
+        android:strokeLineJoin="round"
+        android:pathData="M365.7,396.7 L407.2,446.1 L159,612.3 Z" />
     <path
         android:fillColor="#FF9000"
-        android:pathData="M296,668 L434,526 L466,555 Z" />
+        android:strokeColor="#0B0B0B"
+        android:strokeWidth="18"
+        android:strokeLineJoin="round"
+        android:pathData="M433.8,508 L475.3,557.4 L162.9,777.5 Z" />
     <path
         android:fillColor="#C96F00"
-        android:pathData="M445,692 L519,600 L544,626 Z" />
+        android:strokeColor="#0B0B0B"
+        android:strokeWidth="18"
+        android:strokeLineJoin="round"
+        android:pathData="M531.7,594.5 L573.2,643.9 L374.3,768.6 Z" />
     <path
         android:fillColor="#FFB040"
         android:strokeColor="#0B0B0B"
-        android:strokeWidth="16"
+        android:strokeWidth="18"
         android:strokeLineJoin="round"
-        android:pathData="M819,223.8 L205,386.3 L493.7,444.2 Z" />
+        android:pathData="M865,188.3 L175.5,370.8 L499.7,435.9 Z" />
     <path
         android:fillColor="#C96F00"
         android:strokeColor="#0B0B0B"
-        android:strokeWidth="16"
+        android:strokeWidth="18"
         android:strokeLineJoin="round"
-        android:pathData="M819,223.8 L493.7,444.2 L462.3,523.1 L545.4,505.9 Z" />
+        android:pathData="M865,188.3 L499.7,435.9 L464.5,524.4 L557.8,505.1 Z" />
     <path
         android:fillColor="#FF9000"
         android:strokeColor="#0B0B0B"
-        android:strokeWidth="16"
+        android:strokeWidth="18"
         android:strokeLineJoin="round"
-        android:pathData="M819,223.8 L545.4,505.9 L552.3,800.2 Z" />
+        android:pathData="M865,188.3 L557.8,505.1 L565.6,835.7 Z" />
   </group>
 </vector>
