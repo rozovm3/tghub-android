@@ -325,6 +325,7 @@ public class PopupNotificationActivity extends Activity implements NotificationC
                 if (currentMessageNum >= 0 && currentMessageNum < popupMessages.size()) {
                     popupMessages.remove(currentMessageNum);
                 }
+                if (!org.telegram.tghub.TGHubGhostRead.holdsAutomaticRead(currentMessageObject.currentAccount, currentMessageObject.getDialogId())) // TGHub: Ghost Mode
                 MessagesController.getInstance(currentMessageObject.currentAccount).markDialogAsRead(currentMessageObject.getDialogId(), currentMessageObject.getId(), Math.max(0, currentMessageObject.getId()), currentMessageObject.messageOwner.date, true, 0, 0, true, 0);
                 currentMessageObject = null;
                 getNewMessage();

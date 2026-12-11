@@ -422,6 +422,7 @@ public class HomeScreen extends Screen
                 AccountInstance ai = AccountInstance.getInstance(currentAccount);
                 ai.getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of(
                         text, dialogId, null, null, null, true, null, null, null, true, 0, 0, null, false));
+                if (!org.telegram.tghub.TGHubGhostRead.holdsAutomaticRead(currentAccount, dialogId)) // TGHub: Ghost Mode
                 MessagesController.getInstance(currentAccount).markDialogAsRead(
                         dialogId, maxId, maxId, 0, false, 0, 0, true, 0);
             });

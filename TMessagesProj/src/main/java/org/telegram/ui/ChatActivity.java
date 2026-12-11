@@ -17449,7 +17449,8 @@ public class ChatActivity extends BaseFragment implements
         }
         updateFloatingTopicView();
         invalidateChatListViewTopPadding();
-        if (!firstLoading && !paused && !inPreviewMode && (chatMode == 0 || chatMode == MODE_SUGGESTIONS) && !getMessagesController().ignoreSetOnline) {
+        if (!firstLoading && !paused && !inPreviewMode && (chatMode == 0 || chatMode == MODE_SUGGESTIONS) && !getMessagesController().ignoreSetOnline
+                && !org.telegram.tghub.TGHubGhostRead.holdsVisibleRead(currentAccount, dialog_id, maxPositiveUnreadId)) { // TGHub: Ghost Mode
             int scheduledRead = 0;
             if ((maxPositiveUnreadId != Integer.MIN_VALUE || maxNegativeUnreadId != Integer.MAX_VALUE)) {
                 int counterDecrement = 0;
@@ -21940,6 +21941,7 @@ public class ChatActivity extends BaseFragment implements
 
             resumeDelayedFragmentAnimation();
             MessageObject messageObject = messArr.get(0);
+            if (!org.telegram.tghub.TGHubGhostRead.holdsAutomaticRead(currentAccount, dialog_id)) // TGHub: Ghost Mode
             getMessagesController().markDialogAsRead(dialog_id, messageObject.getId(), messageObject.getId(), messageObject.messageOwner.date, false, 0, 0, true, 0);
             AndroidUtilities.cancelRunOnUIThread(fragmentTransitionRunnable);
             fragmentTransitionRunnable.run();
@@ -34993,6 +34995,10 @@ public class ChatActivity extends BaseFragment implements
         }
         boolean preserveDim = false;
         switch (option) {
+            case org.telegram.tghub.TGHubGhostRead.OPTION_READ: { // TGHub: Ghost Mode
+                org.telegram.tghub.TGHubGhostRead.readUntil(this, selectedObject, selectedObjectGroup);
+                break;
+            }
             case OPTION_RETRY: {
                 final MessageObject object = selectedObject;
                 final MessageObject.GroupedMessages group = selectedObjectGroup;
@@ -47685,6 +47691,11 @@ public class ChatActivity extends BaseFragment implements
                         options.add(OPTION_GIFT_ONCHAIN_OFFER_DECLINE);
                         icons.add(R.drawable.msg_cancel);
                     }
+                }
+                if (org.telegram.tghub.TGHubGhostRead.canReadUntil(this, selectedObject)) { // TGHub: Ghost Mode
+                    items.add(org.telegram.tghub.TGHubStrings.readMessage());
+                    options.add(org.telegram.tghub.TGHubGhostRead.OPTION_READ);
+                    icons.add(R.drawable.msg_markread);
                 }
                 final boolean canForward = !selectedObject.isSponsored()
                     && !isQuickRepliesOrWelcomeMessagesMode()

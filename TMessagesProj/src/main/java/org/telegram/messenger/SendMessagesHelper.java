@@ -3885,6 +3885,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 waitingForCallback.remove(key);
                 finalKeys.remove(key);
             }), ConnectionsManager.RequestFlagFailOnServerErrors);
+            if (!org.telegram.tghub.TGHubGhostRead.holdsAutomaticRead(currentAccount, dialogId)) // TGHub: Ghost Mode
             getMessagesController().markDialogAsRead(dialogId, msgId, msgId, 0, false, 0, 0, true, 0);
         });
     }

@@ -99,7 +99,7 @@ public class WearReplyReceiver extends BroadcastReceiver {
         }
 
         //TODO handle topics
-        if (topicId == 0) {
+        if (topicId == 0 && !org.telegram.tghub.TGHubGhostRead.holdsAutomaticRead(accountInstance.getCurrentAccount(), dialog_id)) { // TGHub: Ghost Mode
             accountInstance.getMessagesController().markDialogAsRead(dialog_id, max_id, max_id, 0, false, topicId, 0, true, 0);
         }
     }
