@@ -7056,6 +7056,9 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 }
             }
             if (isActive && this.storyItem != null && userStories != null && ((!StoriesUtilities.hasExpiredViews(storyItem) && (this.storyItem.id > userStories.max_read_id || this.storyItem.id > storiesController.dialogIdToMaxReadId.get(dialogId, 0))) || isSelf)) {
+                if (!isSelf && TGHubStoryViewPrompt.holds(storyViewer, currentAccount, dialogId, getContext(), this, this::checkSendView)) { // TGHub: Ghost Mode
+                    return;
+                }
                 if (storyViewer.overrideUserStories != null) {
                     if (storiesController.markStoryAsRead(storyViewer.overrideUserStories, storyItem, true)) {
                         storyViewer.unreadStateChanged = true;
@@ -7066,6 +7069,9 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                     }
                 }
             } else if (isActive && this.storyItem != null && storyViewer.storiesList != null) {
+                if (TGHubStoryViewPrompt.holds(storyViewer, currentAccount, dialogId, getContext(), this, this::checkSendView)) { // TGHub: Ghost Mode
+                    return;
+                }
                 if (storyViewer.storiesList.markAsRead(this.storyItem.id)) {
                     storyViewer.unreadStateChanged = true;
                 }
