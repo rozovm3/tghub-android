@@ -1,5 +1,6 @@
 package org.telegram.tghub;
 
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 
 import org.telegram.ui.Components.UItem;
@@ -9,13 +10,19 @@ import org.telegram.ui.Components.UniversalFragment;
 import java.util.ArrayList;
 
 /**
- * Settings ▸ TGHub ▸ Ghost Mode, laid out as AyuGram's screen: a "Ghost Mode N/4" switch that turns
- * every option on or off, and its options as check marks under it (a tap on the row shows them).
+ * Settings ▸ TGHub ▸ Ghost Mode, laid out as AyuGram's screen: a "Ghost Mode N/5" switch that turns
+ * every option on or off, its options as check marks under it (a tap on the row shows them; a long
+ * press on one locks it against the switch), then the options that shape what Ghost Mode does
+ * around the user's own actions.
  */
 public class TGHubGhostModeActivity extends UniversalFragment {
 
     private static final int ID_GHOST_MODE = 1;
+    private static final int ID_READ_AFTER_ACTION = 2;
+    private static final int ID_SCHEDULED = 3;
+    private static final int ID_SUGGEST_STORIES = 4;
     private static final int ID_OPTION = 100; // + Option.ordinal()
+    private static final int ID_SILENT = 200; // + TGHubGhostMode.SILENT_*
 
     private boolean expanded;
 
@@ -32,9 +39,19 @@ public class TGHubGhostModeActivity extends UniversalFragment {
             case ONLINE:
                 return TGHubStrings.dontSendOnline();
             case TYPING:
-            default:
                 return TGHubStrings.dontSendTyping();
+            case OFFLINE:
+            default:
+                return TGHubStrings.sendOfflineAfterOnline();
         }
+    }
+
+    private static TGHubGhostMode.Option option(UItem item) {
+        final TGHubGhostMode.Option[] options = TGHubGhostMode.Option.values();
+        if (item.id >= ID_OPTION && item.id < ID_OPTION + options.length) {
+            return options[item.id - ID_OPTION];
+        }
+        return null;
     }
 
     @Override
@@ -46,43 +63,77 @@ public class TGHubGhostModeActivity extends UniversalFragment {
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         final TGHubGhostMode ghostMode = ghostMode();
         final TGHubGhostMode.Option[] options = TGHubGhostMode.Option.values();
-        final int enabled = ghostMode.enabledCount();
 
         items.add(UItem.asHeader(TGHubStrings.ghostMode()));
-        items.add(UItem.asExpandableSwitch(ID_GHOST_MODE, TGHubStrings.ghostMode(), enabled + "/" + options.length)
-            .setChecked(enabled > 0)
+        items.add(UItem.asExpandableSwitch(ID_GHOST_MODE, TGHubStrings.ghostMode(), ghostMode.enabledCount() + "/" + options.length)
+            .setChecked(ghostMode.isGhostModeActive())
             .setCollapsed(!expanded)
             .setClickCallback(v -> {
-                final boolean value = ghostMode.enabledCount() == 0;
-                for (TGHubGhostMode.Option option : options) {
-                    ghostMode.setEnabled(option, value);
-                }
+                ghostMode.setGhostMode(!ghostMode.isGhostModeActive());
                 listView.adapter.update(true);
             }));
         if (expanded) {
             for (TGHubGhostMode.Option option : options) {
-                items.add(UItem.asRoundCheckbox(ID_OPTION + option.ordinal(), title(option))
+                final String title = ghostMode.isLocked(option) ? title(option) + " 🔒" : title(option);
+                items.add(UItem.asRoundCheckbox(ID_OPTION + option.ordinal(), title)
                     .setChecked(ghostMode.isEnabled(option))
                     .setPad(1));
             }
         }
-        items.add(UItem.asShadow(TGHubStrings.ghostModeFooter()));
+        items.add(UItem.asShadow(TGHubStrings.lockHint() + "\n\n" + TGHubStrings.ghostModeFooter()));
+
+        items.add(UItem.asCheck(ID_READ_AFTER_ACTION, TGHubStrings.readAfterAction()).setChecked(ghostMode.readAfterAction()));
+        items.add(UItem.asShadow(TGHubStrings.readAfterActionFooter()));
+
+        items.add(UItem.asCheck(ID_SCHEDULED, TGHubStrings.useScheduledMessages()).setChecked(ghostMode.useScheduledMessages()));
+        items.add(UItem.asShadow(TGHubStrings.useScheduledMessagesFooter()));
+
+        items.add(UItem.asHeader(TGHubStrings.sendWithoutSound()));
+        final int silent = ghostMode.sendWithoutSound();
+        items.add(UItem.asRadio(ID_SILENT + TGHubGhostMode.SILENT_NEVER, TGHubStrings.sendWithoutSoundNever()).setChecked(silent == TGHubGhostMode.SILENT_NEVER));
+        items.add(UItem.asRadio(ID_SILENT + TGHubGhostMode.SILENT_IN_GHOST_MODE, TGHubStrings.sendWithoutSoundInGhostMode()).setChecked(silent == TGHubGhostMode.SILENT_IN_GHOST_MODE));
+        items.add(UItem.asRadio(ID_SILENT + TGHubGhostMode.SILENT_ALWAYS, TGHubStrings.sendWithoutSoundAlways()).setChecked(silent == TGHubGhostMode.SILENT_ALWAYS));
+        items.add(UItem.asShadow(null));
+
+        items.add(UItem.asCheck(ID_SUGGEST_STORIES, TGHubStrings.suggestGhostModeForStories()).setChecked(ghostMode.suggestForStories()));
+        items.add(UItem.asShadow(TGHubStrings.suggestGhostModeForStoriesFooter()));
     }
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
+        final TGHubGhostMode ghostMode = ghostMode();
+        final TGHubGhostMode.Option option = option(item);
         if (item.id == ID_GHOST_MODE) {
             expanded = !expanded;
-            listView.adapter.update(true);
-        } else if (item.id >= ID_OPTION && item.id < ID_OPTION + TGHubGhostMode.Option.values().length) {
-            final TGHubGhostMode.Option option = TGHubGhostMode.Option.values()[item.id - ID_OPTION];
-            ghostMode().setEnabled(option, !ghostMode().isEnabled(option));
-            listView.adapter.update(true);
+        } else if (option != null) {
+            ghostMode.setEnabled(option, !ghostMode.isEnabled(option));
+        } else if (item.id == ID_READ_AFTER_ACTION) {
+            ghostMode.setReadAfterAction(!ghostMode.readAfterAction());
+        } else if (item.id == ID_SCHEDULED) {
+            ghostMode.setUseScheduledMessages(!ghostMode.useScheduledMessages());
+        } else if (item.id == ID_SUGGEST_STORIES) {
+            ghostMode.setSuggestForStories(!ghostMode.suggestForStories());
+        } else if (item.id >= ID_SILENT && item.id <= ID_SILENT + TGHubGhostMode.SILENT_ALWAYS) {
+            ghostMode.setSendWithoutSound(item.id - ID_SILENT);
+        } else {
+            return;
         }
+        listView.adapter.update(true);
     }
 
     @Override
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
-        return false;
+        final TGHubGhostMode.Option option = option(item);
+        if (option == null) {
+            return false;
+        }
+        final TGHubGhostMode ghostMode = ghostMode();
+        ghostMode.setLocked(option, !ghostMode.isLocked(option));
+        try {
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        } catch (Exception ignored) {
+        }
+        listView.adapter.update(true);
+        return true;
     }
 }
