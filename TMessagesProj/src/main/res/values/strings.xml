@@ -12175,4 +12175,7 @@
     <string name="AdsInfoCompactLaunchTitle">Easy to Launch</string>
     <string name="AdsInfoCompactLaunchText">Anyone can launch ads — even with minimal budgets.</string>
     <string name="AdsInfoCompactButton">Launch your Ad</string>
+    <!-- TGHub: the icon picker's names (LauncherIconController). -->
+    <string name="TGHubAppIconDefault">Default</string>
+    <string name="TGHubAppIconStreaks">Speed lines</string>
 </resources>

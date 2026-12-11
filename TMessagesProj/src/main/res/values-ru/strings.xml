@@ -263,4 +263,7 @@
     <string name="RemindTodayAt">\'Отправить сегодня в\' HH:mm</string>
     <string name="RemindDayAt">\'Отправить\' d MMM \'в\' HH:mm</string>
     <string name="RemindDayYearAt">\'Напомнить\' d MMM yyyy \'в\' HH:mm</string>
+    <!-- TGHub: the icon picker's names (LauncherIconController). -->
+    <string name="TGHubAppIconDefault">Основная</string>
+    <string name="TGHubAppIconStreaks">Острые полосы</string>
 </resources>
