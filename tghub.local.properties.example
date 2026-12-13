@@ -4,6 +4,12 @@
 TGHUB_API_ID=
 TGHUB_API_HASH=
 
+# Optional: push notifications through your own Firebase project (without it, no push).
+# The google-services.json of that project, kept outside the repo, with Android apps
+# io.github.rozovm3.tghub and io.github.rozovm3.tghub.beta. Forward slashes, e.g.
+# C:/Users/you/keys/google-services.json
+TGHUB_GOOGLE_SERVICES_JSON=
+
 # Optional: your signing key, kept outside the repo. Without it debug builds are signed with
 # Android's standard debug key and release builds are unsigned.
 # Use forward slashes in the path, e.g. C:/Users/you/keys/tghub.jks

@@ -1933,7 +1933,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
                     final LinkManager linkManager = new LinkManager(this, intentAccount[0], progress, openedTelegram);
                     if (linkManager.handle(data)) {
-                        if (intent.hasExtra(EXTRA_ACTION_TOKEN)) {
+                        if (org.telegram.tghub.TGHubFirebase.APP_INDEXING && intent.hasExtra(EXTRA_ACTION_TOKEN)) { // TGHub: no App Indexing
                             final boolean success = true;
                             final Action assistAction = new AssistActionBuilder()
                                 .setActionToken(intent.getStringExtra(EXTRA_ACTION_TOKEN))
@@ -2858,7 +2858,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                 }
                             }
                         }
-                        if (intent.hasExtra(EXTRA_ACTION_TOKEN)) {
+                        if (org.telegram.tghub.TGHubFirebase.APP_INDEXING && intent.hasExtra(EXTRA_ACTION_TOKEN)) { // TGHub: no App Indexing
                             final boolean success = UserConfig.getInstance(currentAccount).isClientActivated() && "tg".equals(scheme) && unsupportedUrl == null;
                             final Action assistAction = new AssistActionBuilder()
                                     .setActionToken(intent.getStringExtra(EXTRA_ACTION_TOKEN))

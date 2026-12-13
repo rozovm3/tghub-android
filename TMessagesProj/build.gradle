@@ -97,8 +97,11 @@ dependencies {
     // 34.19.0 is the last BoM for minSdk 23: BoM 35.x requires minSdk 24 (33.16.0 was the last for Android 5).
     api platform('com.google.firebase:firebase-bom:34.19.0')
     implementation 'com.google.firebase:firebase-messaging'
-    implementation "com.google.firebase:firebase-pnv"
-    implementation 'com.google.firebase:firebase-appindexing:20.0.0'
+    // TGHub: of Firebase only messaging goes into the app. Phone verification (off: BuildVars.SUPPORTS_FPNV)
+    // and App Indexing (Google Assistant actions, never reached: TGHubFirebase) are compiled against only.
+    compileOnly platform('com.google.firebase:firebase-bom:34.19.0')
+    compileOnly "com.google.firebase:firebase-pnv"
+    compileOnly 'com.google.firebase:firebase-appindexing:20.0.0'
 
     implementation "io.noties.markwon:core:4.6.2"
     implementation "io.noties.markwon:ext-strikethrough:4.6.2"
@@ -265,7 +268,8 @@ def getProps(String propName) {
         return "";
     }
 }
-// TGHub: no google-services, so no Firebase project: Telegram's google-services.json is for its own app ids.
+// TGHub: no google-services in the library: the app module applies it (tghub.gradle) with the owner's own
+// Firebase project.
 // apply plugin: 'com.google.gms.google-services'
 apply from: rootProject.file('tghub.gradle') // TGHub
 

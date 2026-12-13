@@ -5,13 +5,17 @@
 // tghub.local.properties in the repo root (git-ignored; tghub.local.properties.example shows the
 // keys). Without the file the build still works: api_id 0 (no login possible, Telegram's own
 // keys are never built in) and the debug build is signed with Android's standard debug key.
+//
+// Push notifications go through the owner's own Firebase project: its google-services.json, kept
+// outside the repo, is named by TGHUB_GOOGLE_SERVICES_JSON. Without it the app has no push.
 
 def tghubLocalFile = rootProject.file('tghub.local.properties')
 def tghubProps = new Properties()
 if (tghubLocalFile.exists()) {
     tghubLocalFile.withReader('UTF-8') { tghubProps.load(it) }
 }
-def tghubLocal = { String key -> (tghubProps.getProperty(key) ?: '').trim() }
+// A -P property of the same name wins (one-off builds, checks).
+def tghubLocal = { String key -> ((project.findProperty(key) ?: tghubProps.getProperty(key)) ?: '').toString().trim() }
 
 if (plugins.hasPlugin('com.android.library')) {
     def apiId = tghubLocal('TGHUB_API_ID')
@@ -26,6 +30,26 @@ if (plugins.hasPlugin('com.android.library')) {
 }
 
 if (plugins.hasPlugin('com.android.application')) {
+    def googleServices = tghubLocal('TGHUB_GOOGLE_SERVICES_JSON')
+    def googleServicesFile = googleServices ? rootProject.file(googleServices) : null
+    if (googleServicesFile != null && googleServicesFile.isFile()) {
+        // The google-services plugin looks in the flavor's folder before the module's, where
+        // Telegram's own file is: the copy (git-ignored) wins. Only Cloud Messaging uses it.
+        def copy = file('src/afat/google-services.json')
+        if (!copy.isFile() || copy.text != googleServicesFile.text) {
+            copy.parentFile.mkdirs()
+            copy.text = googleServicesFile.text
+        }
+        pluginManager.apply('com.google.gms.google-services')
+    } else {
+        if (googleServices) {
+            logger.warn("TGHub: TGHUB_GOOGLE_SERVICES_JSON names no file ($googleServices): building without push notifications.")
+        } else {
+            logger.warn('TGHub: no TGHUB_GOOGLE_SERVICES_JSON in tghub.local.properties: building without push notifications.')
+        }
+        delete 'src/afat/google-services.json'
+    }
+
     def keystore = tghubLocal('TGHUB_KEYSTORE_FILE')
     if (keystore) {
         // The owner's key signs every build type.

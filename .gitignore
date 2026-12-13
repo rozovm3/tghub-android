@@ -17,3 +17,5 @@ TMessagesProj/jni/ffmpeg/build_android
 
 # TGHub: the owner's api_id/api_hash and signing key
 tghub.local.properties
+# TGHub: the copy of the owner's google-services.json that tghub.gradle makes
+TMessagesProj_App/src/afat/google-services.json
