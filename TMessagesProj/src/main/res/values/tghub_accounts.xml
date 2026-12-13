@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TGHub: the app's own system account type and contact data types (TGHubAccounts). These are the release
+     values; tghub.gradle gives each build type of the app its own, from its application id. Not translatable:
+     resources, not LocaleController strings. -->
+<resources>
+    <string name="tghub_account_type" translatable="false">io.github.rozovm3.tghub</string>
+    <string name="tghub_mime_profile" translatable="false">vnd.android.cursor.item/vnd.io.github.rozovm3.tghub.android.profile</string>
+    <string name="tghub_mime_call" translatable="false">vnd.android.cursor.item/vnd.io.github.rozovm3.tghub.android.call</string>
+    <string name="tghub_mime_call_video" translatable="false">vnd.android.cursor.item/vnd.io.github.rozovm3.tghub.android.call.video</string>
+</resources>

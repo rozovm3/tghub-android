@@ -30,6 +30,17 @@ if (plugins.hasPlugin('com.android.library')) {
 }
 
 if (plugins.hasPlugin('com.android.application')) {
+    // The system account type and contact data types are the app's own (TGHubAccounts): its application id, per
+    // build type, for the XML that cannot take a manifest placeholder (res/xml auth, sync_contacts, contacts).
+    android.buildFeatures.resValues = true
+    android.buildTypes.configureEach { type ->
+        def id = android.defaultConfig.applicationId + (type.applicationIdSuffix ?: '')
+        type.resValue 'string', 'tghub_account_type', id
+        ['profile': 'profile', 'call': 'call', 'call_video': 'call.video'].each { name, kind ->
+            type.resValue 'string', 'tghub_mime_' + name, "vnd.android.cursor.item/vnd.${id}.android.${kind}"
+        }
+    }
+
     def googleServices = tghubLocal('TGHUB_GOOGLE_SERVICES_JSON')
     def googleServicesFile = googleServices ? rootProject.file(googleServices) : null
     if (googleServicesFile != null && googleServicesFile.isFile()) {
