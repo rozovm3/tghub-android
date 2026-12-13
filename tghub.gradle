@@ -65,6 +65,18 @@ if (plugins.hasPlugin('com.android.application')) {
         // (~/.android/debug.keystore, made by the build), release is left unsigned.
         def debug = android.signingConfigs.getByName('debug')
         debug.storeFile = new File(System.getProperty('user.home'), '.android/debug.keystore')
+        if (!debug.storeFile.isFile()) {
+            // Made as Android Studio makes it; the build does not make it for a changed config.
+            debug.storeFile.parentFile.mkdirs()
+            def keytool = new File(System.getProperty('java.home'), 'bin/keytool' + (System.getProperty('os.name').toLowerCase().contains('windows') ? '.exe' : ''))
+            def process = [keytool.path, '-genkeypair', '-keystore', debug.storeFile.path, '-storepass', 'android',
+                '-alias', 'androiddebugkey', '-keypass', 'android', '-keyalg', 'RSA', '-keysize', '2048',
+                '-validity', '10000', '-dname', 'CN=Android Debug,O=Android,C=US'].execute()
+            process.waitForProcessOutput(System.out, System.err)
+            if (process.exitValue() != 0) {
+                throw new GradleException('TGHub: could not make the debug key ' + debug.storeFile)
+            }
+        }
         debug.storePassword = 'android'
         debug.keyAlias = 'androiddebugkey'
         debug.keyPassword = 'android'
