@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TGHub: the status bar icon of notifications (was Telegram's plane): the dart of docs/brand/tghub-plane.svg
+     as a one-color silhouette, as Android draws small icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:translateX="-3.9547" android:translateY="-3.9578" android:scaleX="0.031161" android:scaleY="0.031161">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M865,180.6 L159,367.4 L491,434 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M865,180.6 L491,434 L454.8,524.8 L550.4,505 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M865,180.6 L550.4,505 L558.3,843.4 Z" />
+    </group>
+</vector>
