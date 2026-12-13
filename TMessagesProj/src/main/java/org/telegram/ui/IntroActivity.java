@@ -154,8 +154,8 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public View createView(Context context) {
-        logoDrawable = context.getResources().getDrawable(R.drawable.telegram_logo).mutate();
-        logoDrawable.setBounds(0, dp(8.666f), dp(115), dp(35));
+        logoDrawable = org.telegram.tghub.TGHubWordmark.create(35 - 8.666f, 0); // TGHub: no Telegram wordmark
+        logoDrawable.setBounds(0, dp(8.666f), logoDrawable.getIntrinsicWidth(), dp(8.666f) + logoDrawable.getIntrinsicHeight());
         SpannableStringBuilder ssb = new SpannableStringBuilder(LocaleController.getString(R.string.Page1Title));
         ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         titles[0] = ssb;
@@ -250,6 +250,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
 
         TextureView textureView = new TextureView(context);
         frameLayout2.addView(textureView, LayoutHelper.createFrame(ICON_WIDTH_DP, ICON_HEIGHT_DP, Gravity.CENTER));
+        org.telegram.tghub.TGHubIntro.addIcon(context, frameLayout2, currentViewPagerPage); // TGHub: no Telegram logo
         textureView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override
             public void onSurfaceTextureAvailable(@NonNull SurfaceTexture surface, int width, int height) {
@@ -302,6 +303,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             @Override
             public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {
                 bottomPages.setPageOffset(position, positionOffset);
+                org.telegram.tghub.TGHubIntro.onScrolled(frameLayout2, position, positionOffset); // TGHub
 
                 float width = viewPager.getMeasuredWidth();
                 if (width == 0) {
@@ -792,7 +794,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             loadTexture(R.drawable.intro_powerful_star, 18);
             loadTexture(R.drawable.intro_private_door, 19);
             loadTexture(R.drawable.intro_private_screw, 20);
-            loadTexture(R.drawable.intro_tg_plane, 21);
+            loadTexture(org.telegram.tghub.TGHubIntro.BLANK, 21); // TGHub: no Telegram logo animation
             loadTexture(v -> {
                 Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 paint.setColor(ThemeColors.TELEGRAM_COLOR); // It's logo color, it should not be colored by the theme
@@ -817,7 +819,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         }
 
         public void updateTelegramTextures() {
-            Intro.setTelegramTextures(textures[22], textures[21], textures[23]);
+            Intro.setTelegramTextures(textures[21], textures[21], textures[21]); // TGHub: all transparent (TGHubIntro)
         }
 
         public void updatePowerfulTextures() {
