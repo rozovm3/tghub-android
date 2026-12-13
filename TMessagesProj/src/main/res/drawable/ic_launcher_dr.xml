@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TGHub: the round app icon shown by Contacts, account settings and as the sender's picture of notifications (was Telegram's logo).
+     From docs/brand/tghub-plane.svg: the dart on the icon's dark ground, in a circle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <path android:fillColor="#0B0B0B" android:pathData="M0.0,512.0 a512,512 0 1,0 1024,0 a512,512 0 1,0 -1024,0 Z" />
+    <group android:translateX="76.8" android:translateY="76.8" android:scaleX="0.85" android:scaleY="0.85">
+        <path android:fillColor="#FFB040" android:strokeColor="#0B0B0B" android:strokeWidth="18" android:strokeLineJoin="round" android:pathData="M865,180.6 L159,367.4 L491,434 Z" />
+        <path android:fillColor="#C96F00" android:strokeColor="#0B0B0B" android:strokeWidth="18" android:strokeLineJoin="round" android:pathData="M865,180.6 L491,434 L454.8,524.8 L550.4,505 Z" />
+        <path android:fillColor="#FF9000" android:strokeColor="#0B0B0B" android:strokeWidth="18" android:strokeLineJoin="round" android:pathData="M865,180.6 L550.4,505 L558.3,843.4 Z" />
+    </group>
+</vector>
