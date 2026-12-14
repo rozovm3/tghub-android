@@ -129,6 +129,9 @@ public final class TGHubGhostMode {
         if (option == Option.ONLINE && enabled) {
             TGHubGhostOnline.sendOffline(account);
         }
+        if (option == Option.READ_MESSAGES) {
+            TGHubSeen.refresh(account); // v1.1: the counters show by the new state
+        }
     }
 
     /** A locked option keeps its value when the Ghost Mode switch or the quick switch is used. */

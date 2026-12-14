@@ -3367,9 +3367,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             pollVotesMentionCount = unreadCounts.pollVotesMentionCount;
                             hasUnmutedCommunityDialogs = unreadCounts.hasUnmutedUnreadDialogs;
                         } else {
-                            unreadCount = dialog.unread_count;
-                            mentionCount = dialog.unread_mentions_count;
-                            reactionMentionCount = dialog.unread_reactions_count;
+                            unreadCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog.id, 0, dialog.unread_count); // TGHub: Ghost Mode v1.1
+                            mentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog.id, 0, dialog.unread_count, dialog.unread_mentions_count);
+                            reactionMentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog.id, 0, dialog.unread_count, dialog.unread_reactions_count);
                             pollVotesMentionCount = dialog.unread_poll_votes_count;
                         }
                         if (ChatObject.isMonoForum(localChat)) {
@@ -3402,9 +3402,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 drawPin = false;
             }
             if (forumTopic != null) {
-                unreadCount = forumTopic.unread_count;
-                mentionCount = forumTopic.unread_mentions_count;
-                reactionMentionCount = forumTopic.unread_reactions_count;
+                unreadCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, currentDialogId, forumTopic.id, forumTopic.unread_count); // TGHub: Ghost Mode v1.1
+                mentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, currentDialogId, forumTopic.id, forumTopic.unread_count, forumTopic.unread_mentions_count);
+                reactionMentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, currentDialogId, forumTopic.id, forumTopic.unread_count, forumTopic.unread_reactions_count);
                 pollVotesMentionCount = forumTopic.unread_poll_votes_count;
             }
             if (dialogsType == DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO) {
@@ -3545,9 +3545,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             newPollVotesCount = unreadCounts.pollVotesMentionCount;
                             hasUnmutedCommunityDialogs = unreadCounts.hasUnmutedUnreadDialogs;
                         } else if (dialog != null) {
-                            newCount = dialog.unread_count;
-                            newMentionCount = dialog.unread_mentions_count;
-                            newReactionCout = dialog.unread_reactions_count;
+                            newCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog.id, 0, dialog.unread_count); // TGHub: Ghost Mode v1.1
+                            newMentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog.id, 0, dialog.unread_count, dialog.unread_mentions_count);
+                            newReactionCout = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog.id, 0, dialog.unread_count, dialog.unread_reactions_count);
                             newPollVotesCount = dialog.unread_poll_votes_count;
                         } else {
                             newCount = 0;
@@ -6317,7 +6317,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             long readHash = dialog.read_inbox_max_id + ((long) dialog.read_outbox_max_id << 8) + ((long) (dialog.unread_count + (dialog.unread_mark ? -1 : 0)) << 16) +
                     (dialog.unread_reactions_count > 0 ? (1 << 18) : 0) +
                     (dialog.unread_mentions_count > 0 ? (1 << 19) : 0) +
-                    (dialog.unread_poll_votes_count > 0 ? (1 << 21) : 0);
+                    (dialog.unread_poll_votes_count > 0 ? (1 << 21) : 0) +
+                    ((long) org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog.id, 0, dialog.unread_count) << 32); // TGHub: Ghost Mode v1.1, redraw when it hides
 
             if (isForumCell()) {
                 int[] f = MessagesController.getInstance(currentAccount).getTopicsController().getForumUnreadCount(-currentDialogId);
@@ -6327,6 +6328,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if (f[4] > 0) {
                     readHash |= (1 << 22);
                 }
+                readHash += (long) f[0] << 40; // TGHub: Ghost Mode v1.1, the unread topics as shown
             }
 
             if (!isForumCell() && (isDialogCell || isTopic)) {

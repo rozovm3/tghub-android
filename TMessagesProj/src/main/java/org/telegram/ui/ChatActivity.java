@@ -9050,14 +9050,14 @@ public class ChatActivity extends BaseFragment implements
         };
 
         if (isTopic) {
-            reactionsMentionCount = forumTopic.unread_reactions_count;
+            reactionsMentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog_id, forumTopic.id, forumTopic.unread_count, forumTopic.unread_reactions_count); // TGHub: Ghost Mode v1.1
             pollVotesMentionCount = forumTopic.unread_poll_votes_count;
             updateReactionsMentionButton(false);
             updatePollVotesMentionButton(false);
         } else {
             TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(dialog_id);
             if (dialog != null) {
-                reactionsMentionCount = dialog.unread_reactions_count;
+                reactionsMentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog_id, 0, dialog.unread_count, dialog.unread_reactions_count); // TGHub: Ghost Mode v1.1
                 pollVotesMentionCount = dialog.unread_poll_votes_count;
                 updateReactionsMentionButton(false);
                 updatePollVotesMentionButton(false);
@@ -17449,6 +17449,19 @@ public class ChatActivity extends BaseFragment implements
         }
         updateFloatingTopicView();
         invalidateChatListViewTopPadding();
+        if (!firstLoading && !paused && !inPreviewMode && chatMode == 0 && (threadMessageId == 0 || isTopic)
+                && org.telegram.tghub.TGHubSeen.active(currentAccount, dialog_id)) { // TGHub: Ghost Mode v1.1, what is seen
+            final int newer = tghubNewerIncoming(maxVisibleId);
+            final int notSeen = org.telegram.tghub.TGHubSeen.onViewed(currentAccount, dialog_id, getTopicId(), maxVisibleId, newer) ? 0 : newer;
+            if (notSeen >= 0 && notSeen < newUnreadMessageCount) {
+                newUnreadMessageCount = notSeen;
+                if (inLayout) {
+                    AndroidUtilities.runOnUIThread(this::inlineUpdate1);
+                } else {
+                    inlineUpdate1();
+                }
+            }
+        }
         if (!firstLoading && !paused && !inPreviewMode && (chatMode == 0 || chatMode == MODE_SUGGESTIONS) && !getMessagesController().ignoreSetOnline
                 && !org.telegram.tghub.TGHubGhostRead.holdsVisibleRead(currentAccount, dialog_id, maxPositiveUnreadId)) { // TGHub: Ghost Mode
             int scheduledRead = 0;
@@ -17520,6 +17533,28 @@ public class ChatActivity extends BaseFragment implements
         if (progressView2 != null) {
             progressView2.invalidate();
         }
+    }
+
+    /** TGHub v1.1: the incoming messages below {@code maxVisibleId} not shown yet, or -1 when the newest are not loaded. */
+    private int tghubNewerIncoming(int maxVisibleId) {
+        if (!forwardEndReached[0] || maxVisibleId <= 0) {
+            return -1;
+        }
+        int count = 0;
+        for (int a = 0, N = messages.size(); a < N; a++) {
+            final MessageObject message = messages.get(a);
+            final int id = message.getId();
+            if (id <= 0) {
+                continue; // date and unread separators
+            }
+            if (id <= maxVisibleId) {
+                break; // newest first
+            }
+            if (message.getDialogId() == dialog_id && !message.isOut() && !message.scheduled) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private float getServiceTop(View view) {
@@ -22148,6 +22183,13 @@ public class ChatActivity extends BaseFragment implements
         if (isThreadChat() && threadUnreadMessagesCount != 0) {
             unread_to_load = threadUnreadMessagesCount;
             threadUnreadMessagesCount = 0;
+        }
+        if (isTopic && unread_to_load > 0) { // TGHub: Ghost Mode v1.1, a seen topic opens without the unread separator
+            final int shown = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog_id, getTopicId(), unread_to_load);
+            if (shown == 0) {
+                first_unread_id = 0;
+            }
+            unread_to_load = shown;
         }
         int newRowsCount = 0;
 

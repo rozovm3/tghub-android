@@ -1824,7 +1824,7 @@ public class NotificationsController extends BaseController implements Notificat
                         FileLog.e(e);
                     }
                 } else {
-                    count += controller.total_unread_count;
+                    count += org.telegram.tghub.TGHubSeen.badge(a, controller.total_unread_count, controller.pushDialogs); // TGHub: Ghost Mode v1.1
                 }
             } else {
                 if (controller.showBadgeMuted) {

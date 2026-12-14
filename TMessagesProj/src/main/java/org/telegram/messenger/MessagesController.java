@@ -1364,6 +1364,9 @@ public class MessagesController extends BaseController implements NotificationCe
             final int[] counts = topicsController.getForumUnreadCount(chat.id);
             return counts[0] > 0 || counts[1] > 0 && !chat.monoforum;
         }
+        if (org.telegram.tghub.TGHubSeen.hidesAll(currentAccount, d.id, 0, d.unread_count)) { // TGHub: Ghost Mode v1.1, seen chat
+            return false;
+        }
         return d.unread_count > 0 || d.unread_mentions_count > 0 && !ChatObject.isMonoForum(chat);
     }
 
@@ -12024,6 +12027,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void processDialogsUpdateRead(final LongSparseIntArray dialogsToUpdate, LongSparseIntArray dialogsMentionsToUpdate) {
+        org.telegram.tghub.TGHubSeen.onCountersChanged(currentAccount, dialogsToUpdate); // TGHub: Ghost Mode v1.1, new messages in a seen chat
         AndroidUtilities.runOnUIThread(() -> {
             boolean filterDialogsChanged = false;
             if (dialogsToUpdate != null) {
@@ -21819,7 +21823,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (d == null) {
             return 0;
         }
-        int unreadCount = d.unread_count;
+        int unreadCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, d.id, 0, d.unread_count); // TGHub: Ghost Mode v1.1
         TLRPC.Chat chatLocal = getChat(-d.id);
         if (chatLocal != null && (chatLocal.forum || chatLocal.monoforum)) {
             unreadCount = topicsController.getForumUnreadCount(-d.id)[0];

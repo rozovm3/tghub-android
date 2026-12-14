@@ -1400,7 +1400,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             } else {
                 title = topic.title;
                 top = topic.topMessage;
-                unread = topic.unread_count;
+                unread = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialogId, topic.id, topic.unread_count); // TGHub: Ghost Mode v1.1
                 muted = controller.isDialogMuted(dialogId, topic.id);
                 pinned = topic.pinned;
                 if (mono) {

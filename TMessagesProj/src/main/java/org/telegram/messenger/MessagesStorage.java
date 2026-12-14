@@ -3549,9 +3549,12 @@ public class MessagesStorage extends BaseController {
             LongSparseIntArray dialogsByFolders = new LongSparseIntArray();
 
             LongSparseIntArray forumUnreadCount = new LongSparseIntArray();
-            cursor = database.queryFinalized("SELECT DISTINCT did FROM topics WHERE unread_count > 0 OR unread_mentions > 0");
+            cursor = database.queryFinalized("SELECT did, topic_id, unread_count FROM topics WHERE unread_count > 0 OR unread_mentions > 0"); // TGHub: Ghost Mode v1.1, was SELECT DISTINCT did
             while (cursor.next()) {
                 long dialogId = cursor.longValue(0);
+                if (org.telegram.tghub.TGHubSeen.hidesAll(currentAccount, dialogId, cursor.longValue(1), cursor.intValue(2))) {
+                    continue;
+                }
                 if (isForum(dialogId, FORUM_TYPE_CHAT | FORUM_TYPE_BOT | FORUM_TYPE_DIRECT)) {
                     forumUnreadCount.put(dialogId, 1);
                 }
@@ -3568,8 +3571,8 @@ public class MessagesStorage extends BaseController {
             }
             cursor.dispose();
 */
-            cursor = database.queryFinalized("SELECT did, folder_id, unread_count, unread_count_i FROM dialogs WHERE unread_count > 0 OR flags > 0 UNION ALL " +
-                    "SELECT did, folder_id, unread_count, unread_count_i FROM dialogs WHERE unread_count_i > 0");
+            cursor = database.queryFinalized("SELECT did, folder_id, unread_count, unread_count_i, flags FROM dialogs WHERE unread_count > 0 OR flags > 0 UNION ALL " +
+                    "SELECT did, folder_id, unread_count, unread_count_i, flags FROM dialogs WHERE unread_count_i > 0"); // TGHub: Ghost Mode v1.1, + flags
             while (cursor.next()) {
                 int folderId = cursor.intValue(1);
                 long did = cursor.longValue(0);
@@ -3581,8 +3584,11 @@ public class MessagesStorage extends BaseController {
                         continue;
                     }
                 } else {
-                    unread = cursor.intValue(2);
-                    mentions = cursor.intValue(3);
+                    unread = org.telegram.tghub.TGHubSeen.unread(currentAccount, did, 0, cursor.intValue(2)); // TGHub: Ghost Mode v1.1
+                    mentions = org.telegram.tghub.TGHubSeen.mentions(currentAccount, did, 0, cursor.intValue(2), cursor.intValue(3));
+                    if (unread == 0 && mentions == 0 && cursor.intValue(4) == 0) {
+                        continue; // seen, and not marked as unread
+                    }
                 }
                 if (unread > 0) {
                     dialogsWithUnread.put(did, unread);
@@ -6977,6 +6983,7 @@ public class MessagesStorage extends BaseController {
         if ((dialogsToUpdate == null || dialogsToUpdate.size() == 0) && (dialogsToUpdateMentions == null || dialogsToUpdateMentions.size() == 0)) {
             return;
         }
+        org.telegram.tghub.TGHubSeen.onCountersChanged(currentAccount, dialogsToUpdate); // TGHub: Ghost Mode v1.1
         for (int a = 0; a < 2; a++) {
             for (int b = 0; b < 2; b++) {
                 contacts[a][b] = nonContacts[a][b] = bots[a][b] = channels[a][b] = groups[a][b] = communities[a][b] = 0;
@@ -10103,6 +10110,21 @@ public class MessagesStorage extends BaseController {
                                 cursor.dispose();
                                 cursor = null;
                                 queryFromServer = true;
+                            }
+                            if (threadMessageId == 0 && count_unread > 0 && dialogId != currentUserId) { // TGHub: Ghost Mode v1.1, what was seen opens as read
+                                final int shown = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialogId, 0, count_unread);
+                                if (shown <= 0) {
+                                    count_unread = 0;
+                                    mentions_unread = 0;
+                                } else if (shown < count_unread) {
+                                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT mid FROM messages_v2 WHERE uid = %d AND out = 0 AND mid > %d ORDER BY mid DESC LIMIT 1 OFFSET %d", dialogId, min_unread_id, shown));
+                                    if (cursor.next()) {
+                                        messageMaxId = max_id_query = min_unread_id = cursor.intValue(0);
+                                        count_unread = shown;
+                                    }
+                                    cursor.dispose();
+                                    cursor = null;
+                                }
                             }
                             if (!queryFromServer) {
                                 if (threadMessageId != 0) {
