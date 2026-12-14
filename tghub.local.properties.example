@@ -4,6 +4,9 @@
 TGHUB_API_ID=
 TGHUB_API_HASH=
 
+# Optional: the ABIs to build, comma-separated (default arm64-v8a; "all" for Telegram's four).
+TGHUB_ABI=
+
 # Optional: push notifications through your own Firebase project (without it, no push).
 # The google-services.json of that project, kept outside the repo, with Android apps
 # io.github.rozovm3.tghub and io.github.rozovm3.tghub.beta. Forward slashes, e.g.
