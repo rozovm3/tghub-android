@@ -303,7 +303,7 @@ final class RoundVideoOverlayRenderer {
         switchGaussianBlurProgram = new GaussianBlurProgram(
                 SWITCH_GAUSSIAN_BLUR_FRAGMENT_SHADER
         );
-        watermarkProgram = compositionEnabled
+        watermarkProgram = compositionEnabled && org.telegram.tghub.TGHubBranding.ROUND_VIDEO_WATERMARK // TGHub: no watermark
                 ? new Program(TEXTURE_VERTEX_SHADER, WATERMARK_FRAGMENT_SHADER)
                 : null;
 
@@ -319,7 +319,7 @@ final class RoundVideoOverlayRenderer {
             createColorTexture(TEXTURE_BLUR, BLUR_SIZE, BLUR_SIZE, GLES20.GL_LINEAR);
             createColorTexture(TEXTURE_BLUR_TEMP, BLUR_SIZE, BLUR_SIZE, GLES20.GL_LINEAR);
             createMaskTexture();
-            createWatermarkAtlas(vertexData, textureData);
+            if (watermarkProgram != null) createWatermarkAtlas(vertexData, textureData); // TGHub: no watermark
             createColorTexture(TEXTURE_BLUR_WORK, BLUR_SIZE, BLUR_SIZE, GLES20.GL_LINEAR);
         }
         createColorTexture(
