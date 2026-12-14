@@ -3420,7 +3420,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                     }
                 }
             } else {
-                subtitleView.setText(getString(R.string.Online));
+                subtitleView.setText(org.telegram.tghub.TGHubGhostOnline.showsServerSelfStatus(currentAccount) ? LocaleController.formatUserStatus(currentAccount, UserConfig.getInstance(currentAccount).getCurrentUser()) : getString(R.string.Online)); // TGHub
             }
 
             setWillNotDraw(false);

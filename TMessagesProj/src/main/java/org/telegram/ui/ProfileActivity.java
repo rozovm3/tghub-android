@@ -12415,7 +12415,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (userInfo != null && userInfo.stars_rating != null && userInfo.stars_rating.stars < 0) {
                         newString2 = getString(R.string.StarRatingLevelNegative).toLowerCase(Locale.ROOT);
                     } else {
-                        newString2 = LocaleController.getString(R.string.Online);
+                        newString2 = org.telegram.tghub.TGHubGhostOnline.showsServerSelfStatus(currentAccount) ? LocaleController.formatUserStatus(currentAccount, user) : LocaleController.getString(R.string.Online); // TGHub
                     }
                 }
             } else if (user.id == UserObject.VERIFY) {
@@ -12571,7 +12571,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (userInfo != null && userInfo.stars_rating != null && userInfo.stars_rating.stars < 0) {
                         newString2 = getString(R.string.StarRatingLevelNegative).toLowerCase(Locale.ROOT);
                     } else {
-                        newString2 = LocaleController.getString(R.string.Online);
+                        newString2 = org.telegram.tghub.TGHubGhostOnline.showsServerSelfStatus(currentAccount) ? LocaleController.formatUserStatus(currentAccount, user) : LocaleController.getString(R.string.Online); // TGHub
                     }
                 }
                 photoDescriptionText = LocaleController.getString(R.string.FallbackTooltip);
