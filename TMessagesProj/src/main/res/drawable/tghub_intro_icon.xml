@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TGHub: the app icon on the intro's first page, as is (as on iOS): docs/brand/tghub-plane.svg on its rounded
+     square ground. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <path android:fillColor="#0B0B0B" android:pathData="M230,0 H794 A230,230 0 0,1 1024,230 V794 A230,230 0 0,1 794,1024 H230 A230,230 0 0,1 0,794 V230 A230,230 0 0,1 230,0 Z" />
+    <path android:fillColor="#FFB040" android:strokeColor="#0B0B0B" android:strokeWidth="18" android:strokeLineJoin="round" android:pathData="M865,180.6 L159,367.4 L491,434 Z" />
+    <path android:fillColor="#C96F00" android:strokeColor="#0B0B0B" android:strokeWidth="18" android:strokeLineJoin="round" android:pathData="M865,180.6 L491,434 L454.8,524.8 L550.4,505 Z" />
+    <path android:fillColor="#FF9000" android:strokeColor="#0B0B0B" android:strokeWidth="18" android:strokeLineJoin="round" android:pathData="M865,180.6 L550.4,505 L558.3,843.4 Z" />
+</vector>

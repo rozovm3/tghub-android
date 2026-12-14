@@ -14,7 +14,8 @@ import org.telegram.ui.Components.LayoutHelper;
 /**
  * TGHub: the intro's first page without Telegram's logo and its animation. The intro's renderer gets transparent
  * textures for Telegram's circle and plane, so it draws nothing there, and a still TGHub icon stands in their place,
- * fading out as the pages scroll on (the other pages' pictures are Telegram's generic ones and stay).
+ * fading out as the pages scroll on (the other pages' pictures are Telegram's generic ones and stay). On the first
+ * page the renderer's view is hidden altogether: it still draws the frame of Telegram's logo there (a ring, a glow).
  */
 public final class TGHubIntro {
 
@@ -31,11 +32,11 @@ public final class TGHubIntro {
     public static void addIcon(Context context, FrameLayout parent, int page) {
         ImageView icon = new ImageView(context);
         icon.setTag(ICON_TAG);
-        icon.setImageResource(R.drawable.ic_launcher_dr);
+        icon.setImageResource(R.drawable.tghub_intro_icon);
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         parent.addView(icon, LayoutHelper.createFrame(ICON_SIZE_DP, ICON_SIZE_DP, Gravity.CENTER));
-        setVisible(icon, page == 0 ? 1f : 0f);
+        setVisible(parent, page == 0 ? 1f : 0f);
     }
 
     /**
@@ -49,14 +50,19 @@ public final class TGHubIntro {
 
     /** As the pager scrolls: shown on the first page, gone from the second. */
     public static void onScrolled(FrameLayout parent, int position, float positionOffset) {
-        View icon = parent != null ? parent.findViewWithTag(ICON_TAG) : null;
-        if (icon != null) {
-            setVisible(icon, position == 0 ? 1f - positionOffset : 0f);
+        if (parent != null) {
+            setVisible(parent, position == 0 ? 1f - positionOffset : 0f);
         }
     }
 
-    private static void setVisible(View icon, float alpha) {
-        icon.setAlpha(alpha);
-        icon.setVisibility(alpha > 0 ? View.VISIBLE : View.INVISIBLE);
+    /**
+     * The icon at {@code alpha}, the renderer's view at the rest: on the first page only the icon shows (what the
+     * renderer still draws there, the frame of Telegram's logo, is hidden), on the others only the renderer.
+     */
+    private static void setVisible(FrameLayout parent, float alpha) {
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View child = parent.getChildAt(i);
+            child.setAlpha(ICON_TAG.equals(child.getTag()) ? alpha : 1f - alpha);
+        }
     }
 }
