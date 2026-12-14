@@ -11731,7 +11731,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     sendLastLogsRow = rowCount++;
                     clearLogsRow = rowCount++;
                 }
-                if (BuildVars.DEBUG_VERSION) {
+                if (BuildVars.DEBUG_VERSION && org.telegram.tghub.TGHubDebug.TEST_BACKEND) { // TGHub: never
                     switchBackendRow = rowCount++;
                 }
                 versionRow = rowCount++;
