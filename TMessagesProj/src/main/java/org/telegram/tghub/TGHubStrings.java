@@ -26,6 +26,11 @@ public final class TGHubStrings {
         return "TGHub";
     }
 
+    /** The intro's first page: the app works on Telegram's API, in Telegram's ecosystem (API terms 2.2). */
+    public static String unofficialTelegramClient() {
+        return pick("Неофициальный клиент Telegram", "Unofficial Telegram client");
+    }
+
     public static String tghubInfo() {
         return pick("Режим призрака, иконка приложения", "Ghost Mode, app icon");
     }

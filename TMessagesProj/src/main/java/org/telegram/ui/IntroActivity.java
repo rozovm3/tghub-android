@@ -159,6 +159,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         SpannableStringBuilder ssb = new SpannableStringBuilder(LocaleController.getString(R.string.Page1Title));
         ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         titles[0] = ssb;
+        messages[0] = org.telegram.tghub.TGHubIntro.withUnofficialNote(messages[0]); // TGHub: API terms 2.2
 
 
         actionBar.setAddToContainer(false);

@@ -38,6 +38,14 @@ public final class TGHubIntro {
         setVisible(icon, page == 0 ? 1f : 0f);
     }
 
+    /**
+     * The first page's text with a last line saying the app is an unofficial Telegram client (API terms 2.2: users
+     * must know it runs on Telegram's API, prominently in the intro). One line, so it fits above the page dots.
+     */
+    public static String withUnofficialNote(String message) {
+        return message + "\n**" + TGHubStrings.unofficialTelegramClient() + "**";
+    }
+
     /** As the pager scrolls: shown on the first page, gone from the second. */
     public static void onScrolled(FrameLayout parent, int position, float positionOffset) {
         View icon = parent != null ? parent.findViewWithTag(ICON_TAG) : null;
