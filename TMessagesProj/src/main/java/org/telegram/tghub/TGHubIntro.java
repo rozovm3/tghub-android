@@ -39,11 +39,12 @@ public final class TGHubIntro {
     }
 
     /**
-     * The first page's text with a last line saying the app is an unofficial Telegram client (API terms 2.2: users
-     * must know it runs on Telegram's API, prominently in the intro). One line, so it fits above the page dots.
+     * The first page's text, in place of Telegram's: an unofficial client working on Telegram's API (API terms 2.2:
+     * users must know it, prominently in the intro). Set, never appended: the intro's views are made again (theme
+     * switch) from the same texts.
      */
-    public static String withUnofficialNote(String message) {
-        return message + "\n**" + TGHubStrings.unofficialTelegramClient() + "**";
+    public static String firstPageMessage() {
+        return TGHubStrings.introFirstPage();
     }
 
     /** As the pager scrolls: shown on the first page, gone from the second. */

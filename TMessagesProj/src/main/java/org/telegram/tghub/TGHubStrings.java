@@ -26,9 +26,13 @@ public final class TGHubStrings {
         return "TGHub";
     }
 
-    /** The intro's first page: the app works on Telegram's API, in Telegram's ecosystem (API terms 2.2). */
-    public static String unofficialTelegramClient() {
-        return pick("Неофициальный клиент Telegram", "Unofficial Telegram client");
+    /**
+     * The intro's first page, as on iOS: the app is an unofficial client working on Telegram's API (API terms 2.2).
+     * Two lines, as Telegram's own text there, so it stays above the page dots.
+     */
+    public static String introFirstPage() {
+        return pick("**Неофициальный** клиент Telegram.\nРаботает на **Telegram API**.",
+                "An **unofficial** Telegram client.\nIt works on the **Telegram API**.");
     }
 
     public static String tghubInfo() {
