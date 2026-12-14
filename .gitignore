@@ -19,3 +19,5 @@ TMessagesProj/jni/ffmpeg/build_android
 tghub.local.properties
 # TGHub: the copy of the owner's google-services.json that tghub.gradle makes
 TMessagesProj_App/src/afat/google-services.json
+# TGHub: finished APKs (tghub.gradle)
+/out/

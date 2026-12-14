@@ -98,3 +98,27 @@ if (plugins.hasPlugin('com.android.application')) {
         }
     }
 }
+
+// The finished APK under a plain name in out/ at the repo root (git-ignored), after assemble:
+// TGHub-<version>.apk for release, TGHub-<version>-beta.apk for debug (application id suffix .beta).
+// Gradle's own app.apk stays where it is.
+if (plugins.hasPlugin('com.android.application')) {
+    def tghubOut = rootProject.file('out')
+    androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+        if (variant.flavorName != 'afat') {
+            return // bundleAfat makes the Play bundle, not an APK to install
+        }
+        def suffix = (android.buildTypes.getByName(variant.buildType).applicationIdSuffix ?: '').replace('.', '-')
+        def apkName = "TGHub-${project.property('APP_VERSION_NAME')}${suffix}.apk"
+        def taskSuffix = variant.name.capitalize()
+        def copyApk = tasks.register("tghubCopy${taskSuffix}Apk", Copy) {
+            from(variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.APK.INSTANCE)) {
+                include '*.apk'
+            }
+            into tghubOut
+            rename { apkName }
+            doLast { logger.lifecycle("TGHub: ${new File(tghubOut, apkName)}") }
+        }
+        tasks.matching { it.name == "assemble${taskSuffix}" }.configureEach { finalizedBy copyApk }
+    }
+}
