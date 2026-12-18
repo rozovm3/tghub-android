@@ -25,8 +25,10 @@ import java.util.Arrays;
 public class UserConfig extends BaseController {
 
     public static int selectedAccount;
-    public final static int MAX_ACCOUNT_DEFAULT_COUNT = 3;
-    public final static int MAX_ACCOUNT_COUNT = 4;
+    // TGHub: 16 accounts, Premium or not (upstream: 3, more with Premium). Every array of per-account objects is this
+    // size, and so is tgnet's (MAX_ACCOUNT_COUNT in jni/tgnet/Defines.h): change both together.
+    public final static int MAX_ACCOUNT_DEFAULT_COUNT = 16;
+    public final static int MAX_ACCOUNT_COUNT = 16;
 
     private final Object sync = new Object();
     private volatile boolean configLoaded;
@@ -123,7 +125,7 @@ public class UserConfig extends BaseController {
     }
 
     public static int getMaxAccountCount() {
-        return hasPremiumOnAccounts() ? 5 : 3;
+        return MAX_ACCOUNT_COUNT; // TGHub: the same limit with Premium (upstream: 5, else 3)
     }
 
     public int getNewMessageId() {
