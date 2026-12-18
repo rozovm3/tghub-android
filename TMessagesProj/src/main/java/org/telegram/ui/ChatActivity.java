@@ -23384,6 +23384,16 @@ public class ChatActivity extends BaseFragment implements
                 boolean scheduled = (Boolean) args[2];
                 int mode = (Integer) args[3];
                 if (mode != chatMode && chatMode != MODE_SAVED && chatMode != MODE_SUGGESTIONS) {
+                    if (chatMode != MODE_SCHEDULED && mode == MODE_SCHEDULED && !arr.isEmpty()
+                            && org.telegram.tghub.TGHubGhostActions.scheduledByGhostMode(currentAccount, dialog_id, arr.get(0))) {
+                        // TGHub: Ghost Mode, scheduled by "Use scheduled messages": stay in the chat, count it as a scheduled send does
+                        if (scheduledMessagesCount == -1) {
+                            scheduledMessagesCount = 0;
+                        }
+                        scheduledMessagesCount += arr.size();
+                        updateScheduledInterface(true);
+                        return;
+                    }
                     if (chatMode != MODE_SCHEDULED && mode == MODE_SCHEDULED && !isPaused && LaunchActivity.getSafeLastFragment() == this && messagePreviewParams == null) {
                         if (!arr.isEmpty() && arr.get(0).getId() < 0) {
                             openScheduledMessages(arr.get(0).getId(), arr.get(0).messageOwner != null && arr.get(0).messageOwner.video_processing_pending);

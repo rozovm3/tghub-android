@@ -66,6 +66,50 @@ public final class TGHubGhostActions {
     /** An album's messages share the schedule time of its first one (the album is one request). */
     private static final HashMap<String, Integer> albumScheduleTimes = new HashMap<>();
 
+    /**
+     * The schedule times "Use scheduled messages" gave, per account and chat: a scheduled message with one of these
+     * dates is ours, and the chat stays open instead of Telegram's jump to the scheduled messages.
+     */
+    private static final HashMap<String, ArrayList<Integer>> ownScheduleTimes = new HashMap<>();
+
+    private static void rememberScheduled(int account, long peer, int time) {
+        synchronized (ownScheduleTimes) {
+            final String key = account + "_" + peer;
+            ArrayList<Integer> times = ownScheduleTimes.get(key);
+            if (times == null) {
+                if (ownScheduleTimes.size() > 32) {
+                    ownScheduleTimes.clear();
+                }
+                ownScheduleTimes.put(key, times = new ArrayList<>());
+            }
+            if (!times.contains(time)) {
+                if (times.size() > 32) {
+                    times.remove(0);
+                }
+                times.add(time);
+            }
+        }
+    }
+
+    /** Whether this scheduled message was scheduled by "Use scheduled messages" (ChatActivity: don't open the list). */
+    public static boolean scheduledByGhostMode(int account, long peer, MessageObject message) {
+        if (message == null || message.messageOwner == null) {
+            return false;
+        }
+        synchronized (ownScheduleTimes) {
+            final ArrayList<Integer> times = ownScheduleTimes.get(account + "_" + peer);
+            return times != null && times.contains(message.messageOwner.date);
+        }
+    }
+
+    /**
+     * Whether a message typed in this chat will go out scheduled by "Use scheduled messages" (the input field: clear
+     * it at once, as for a scheduled send, since the message does not appear in the chat).
+     */
+    public static boolean willSchedule(int account, long peer, long payStars) {
+        return payStars <= 0 && MessagesController.getInstance(account).getSendPaidMessagesStars(peer) <= 0 && schedules(account, peer);
+    }
+
     private static boolean schedules(int account, long peer) {
         final TGHubGhostMode ghostMode = TGHubGhostMode.getInstance(account);
         return ghostMode.useScheduledMessages() && ghostMode.isGhostModeActive()
@@ -118,6 +162,7 @@ public final class TGHubGhostActions {
                 }
             }
             params.scheduleDate = time;
+            rememberScheduled(account, peer, time);
         }
         afterSend(account, peer, params.replyToTopMsg);
     }
@@ -132,7 +177,9 @@ public final class TGHubGhostActions {
         if (scheduleDate != 0 || payStars > 0 || MessagesController.getInstance(account).getSendPaidMessagesStars(peer) > 0 || !schedules(account, peer)) {
             return scheduleDate;
         }
-        return ConnectionsManager.getInstance(account).getCurrentTime() + scheduleDelay(0);
+        final int time = ConnectionsManager.getInstance(account).getCurrentTime() + scheduleDelay(0);
+        rememberScheduled(account, peer, time);
+        return time;
     }
 
     /** After messages were handed over for sending: "Read on interaction", "Go offline automatically". */

@@ -11889,7 +11889,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                 return;
             }
             if (processSendingText(message, notify, scheduleDate, scheduleRepeatPeriod, payStars)) {
-                if (delegate.hasForwardingMessages() || (scheduleDate != 0 && !isInScheduleMode()) || isInScheduleMode()) {
+                if (delegate.hasForwardingMessages() || (scheduleDate != 0 && !isInScheduleMode()) || isInScheduleMode()
+                        || scheduleDate == 0 && org.telegram.tghub.TGHubGhostActions.willSchedule(currentAccount, dialog_id, payStars)) { // TGHub: Ghost Mode, it goes out scheduled and won't fly into the chat
                     if (messageEditText != null) {
                         messageEditText.setText("");
                     }
