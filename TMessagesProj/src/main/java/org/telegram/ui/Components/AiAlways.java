@@ -31,6 +31,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
@@ -65,7 +66,7 @@ public class AiAlways {
     private static final android.util.LongSparseArray<Boolean> cacheLoaded = new android.util.LongSparseArray<>();
 
     private static long ck(int account, long dialogId) {
-        return dialogId * 8 + account;
+        return dialogId * UserConfig.MAX_ACCOUNT_COUNT + account; // TGHub: 16 accounts (upstream: 8 slots)
     }
 
     private static boolean localOnly(long dialogId) {

@@ -203,7 +203,10 @@ public class NotificationsController extends BaseController implements Notificat
 
     public NotificationsController(int instance) {
         super(instance);
-        notificationId = currentAccount + 1;
+        // TGHub: accounts past upstream's first three get their summary id from 1000 up. With 16 accounts, ids
+        // currentAccount + 1 would reach the fixed ids of the video encoding (4), import (5) and live location (6)
+        // notifications, and the two would replace each other.
+        notificationId = currentAccount < 3 ? currentAccount + 1 : 1000 + currentAccount;
         notificationGroup = "messages" + (currentAccount == 0 ? "" : currentAccount);
         SharedPreferences preferences = getAccountInstance().getNotificationsSettings();
         inChatSoundEnabled = preferences.getBoolean("EnableInChatSound", true);
