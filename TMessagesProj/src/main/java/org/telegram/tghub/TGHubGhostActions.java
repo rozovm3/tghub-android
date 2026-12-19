@@ -209,11 +209,13 @@ public final class TGHubGhostActions {
     /**
      * "Read on interaction": while reads are held back, a message or a reaction sent to a chat reads
      * it up to its newest message, as AyuGram does; in a forum, the topic. Secret chats are read as
-     * usual anyway.
+     * usual anyway. Off while "Use scheduled messages" is on (the settings screen turns one off when
+     * the other is turned on; both may still be on from an older version).
      */
     static void readAfterAction(int account, long dialogId, long threadId) {
         final TGHubGhostMode ghostMode = TGHubGhostMode.getInstance(account);
-        if (!ghostMode.readAfterAction() || !TGHubGhostRead.holdsAutomaticRead(account, dialogId)) {
+        if (!ghostMode.readAfterAction() || ghostMode.useScheduledMessages()
+                || !TGHubGhostRead.holdsAutomaticRead(account, dialogId)) {
             return;
         }
         final MessagesController messagesController = MessagesController.getInstance(account);

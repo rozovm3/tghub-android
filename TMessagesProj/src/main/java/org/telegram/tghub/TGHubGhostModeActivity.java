@@ -108,9 +108,18 @@ public class TGHubGhostModeActivity extends UniversalFragment {
         } else if (option != null) {
             ghostMode.setEnabled(option, !ghostMode.isEnabled(option));
         } else if (item.id == ID_READ_AFTER_ACTION) {
-            ghostMode.setReadAfterAction(!ghostMode.readAfterAction());
+            final boolean value = !ghostMode.readAfterAction();
+            ghostMode.setReadAfterAction(value);
+            // As in AyuGram: reading the chat at the moment of sending would show what the delay hides.
+            if (value) {
+                ghostMode.setUseScheduledMessages(false);
+            }
         } else if (item.id == ID_SCHEDULED) {
-            ghostMode.setUseScheduledMessages(!ghostMode.useScheduledMessages());
+            final boolean value = !ghostMode.useScheduledMessages();
+            ghostMode.setUseScheduledMessages(value);
+            if (value) {
+                ghostMode.setReadAfterAction(false);
+            }
         } else if (item.id == ID_SUGGEST_STORIES) {
             ghostMode.setSuggestForStories(!ghostMode.suggestForStories());
         } else if (item.id >= ID_SILENT && item.id <= ID_SILENT + TGHubGhostMode.SILENT_ALWAYS) {
