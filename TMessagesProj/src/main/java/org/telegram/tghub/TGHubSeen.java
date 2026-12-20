@@ -50,6 +50,8 @@ public final class TGHubSeen {
     private static final String PREFERENCES = "tghub_seen";
     /** The marks' keys after the user id; the older count marks had none. */
     private static final String MARK = "m";
+    /** The real unread count when the mark was set: what is shown when the messages after the mark are not on the phone. */
+    private static final String BASELINE = "b";
 
     /** What is shown of a chat with a mark: unread after it (-1 not known: the real count), mentions, reactions. */
     private static final class Counts {
@@ -70,6 +72,8 @@ public final class TGHubSeen {
 
     @SuppressWarnings("unchecked")
     private static final Map<String, Integer>[] marks = new Map[UserConfig.MAX_ACCOUNT_COUNT];
+    @SuppressWarnings("unchecked")
+    private static final Map<String, Integer>[] baselines = new Map[UserConfig.MAX_ACCOUNT_COUNT];
     @SuppressWarnings("unchecked")
     private static final Map<String, Counts>[] counts = new Map[UserConfig.MAX_ACCOUNT_COUNT];
     @SuppressWarnings("unchecked")
@@ -93,8 +97,14 @@ public final class TGHubSeen {
             return realUnread;
         }
         final Counts shown = shown(account, dialogId, topicId);
-        if (shown == null || shown.unread < 0) {
+        if (shown == null) {
             return realUnread;
+        }
+        if (shown.unread < 0) {
+            // The messages after the mark are not on the phone (a full resync, differenceTooLong): what came since
+            // the mark by the real counts
+            final Integer baseline = baselines[account].get(key(dialogId, topicId));
+            return baseline == null ? realUnread : Math.max(0, realUnread - baseline);
         }
         return Math.min(realUnread, shown.unread);
     }
@@ -170,7 +180,16 @@ public final class TGHubSeen {
         if (topicId == 0 && chat != null && (chat.forum || chat.monoforum)) {
             return; // a forum's unread is its topics'
         }
-        raise(account, key(dialogId, topicId), maxVisibleId, true);
+        final MessagesController controller = MessagesController.getInstance(account);
+        int realUnread = 0;
+        if (topicId == 0) {
+            final TLRPC.Dialog dialog = controller.dialogs_dict.get(dialogId);
+            realUnread = dialog != null ? dialog.unread_count : 0;
+        } else {
+            final TLRPC.TL_forumTopic topic = controller.getTopicsController().findTopic(-dialogId, topicId);
+            realUnread = topic != null ? topic.unread_count : 0;
+        }
+        raise(account, key(dialogId, topicId), maxVisibleId, realUnread, true);
     }
 
     /** {@link #onViewed} for a secret chat, which reads by date: {@code maxSeenDate} is the newest unread one shown. */
@@ -178,7 +197,8 @@ public final class TGHubSeen {
         if (maxSeenDate <= 0 || !active(account, dialogId)) {
             return;
         }
-        raise(account, key(dialogId, 0), maxSeenDate, true);
+        final TLRPC.Dialog dialog = MessagesController.getInstance(account).dialogs_dict.get(dialogId);
+        raise(account, key(dialogId, 0), maxSeenDate, dialog != null ? dialog.unread_count : 0, true);
     }
 
     /**
@@ -190,7 +210,7 @@ public final class TGHubSeen {
         if (maxVisibleId <= 0 || postId == 0 || !active(account, discussionId)) {
             return;
         }
-        raise(account, commentsKey(postDialogId, postId), maxVisibleId, false);
+        raise(account, commentsKey(postDialogId, postId), maxVisibleId, 0, false);
     }
 
     /** The comments thread's mark (an id of the discussion group), 0 if none or its reads are not held. */
@@ -214,12 +234,12 @@ public final class TGHubSeen {
         return mark < replies.max_id;
     }
 
-    private static void raise(int account, String key, int mark, boolean counted) {
+    private static void raise(int account, String key, int mark, int realUnread, boolean counted) {
         final Integer old = marks(account).get(key);
         if (old != null && old >= mark) {
             return;
         }
-        setMark(account, key, mark);
+        setMark(account, key, mark, realUnread);
         if (counted) {
             requestCount(account, key);
         }
@@ -283,7 +303,7 @@ public final class TGHubSeen {
                 cursor.dispose();
                 cursor = null;
                 if (readMax >= mark) {
-                    setMark(account, key, 0); // a real read reached it
+                    setMark(account, key, 0, 0); // a real read reached it
                     counts[account].remove(key);
                     return;
                 }
@@ -353,7 +373,7 @@ public final class TGHubSeen {
         boolean any = false;
         for (Map.Entry<String, ?> entry : preferences.getAll().entrySet()) {
             final String name = entry.getKey();
-            if (!name.startsWith(prefix) || name.startsWith(prefix + MARK)) {
+            if (!name.startsWith(prefix) || name.startsWith(prefix + MARK) || name.startsWith(prefix + BASELINE)) {
                 continue;
             }
             any = true;
@@ -380,7 +400,9 @@ public final class TGHubSeen {
                 }
                 if (mark > 0) {
                     marks(account).put(key, mark);
+                    baselines[account].put(key, seen);
                     editor.putInt(prefix + MARK + key, mark);
+                    editor.putInt(prefix + BASELINE + key, seen);
                 }
             } catch (Exception e) {
                 FileLog.e(e);
@@ -497,7 +519,7 @@ public final class TGHubSeen {
         return "c" + postDialogId + "_" + postId;
     }
 
-    private static void setMark(int account, String key, int mark) {
+    private static void setMark(int account, String key, int mark, int baseline) {
         final long userId = UserConfig.getInstance(account).getClientUserId();
         if (userId == 0) {
             return;
@@ -505,10 +527,14 @@ public final class TGHubSeen {
         final SharedPreferences.Editor editor = preferences().edit();
         if (mark <= 0) {
             marks(account).remove(key);
+            baselines[account].remove(key);
             editor.remove(userId + "_" + MARK + key);
+            editor.remove(userId + "_" + BASELINE + key);
         } else {
             marks(account).put(key, mark);
+            baselines[account].put(key, Math.max(0, baseline));
             editor.putInt(userId + "_" + MARK + key, mark);
+            editor.putInt(userId + "_" + BASELINE + key, Math.max(0, baseline));
         }
         editor.apply();
     }
@@ -518,14 +544,22 @@ public final class TGHubSeen {
         Map<String, Integer> map = marks[account];
         if (map == null || loadedUserId[account] != userId) {
             map = new ConcurrentHashMap<>();
+            final Map<String, Integer> bases = new ConcurrentHashMap<>();
             if (userId != 0) {
                 final String prefix = userId + "_" + MARK;
+                final String basePrefix = userId + "_" + BASELINE;
                 for (Map.Entry<String, ?> entry : preferences().getAll().entrySet()) {
-                    if (entry.getKey().startsWith(prefix) && entry.getValue() instanceof Integer) {
+                    if (!(entry.getValue() instanceof Integer)) {
+                        continue;
+                    }
+                    if (entry.getKey().startsWith(prefix)) {
                         map.put(entry.getKey().substring(prefix.length()), (Integer) entry.getValue());
+                    } else if (entry.getKey().startsWith(basePrefix)) {
+                        bases.put(entry.getKey().substring(basePrefix.length()), (Integer) entry.getValue());
                     }
                 }
             }
+            baselines[account] = bases;
             marks[account] = map;
             counts[account] = new ConcurrentHashMap<>();
             pending[account] = java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());

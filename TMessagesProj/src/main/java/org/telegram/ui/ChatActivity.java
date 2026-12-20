@@ -10774,7 +10774,7 @@ public class ChatActivity extends BaseFragment implements
                 getMessagesController().getTopicsController().getTopicRepliesCount(dialog_id, topic.id);
             }
 
-            reactionsMentionCount = topic != null ? topic.unread_reactions_count : 0;
+            reactionsMentionCount = topic != null ? org.telegram.tghub.TGHubSeen.reactions(currentAccount, dialog_id, topic.id, topic.unread_count, topic.unread_reactions_count) : 0; // TGHub: Ghost Mode v1.1
             pollVotesMentionCount = topic != null ? topic.unread_poll_votes_count : 0;
             updateReactionsMentionButton(false);
             updatePollVotesMentionButton(false);
@@ -10878,7 +10878,7 @@ public class ChatActivity extends BaseFragment implements
             }
             applyDraftMaybe(true, true);
 
-            reactionsMentionCount = topic != null ? topic.unread_reactions_count : 0;
+            reactionsMentionCount = topic != null ? org.telegram.tghub.TGHubSeen.reactions(currentAccount, dialog_id, topic.id, topic.unread_count, topic.unread_reactions_count) : 0; // TGHub: Ghost Mode v1.1
             pollVotesMentionCount = topic != null ? topic.unread_poll_votes_count : 0;
             updateReactionsMentionButton(false);
             updatePollVotesMentionButton(false);
@@ -22098,6 +22098,9 @@ public class ChatActivity extends BaseFragment implements
         boolean isEnd = (Boolean) args[9];
         int loaded_max_id = (Integer) args[12];
         int loaded_mentions_count = chatWasReset ? 0 : (Integer) args[13];
+        if (loaded_mentions_count > 0) {
+            loaded_mentions_count = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog_id, getTopicId(), 0, loaded_mentions_count); // TGHub: Ghost Mode v1.1, not before the mark
+        }
 
         if (loaded_mentions_count < 0) {
             loaded_mentions_count *= -1;
@@ -25686,7 +25689,7 @@ public class ChatActivity extends BaseFragment implements
             long dialogId = (long) args[0];
             long topicId = (long) args[1];
             if (dialogId == dialog_id && ((!isTopic && (!ChatObject.isMonoForum(currentChat) || getTopicId() == 0)) || topicId == getTopicId())) {
-                reactionsMentionCount = (int) args[2];
+                reactionsMentionCount = org.telegram.tghub.TGHubSeen.reactions(currentAccount, dialogId, getTopicId(), 0, (int) args[2]); // TGHub: Ghost Mode v1.1
                 ArrayList<Integer> messages = null;
                 if (args[2] != null) {
                     messages = (ArrayList<Integer>) args[3];
@@ -26588,7 +26591,7 @@ public class ChatActivity extends BaseFragment implements
             }
 
             if (differenceTooLong.dialog.top_message > minMessageId[0]) {
-                createUnreadMessageAfterId = Math.max(minMessageId[0] + 1, differenceTooLong.dialog.read_inbox_max_id);
+                createUnreadMessageAfterId = Math.max(minMessageId[0] + 1, Math.max(differenceTooLong.dialog.read_inbox_max_id, org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialog_id, 0))); // TGHub: Ghost Mode v1.1, not what was seen
             }
 
             forwardEndReached[0] = false;
@@ -26596,8 +26599,8 @@ public class ChatActivity extends BaseFragment implements
             if (chatAdapter != null && chatAdapter.loadingDownRow < 0) {
                 chatAdapter.notifyItemInserted(0);
             }
-            newUnreadMessageCount = differenceTooLong.dialog.unread_count;
-            newMentionsCount = differenceTooLong.dialog.unread_mentions_count;
+            newUnreadMessageCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog_id, 0, differenceTooLong.dialog.unread_count); // TGHub: Ghost Mode v1.1, what was seen stays read
+            newMentionsCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog_id, 0, differenceTooLong.dialog.unread_count, differenceTooLong.dialog.unread_mentions_count);
             if (prevSetUnreadCount != newUnreadMessageCount) {
                 if (sideControlsButtonsLayout != null) {
                     sideControlsButtonsLayout.setButtonCount(ChatActivitySideControlsButtonsLayout.BUTTON_PAGE_DOWN,  newUnreadMessageCount, openAnimationEnded);
@@ -26605,8 +26608,8 @@ public class ChatActivity extends BaseFragment implements
                 prevSetUnreadCount = newUnreadMessageCount;
                 updatePagedownButtonVisibility(true);
             }
-            if (newMentionsCount != differenceTooLong.dialog.unread_mentions_count) {
-                newMentionsCount = differenceTooLong.dialog.unread_mentions_count;
+            if (newMentionsCount != org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog_id, 0, differenceTooLong.dialog.unread_count, differenceTooLong.dialog.unread_mentions_count)) { // TGHub: Ghost Mode v1.1
+                newMentionsCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog_id, 0, differenceTooLong.dialog.unread_count, differenceTooLong.dialog.unread_mentions_count);
                 if (newMentionsCount <= 0) {
                     newMentionsCount = 0;
                     hasAllMentionsLocal = true;
