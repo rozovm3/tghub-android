@@ -8122,7 +8122,6 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void deleteDialog(final long did, int onlyHistory, boolean revoke) {
-        org.telegram.tghub.TGHubHistory.onChatCleared(currentAccount, did); // TGHub: message history, the user's own clear or delete removes saved copies too
         deleteDialog(did, 1, onlyHistory, 0, revoke, null, 0);
     }
 
@@ -21476,7 +21475,6 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void deleteMessagesRange(long dialogId, long channelId, int minDate, int maxDate, boolean forAll, Runnable callback) {
-        org.telegram.tghub.TGHubHistory.onRangeCleared(currentAccount, dialogId, minDate, maxDate); // TGHub: message history
         TLRPC.TL_messages_deleteHistory req = new TLRPC.TL_messages_deleteHistory();
         req.peer = getInputPeer(dialogId);
         req.flags = (1 << 2) | (1 << 3);

@@ -382,31 +382,6 @@ public final class TGHubHistoryStore {
         }
     }
 
-    /** The user cleared the chat's history or deleted the chat on this device: all saved of it goes. */
-    public void removeChat(long dialogId) {
-        final String[] args = {Long.toString(dialogId)};
-        deleteFilesOf("deleted", "dialog_id = ?", args);
-        deleteFilesOf("edits", "dialog_id = ?", args);
-        try {
-            db().delete("deleted", "dialog_id = ?", args);
-            db().delete("edits", "dialog_id = ?", args);
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
-    }
-
-    /** The user deleted the chat's messages of a date range on this device: the saved deleted ones of it go. */
-    public void removeDeletedInRange(long dialogId, int minDate, int maxDate) {
-        final String where = "dialog_id = ? AND date >= ? AND date <= ?";
-        final String[] args = {Long.toString(dialogId), Integer.toString(minDate), Integer.toString(maxDate)};
-        deleteFilesOf("deleted", where, args);
-        try {
-            db().delete("deleted", where, args);
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
-    }
-
     /** Retention: removes what was saved before {@code before} in chats of this type. */
     public int removeOlder(int chatType, int before) {
         final String where = "chat_type = ? AND saved_at < ?";
