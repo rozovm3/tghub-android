@@ -139,31 +139,43 @@ public final class TGHubHistory {
         return message != null && isDeleted(message) && TGHubHistorySettings.translucentDeleted(message.currentAccount);
     }
 
-    /** The time of a message's bubble with TGHub's marks ({@code ChatMessageCell}). */
+    /**
+     * The time of a message's bubble with TGHub's marks ({@code ChatMessageCell}): "🧹 12:00", "изменено 🧹 12:00", the
+     * custom edited mark in place of Telegram's, "🔥" (or "сгорело" without icons) on a kept self-destructing medium.
+     */
     public static CharSequence decorateTime(int account, MessageObject message, CharSequence time, boolean edited) {
         if (message == null || time == null) {
             return time;
         }
-        CharSequence result = time;
+        final boolean burned = isBurned(message);
+        final boolean deleted = !burned && isDeleted(message);
+        final String customEdited = edited ? TGHubHistorySettings.editedMark(account) : null;
+        if (!burned && !deleted && customEdited == null) {
+            return time;
+        }
+        String text = time.toString();
+        String editedLabel = null;
         if (edited) {
-            final String mark = TGHubHistorySettings.editedMark(account);
-            if (mark != null) {
-                final String original = LocaleController.getString(R.string.EditedMessage);
-                final String text = result.toString();
-                if (text.contains(original)) {
-                    result = text.replace(original, mark);
-                }
+            final String original = LocaleController.getString(R.string.EditedMessage);
+            if (text.startsWith(original)) {
+                editedLabel = customEdited != null ? customEdited : original;
+                text = text.substring(original.length()).trim();
             }
         }
-        if (isBurned(message)) {
-            result = TextUtils.concat("🔥 ", result);
-        } else if (isDeleted(message)) {
-            final String mark = TGHubHistorySettings.deletedMark(account);
-            if (!TextUtils.isEmpty(mark)) {
-                result = TextUtils.concat(mark, " ", result);
-            }
+        String mark = null;
+        if (burned) {
+            mark = TGHubHistorySettings.iconsInsteadOfMarks(account) ? "🔥" : TGHubStrings.burnedLabel();
+        } else if (deleted) {
+            mark = TGHubHistorySettings.deletedMark(account);
         }
-        return result;
+        final StringBuilder result = new StringBuilder();
+        if (!TextUtils.isEmpty(editedLabel)) {
+            result.append(editedLabel).append(' ');
+        }
+        if (!TextUtils.isEmpty(mark)) {
+            result.append(mark).append(' ');
+        }
+        return result.append(text).toString();
     }
 
     // --- own deletions ---
