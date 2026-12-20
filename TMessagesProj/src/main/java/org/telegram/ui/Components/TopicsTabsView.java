@@ -1486,7 +1486,7 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
                 MessagesController.getInstance(currentAccount).isDialogMuted(dialogId, topic.id),
                 org.telegram.tghub.TGHubSeen.unread(currentAccount, dialogId, topic.id, topic.unread_count), // TGHub: Ghost Mode v1.1
                 org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialogId, topic.id, topic.unread_count, topic.unread_mentions_count) > 0,
-                org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialogId, topic.id, topic.unread_count, topic.unread_reactions_count) > 0,
+                org.telegram.tghub.TGHubSeen.reactions(currentAccount, dialogId, topic.id, topic.unread_count, topic.unread_reactions_count) > 0,
                 animated
             );
             setPinned(topic.pinned, animated);

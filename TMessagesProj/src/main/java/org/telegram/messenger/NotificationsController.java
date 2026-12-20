@@ -1849,7 +1849,7 @@ public class NotificationsController extends BaseController implements Notificat
                         FileLog.e(e, false);
                     }
                 } else {
-                    count += controller.pushDialogs.size();
+                    count += org.telegram.tghub.TGHubSeen.badgeChats(a, controller.pushDialogs); // TGHub: Ghost Mode v1.1
                 }
             }
         }

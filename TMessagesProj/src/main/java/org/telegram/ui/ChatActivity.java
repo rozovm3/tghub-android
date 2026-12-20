@@ -9064,14 +9064,14 @@ public class ChatActivity extends BaseFragment implements
         };
 
         if (isTopic) {
-            reactionsMentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog_id, forumTopic.id, forumTopic.unread_count, forumTopic.unread_reactions_count); // TGHub: Ghost Mode v1.1
+            reactionsMentionCount = org.telegram.tghub.TGHubSeen.reactions(currentAccount, dialog_id, forumTopic.id, forumTopic.unread_count, forumTopic.unread_reactions_count); // TGHub: Ghost Mode v1.1
             pollVotesMentionCount = forumTopic.unread_poll_votes_count;
             updateReactionsMentionButton(false);
             updatePollVotesMentionButton(false);
         } else {
             TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(dialog_id);
             if (dialog != null) {
-                reactionsMentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog_id, 0, dialog.unread_count, dialog.unread_reactions_count); // TGHub: Ghost Mode v1.1
+                reactionsMentionCount = org.telegram.tghub.TGHubSeen.reactions(currentAccount, dialog_id, 0, dialog.unread_count, dialog.unread_reactions_count); // TGHub: Ghost Mode v1.1
                 pollVotesMentionCount = dialog.unread_poll_votes_count;
                 updateReactionsMentionButton(false);
                 updatePollVotesMentionButton(false);
@@ -17469,13 +17469,18 @@ public class ChatActivity extends BaseFragment implements
         }
         updateFloatingTopicView();
         invalidateChatListViewTopPadding();
-        if (!firstLoading && !paused && !inPreviewMode && chatMode == 0 && (threadMessageId == 0 || isTopic)
+        if (!firstLoading && !paused && !inPreviewMode && chatMode == 0 && (threadMessageId == 0 || isTopic || isComments && replyOriginalChat != null)
                 && org.telegram.tghub.TGHubSeen.active(currentAccount, dialog_id)) { // TGHub: Ghost Mode v1.1, what is seen
             final boolean tghubSecret = currentEncryptedChat != null; // a secret chat reads by date
             final int newer = tghubSecret ? tghubNewerIncomingByDate(maxUnreadDate) : tghubNewerIncoming(maxVisibleId);
-            final int notSeen = (tghubSecret
-                ? org.telegram.tghub.TGHubSeen.onViewedByDate(currentAccount, dialog_id, maxUnreadDate, newer)
-                : org.telegram.tghub.TGHubSeen.onViewed(currentAccount, dialog_id, getTopicId(), maxVisibleId, newer)) ? 0 : newer;
+            if (tghubSecret) {
+                org.telegram.tghub.TGHubSeen.onViewedByDate(currentAccount, dialog_id, maxUnreadDate);
+            } else if (threadMessageId != 0 && !isTopic) {
+                org.telegram.tghub.TGHubSeen.onViewedComments(currentAccount, dialog_id, -replyOriginalChat.id, replyOriginalMessageId, maxPositiveUnreadId);
+            } else {
+                org.telegram.tghub.TGHubSeen.onViewed(currentAccount, dialog_id, getTopicId(), maxPositiveUnreadId);
+            }
+            final int notSeen = newer;
             if (notSeen >= 0 && notSeen < newUnreadMessageCount) {
                 newUnreadMessageCount = notSeen;
                 if (inLayout) {
@@ -22225,12 +22230,24 @@ public class ChatActivity extends BaseFragment implements
             unread_to_load = threadUnreadMessagesCount;
             threadUnreadMessagesCount = 0;
         }
-        if (isTopic && unread_to_load > 0) { // TGHub: Ghost Mode v1.1, a seen topic opens without the unread separator
-            final int shown = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog_id, getTopicId(), unread_to_load);
-            if (shown == 0) {
-                first_unread_id = 0;
+        if (isThreadChat() && (unread_to_load > 0 || first_unread_id != 0)) { // TGHub: Ghost Mode v1.1, a seen topic or comments open without what was seen as unread
+            final int tghubMark = isTopic ? org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialog_id, getTopicId())
+                : isComments && replyOriginalChat != null ? org.telegram.tghub.TGHubSeen.commentsMark(currentAccount, dialog_id, -replyOriginalChat.id, replyOriginalMessageId) : 0;
+            if (tghubMark > 0) {
+                int firstAfter = 0;
+                int after = 0;
+                for (int a = 0, N = messArr.size(); a < N; a++) {
+                    final MessageObject object = messArr.get(a);
+                    if (object.getId() > tghubMark && !object.isOut() && object.getDialogId() == dialog_id) {
+                        after++;
+                        firstAfter = firstAfter == 0 ? object.getId() : Math.min(firstAfter, object.getId());
+                    }
+                }
+                if (first_unread_id != 0 && first_unread_id <= tghubMark) {
+                    first_unread_id = firstAfter;
+                }
+                unread_to_load = isTopic ? org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog_id, getTopicId(), unread_to_load) : Math.min(unread_to_load, after);
             }
-            unread_to_load = shown;
         }
         int newRowsCount = 0;
 
@@ -37304,6 +37321,11 @@ public class ChatActivity extends BaseFragment implements
 
     public ChatActivity.ReplyQuote getReplyQuote() {
         return replyingQuote;
+    }
+
+    /** TGHub: the channel post whose comments this is (with {@link #replyOriginalChat}), else 0. */
+    public int tghubReplyOriginalMessageId() {
+        return replyOriginalMessageId;
     }
 
     public long getThreadId() {

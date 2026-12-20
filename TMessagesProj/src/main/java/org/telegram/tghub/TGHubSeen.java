@@ -5,8 +5,13 @@ import android.content.SharedPreferences;
 
 import androidx.collection.LongSparseArray;
 
+import org.telegram.SQLite.SQLiteCursor;
+import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
@@ -15,20 +20,27 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.support.LongSparseIntArray;
 import org.telegram.tgnet.TLRPC;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * TGHub Ghost Mode v1.1, read hidden locally: while "Don't read messages" holds the reads back, a chat the user has
- * seen looks read on the phone (always, as in AyuGram: no switch, the owner's decision of 2026-12-14), while the server and the other side still see it unread. Display only: the real read
- * state ({@code dialogs_read_inbox_max}, {@code unread_count}, the database) and the network are never touched.
+ * TGHub Ghost Mode v1.1, read hidden locally: while reads are held back in a chat ("Don't read messages", or the
+ * chat's "Never read"), what the user has seen there looks read on the phone, while the server and the other side
+ * still see it unread. Display only: the real read state ({@code dialogs_read_inbox_max}, {@code unread_count}, the
+ * database) and the network are never touched.
  *
- * <p>The mark: when the open chat shows its last message ({@code ChatActivity.updateMessagesVisiblePart}, where
- * Telegram would read it), the chat's real unread count at that moment is kept as what the user has seen
- * ({@code base}), per chat and per forum topic. Shown then: the real count minus that, that is the messages that came
- * after (0 until a new one comes). The real count only grows while reads are held; when it drops (a real read: "Read",
- * "Read on interaction", another device) the mark drops with it, so it never hides what came later. Kept in the app's
- * preferences per user, like the Ghost Mode settings.
+ * <p>The mark (spec ghost-mode.md, "Поведение v1.1"): when the open chat shows its messages
+ * ({@code ChatActivity.updateMessagesVisiblePart}, where Telegram would read them), the newest one shown is kept as
+ * what the user has seen, per chat, forum topic and comments thread; a secret chat, which reads by date, keeps the
+ * date. It only grows. Shown then: the incoming unread messages after the mark, and the mentions and reactions there,
+ * counted in the account's database (storage queue) and kept here; never more than the real counts. A chat whose
+ * newest message is not in the database shows its real count. The mark goes once a real read ("Read", "Read on
+ * interaction", another device) reaches it. Kept in the app's preferences per user, like the Ghost Mode settings;
+ * erased on logout ({@link TGHubAccount}).
  *
  * <p>Thread-safe: the dialog list and chat read it on the UI thread, the counters on the storage queue, the badge on
  * the notifications queue.
@@ -36,9 +48,32 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class TGHubSeen {
 
     private static final String PREFERENCES = "tghub_seen";
+    /** The marks' keys after the user id; the older count marks had none. */
+    private static final String MARK = "m";
+
+    /** What is shown of a chat with a mark: unread after it (-1 not known: the real count), mentions, reactions. */
+    private static final class Counts {
+        final int unread;
+        final int mentions;
+        final int reactions;
+
+        Counts(int unread, int mentions, int reactions) {
+            this.unread = unread;
+            this.mentions = mentions;
+            this.reactions = reactions;
+        }
+
+        boolean same(Counts other) {
+            return other != null && other.unread == unread && other.mentions == mentions && other.reactions == reactions;
+        }
+    }
 
     @SuppressWarnings("unchecked")
-    private static final Map<String, Integer>[] bases = new Map[UserConfig.MAX_ACCOUNT_COUNT];
+    private static final Map<String, Integer>[] marks = new Map[UserConfig.MAX_ACCOUNT_COUNT];
+    @SuppressWarnings("unchecked")
+    private static final Map<String, Counts>[] counts = new Map[UserConfig.MAX_ACCOUNT_COUNT];
+    @SuppressWarnings("unchecked")
+    private static final Set<String>[] pending = new Set[UserConfig.MAX_ACCOUNT_COUNT];
     private static final long[] loadedUserId = new long[UserConfig.MAX_ACCOUNT_COUNT];
     private static final Runnable[] recounts = new Runnable[UserConfig.MAX_ACCOUNT_COUNT];
 
@@ -50,127 +85,346 @@ public final class TGHubSeen {
         return TGHubGhostRead.holdsAutomaticRead(account, dialogId);
     }
 
+    // --- what is shown ---
+
     /** The unread count to show for a chat ({@code topicId} 0) or a forum topic, from its real one. */
     public static int unread(int account, long dialogId, long topicId, int realUnread) {
-        final Integer base = base(account, dialogId, topicId, realUnread);
-        if (base == null || !active(account, dialogId)) {
+        if (realUnread <= 0) {
             return realUnread;
         }
-        return Math.max(0, realUnread - base);
+        final Counts shown = shown(account, dialogId, topicId);
+        if (shown == null || shown.unread < 0) {
+            return realUnread;
+        }
+        return Math.min(realUnread, shown.unread);
     }
 
-    /** Whether all of the chat's unread is what the user has seen: its mentions and reactions are not shown either. */
+    /** Whether all of the chat's unread is what the user has seen. */
     public static boolean hidesAll(int account, long dialogId, long topicId, int realUnread) {
-        final Integer base = base(account, dialogId, topicId, realUnread);
-        return base != null && realUnread <= base && active(account, dialogId);
+        return realUnread > 0 && unread(account, dialogId, topicId, realUnread) == 0;
     }
 
-    /** The mentions (or reactions) count to show. */
+    /** The mentions count to show: those after the mark. ({@code realUnread} is not used.) */
     public static int mentions(int account, long dialogId, long topicId, int realUnread, int realMentions) {
-        return realMentions > 0 && hidesAll(account, dialogId, topicId, realUnread) ? 0 : realMentions;
+        if (realMentions <= 0) {
+            return realMentions;
+        }
+        final Counts shown = shown(account, dialogId, topicId);
+        return shown == null || shown.unread < 0 ? realMentions : Math.min(realMentions, shown.mentions);
+    }
+
+    /** The reactions count to show: those on messages after the mark. ({@code realUnread} is not used.) */
+    public static int reactions(int account, long dialogId, long topicId, int realUnread, int realReactions) {
+        if (realReactions <= 0) {
+            return realReactions;
+        }
+        final Counts shown = shown(account, dialogId, topicId);
+        if (shown == null || shown.unread < 0) {
+            return realReactions;
+        }
+        if (realReactions > shown.reactions) {
+            requestCount(account, key(dialogId, topicId)); // a reaction may have come since it was counted
+        }
+        return Math.min(realReactions, shown.reactions);
+    }
+
+    /** The counts to show, if the chat has a mark and its reads are held; counted first if they are not yet. */
+    private static Counts shown(int account, long dialogId, long topicId) {
+        final String key = key(dialogId, topicId);
+        if (!marks(account).containsKey(key) || !active(account, dialogId)) {
+            return null;
+        }
+        Counts shown = counts[account].get(key);
+        if (shown == null) {
+            if (onStorageQueue(account)) {
+                count(account, key);
+                shown = counts[account].get(key);
+            } else {
+                requestCount(account, key);
+            }
+        }
+        return shown;
     }
 
     /**
-     * The open chat showed messages up to {@code maxVisibleId} while its read was held ({@code ChatActivity}, UI
-     * thread), where Telegram would read them. {@code newerIncoming}: how many incoming messages below it are not shown
-     * yet, when the chat has its newest messages loaded; -1 when it does not know. Seen then is the unread less those.
-     * Returns true when all the chat's unread is seen.
+     * Where the open chat starts and its unread separator goes ({@code MessagesStorage.getMessagesInternal}, storage
+     * queue): the mark, if the chat ({@code topicId} 0) or topic has one and its reads are held, else 0. A date for a
+     * secret chat.
      */
-    public static boolean onViewed(int account, long dialogId, long topicId, int maxVisibleId, int newerIncoming) {
+    public static int markForLoad(int account, long dialogId, long topicId) {
+        final Integer mark = marks(account).get(key(dialogId, topicId));
+        return mark != null && active(account, dialogId) ? mark : 0;
+    }
+
+    // --- what is seen ---
+
+    /**
+     * The open chat ({@code topicId} 0) or forum topic showed messages up to {@code maxVisibleId} while its reads were
+     * held ({@code ChatActivity}, UI thread), where Telegram would read them.
+     */
+    public static void onViewed(int account, long dialogId, long topicId, int maxVisibleId) {
         if (maxVisibleId <= 0 || !active(account, dialogId)) {
-            return false;
+            return;
         }
-        final MessagesController controller = MessagesController.getInstance(account);
-        final int topMessage, realUnread;
-        final TLRPC.Chat chat = dialogId < 0 ? controller.getChat(-dialogId) : null;
+        final TLRPC.Chat chat = dialogId < 0 ? MessagesController.getInstance(account).getChat(-dialogId) : null;
         if (topicId == 0 && chat != null && (chat.forum || chat.monoforum)) {
-            return false; // a forum's unread is its topics'
+            return; // a forum's unread is its topics'
         }
-        if (topicId == 0) {
-            final TLRPC.Dialog dialog = controller.dialogs_dict.get(dialogId);
-            if (dialog == null) {
-                return false;
-            }
-            topMessage = dialog.top_message;
-            realUnread = dialog.unread_count;
-        } else {
-            final TLRPC.TL_forumTopic topic = controller.getTopicsController().findTopic(-dialogId, topicId);
-            if (topic == null) {
-                return false;
-            }
-            topMessage = topic.top_message;
-            realUnread = topic.unread_count;
+        raise(account, key(dialogId, topicId), maxVisibleId, true);
+    }
+
+    /** {@link #onViewed} for a secret chat, which reads by date: {@code maxSeenDate} is the newest unread one shown. */
+    public static void onViewedByDate(int account, long dialogId, int maxSeenDate) {
+        if (maxSeenDate <= 0 || !active(account, dialogId)) {
+            return;
         }
-        final int seen;
-        if (maxVisibleId >= topMessage) {
-            seen = realUnread;
-        } else if (newerIncoming >= 0) {
-            seen = Math.min(realUnread, realUnread - newerIncoming);
-        } else {
-            return false;
-        }
-        if (realUnread <= 0 || seen <= 0) {
-            return seen == realUnread;
-        }
-        final Integer base = base(account, dialogId, topicId, realUnread);
-        if (base == null || base < seen) {
-            setBase(account, dialogId, topicId, seen);
-            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE);
-            recountLater(account);
-        }
-        return seen == realUnread;
+        raise(account, key(dialogId, 0), maxSeenDate, true);
     }
 
     /**
-     * {@link #onViewed} for a secret chat, which reads by date: {@code maxSeenDate} is the date of the newest unread
-     * message on screen, {@code newerIncoming} how many unread incoming messages are newer than it (-1: unknown).
+     * Channel comments showed messages up to {@code maxVisibleId} (ids of the discussion group) while the group's
+     * reads were held. The thread is known by the channel's post ({@code postDialogId}, {@code postId}), which shows
+     * the comments' unread dot.
      */
-    public static boolean onViewedByDate(int account, long dialogId, int maxSeenDate, int newerIncoming) {
-        if (maxSeenDate <= 0 || !active(account, dialogId)) {
-            return false;
+    public static void onViewedComments(int account, long discussionId, long postDialogId, int postId, int maxVisibleId) {
+        if (maxVisibleId <= 0 || postId == 0 || !active(account, discussionId)) {
+            return;
         }
-        final TLRPC.Dialog dialog = MessagesController.getInstance(account).dialogs_dict.get(dialogId);
-        if (dialog == null) {
-            return false;
-        }
-        final int realUnread = dialog.unread_count;
-        final int seen;
-        if (newerIncoming >= 0) {
-            seen = Math.max(0, realUnread - newerIncoming);
-        } else if (maxSeenDate >= dialog.last_message_date) {
-            seen = realUnread;
-        } else {
-            return false;
-        }
-        if (realUnread <= 0 || seen <= 0) {
-            return seen == realUnread;
-        }
-        final Integer base = base(account, dialogId, 0, realUnread);
-        if (base == null || base < seen) {
-            setBase(account, dialogId, 0, seen);
-            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE);
-            recountLater(account);
-        }
-        return seen == realUnread;
+        raise(account, commentsKey(postDialogId, postId), maxVisibleId, false);
     }
+
+    /** The comments thread's mark (an id of the discussion group), 0 if none or its reads are not held. */
+    public static int commentsMark(int account, long discussionId, long postDialogId, int postId) {
+        final Integer mark = marks(account).get(commentsKey(postDialogId, postId));
+        return mark != null && active(account, discussionId) ? mark : 0;
+    }
+
+    /**
+     * Whether the channel post shows the unread dot of its comments ({@code ChatMessageCell}): Telegram's rule, less
+     * the comments the user has seen.
+     */
+    public static boolean commentsUnread(MessageObject post, TLRPC.MessageReplies replies) {
+        if (replies == null || replies.read_max_id == 0 || replies.read_max_id >= replies.max_id) {
+            return false;
+        }
+        if (post == null || replies.channel_id == 0) {
+            return true;
+        }
+        final int mark = commentsMark(post.currentAccount, -replies.channel_id, post.getDialogId(), post.getId());
+        return mark < replies.max_id;
+    }
+
+    private static void raise(int account, String key, int mark, boolean counted) {
+        final Integer old = marks(account).get(key);
+        if (old != null && old >= mark) {
+            return;
+        }
+        setMark(account, key, mark);
+        if (counted) {
+            requestCount(account, key);
+        }
+    }
+
+    // --- counting (storage queue) ---
+
+    private static boolean onStorageQueue(int account) {
+        return Thread.currentThread() == MessagesStorage.getInstance(account).getStorageQueue();
+    }
+
+    private static void requestCount(int account, String key) {
+        marks(account);
+        if (!pending[account].add(key)) {
+            return;
+        }
+        MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+            pending[account].remove(key);
+            final Counts before = counts[account].get(key);
+            count(account, key);
+            final Counts after = counts[account].get(key);
+            if (after == null ? before != null : !after.same(before)) {
+                changed(account);
+            }
+        });
+    }
+
+    /** Counts what is shown of the chat, or drops its mark once a real read has reached it. Storage queue. */
+    private static void count(int account, String key) {
+        final Integer markValue = marks(account).get(key);
+        if (markValue == null || key.startsWith("c")) {
+            counts[account].remove(key);
+            return;
+        }
+        final int mark = markValue;
+        final int split = key.indexOf('_');
+        final long dialogId = Long.parseLong(split < 0 ? key : key.substring(0, split));
+        final long topicId = split < 0 ? 0 : Long.parseLong(key.substring(split + 1));
+        final SQLiteDatabase database = MessagesStorage.getInstance(account).getDatabase();
+        if (database == null) {
+            return;
+        }
+        SQLiteCursor cursor = null;
+        try {
+            final Counts result;
+            if (DialogObject.isEncryptedDialog(dialogId)) {
+                result = new Counts(intQuery(database, String.format(Locale.US,
+                    "SELECT COUNT(*) FROM messages_v2 WHERE uid = %d AND date > %d AND out = 0 AND read_state IN(0,2)", dialogId, mark)), 0, 0);
+            } else {
+                int readMax = 0;
+                int top = 0;
+                if (topicId == 0) {
+                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT inbox_max, last_mid FROM dialogs WHERE did = %d", dialogId));
+                } else {
+                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT max_read_id, top_message FROM topics WHERE did = %d AND topic_id = %d", dialogId, topicId));
+                }
+                if (cursor.next()) {
+                    readMax = cursor.intValue(0);
+                    top = cursor.intValue(1);
+                }
+                cursor.dispose();
+                cursor = null;
+                if (readMax >= mark) {
+                    setMark(account, key, 0); // a real read reached it
+                    counts[account].remove(key);
+                    return;
+                }
+                final String table = topicId == 0 ? "messages_v2" : "messages_topics";
+                final String where = topicId == 0 ? String.format(Locale.US, "uid = %d", dialogId) : String.format(Locale.US, "uid = %d AND topic_id = %d", dialogId, topicId);
+                boolean known = true;
+                if (top > mark) {
+                    known = intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM %s WHERE %s AND mid = %d", table, where, top)) > 0;
+                }
+                if (!known) {
+                    result = new Counts(-1, 0, 0); // the newest messages are not on the phone: the real count
+                } else {
+                    final int unread = intQuery(database, String.format(Locale.US,
+                        "SELECT COUNT(*) FROM %s WHERE %s AND mid > %d AND out = 0 AND read_state IN(0,2)", table, where, mark));
+                    final int mentions = intQuery(database, String.format(Locale.US,
+                        "SELECT COUNT(*) FROM %s WHERE %s AND mid > %d AND mention = 1 AND read_state IN(0,1)", table, where, mark));
+                    final int reactions = topicId == 0
+                        ? intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM reaction_mentions WHERE dialog_id = %d AND state = 1 AND message_id > %d", dialogId, mark))
+                        : intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM reaction_mentions_topics WHERE dialog_id = %d AND topic_id = %d AND state = 1 AND message_id > %d", dialogId, topicId, mark));
+                    result = new Counts(unread, mentions, reactions);
+                }
+            }
+            counts[account].put(key, result);
+        } catch (Exception e) {
+            FileLog.e(e);
+        } finally {
+            if (cursor != null) {
+                cursor.dispose();
+            }
+        }
+    }
+
+    private static int intQuery(SQLiteDatabase database, String sql) throws Exception {
+        final SQLiteCursor cursor = database.queryFinalized(sql);
+        try {
+            return cursor.next() ? cursor.intValue(0) : 0;
+        } finally {
+            cursor.dispose();
+        }
+    }
+
+    /**
+     * The account's storage opened ({@code TGHubHistory.onStorageOpened}, storage queue): the older count marks
+     * become id marks, and every mark is counted, so that the lists show right from the start.
+     */
+    public static void preload(int account) {
+        final long userId = UserConfig.getInstance(account).getClientUserId();
+        if (userId == 0) {
+            return;
+        }
+        migrate(account, userId);
+        for (String key : new ArrayList<>(marks(account).keySet())) {
+            count(account, key);
+        }
+        changed(account);
+    }
+
+    /**
+     * The marks of older versions were counts of seen unread messages: each becomes the id (date in a secret chat) of
+     * the newest of the oldest that many unread messages on the phone, else it is dropped.
+     */
+    private static void migrate(int account, long userId) {
+        final String prefix = userId + "_";
+        final SharedPreferences preferences = preferences();
+        final SharedPreferences.Editor editor = preferences.edit();
+        final SQLiteDatabase database = MessagesStorage.getInstance(account).getDatabase();
+        boolean any = false;
+        for (Map.Entry<String, ?> entry : preferences.getAll().entrySet()) {
+            final String name = entry.getKey();
+            if (!name.startsWith(prefix) || name.startsWith(prefix + MARK)) {
+                continue;
+            }
+            any = true;
+            editor.remove(name);
+            if (!(entry.getValue() instanceof Integer) || database == null) {
+                continue;
+            }
+            final int seen = (Integer) entry.getValue();
+            final String key = name.substring(prefix.length());
+            try {
+                final int split = key.indexOf('_');
+                final long dialogId = Long.parseLong(split < 0 ? key : key.substring(0, split));
+                final long topicId = split < 0 ? 0 : Long.parseLong(key.substring(split + 1));
+                if (seen <= 0) {
+                    continue;
+                }
+                final int mark;
+                if (DialogObject.isEncryptedDialog(dialogId)) {
+                    mark = intQuery(database, String.format(Locale.US, "SELECT date FROM messages_v2 WHERE uid = %d AND out = 0 AND read_state IN(0,2) ORDER BY date ASC LIMIT 1 OFFSET %d", dialogId, seen - 1));
+                } else if (topicId == 0) {
+                    mark = intQuery(database, String.format(Locale.US, "SELECT mid FROM messages_v2 WHERE uid = %d AND out = 0 AND read_state IN(0,2) AND mid > 0 ORDER BY mid ASC LIMIT 1 OFFSET %d", dialogId, seen - 1));
+                } else {
+                    mark = intQuery(database, String.format(Locale.US, "SELECT mid FROM messages_topics WHERE uid = %d AND topic_id = %d AND out = 0 AND read_state IN(0,2) AND mid > 0 ORDER BY mid ASC LIMIT 1 OFFSET %d", dialogId, topicId, seen - 1));
+                }
+                if (mark > 0) {
+                    marks(account).put(key, mark);
+                    editor.putInt(prefix + MARK + key, mark);
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
+        if (any) {
+            editor.apply();
+        }
+    }
+
+    // --- counters elsewhere ---
 
     /**
      * The folder counters ({@code MessagesStorage}) change by deltas, which do not know what is hidden: when any of
-     * the chats they change has a mark, they are counted again in full, a little later (storage queue).
+     * the chats they change has a mark, it is counted again, and the folders in full, a little later (storage queue).
      */
     public static void onCountersChanged(int account, LongSparseIntArray dialogs) {
         if (dialogs == null || !TGHubGhostRead.holdsAnywhere(account)) {
             return;
         }
-        final Map<String, Integer> map = map(account);
+        final Map<String, Integer> map = marks(account);
         if (map.isEmpty()) {
             return;
         }
+        final HashSet<Long> changed = new HashSet<>();
         for (int i = 0; i < dialogs.size(); i++) {
-            if (map.containsKey(Long.toString(dialogs.keyAt(i)))) {
-                recountLater(account);
-                return;
+            changed.add(dialogs.keyAt(i));
+        }
+        boolean any = false;
+        for (String key : map.keySet()) {
+            if (key.startsWith("c")) {
+                continue;
             }
+            final int split = key.indexOf('_');
+            try {
+                if (changed.contains(Long.parseLong(split < 0 ? key : key.substring(0, split)))) {
+                    requestCount(account, key);
+                    any = true;
+                }
+            } catch (NumberFormatException ignore) {
+            }
+        }
+        if (any) {
+            recountLater(account);
         }
     }
 
@@ -179,7 +433,7 @@ public final class TGHubSeen {
      * hidden of the chats it counts ({@code pushDialogs}: chat to unread count; forums count as 1 there and stay).
      */
     public static int badge(int account, int total, LongSparseArray<Integer> pushDialogs) {
-        if (!TGHubGhostRead.holdsAnywhere(account) || map(account).isEmpty()) {
+        if (!TGHubGhostRead.holdsAnywhere(account) || marks(account).isEmpty()) {
             return total;
         }
         int hidden = 0;
@@ -193,8 +447,27 @@ public final class TGHubSeen {
         return Math.max(0, total - hidden);
     }
 
-    /** "Don't read messages" changed: everything shows again by the current state. */
+    /** The app badge counting chats ("count chats", muted ones left out): the chats with something unseen. */
+    public static int badgeChats(int account, LongSparseArray<Integer> pushDialogs) {
+        if (!TGHubGhostRead.holdsAnywhere(account) || marks(account).isEmpty()) {
+            return pushDialogs.size();
+        }
+        int chats = 0;
+        for (int i = 0; i < pushDialogs.size(); i++) {
+            final Integer count = pushDialogs.valueAt(i);
+            if (count == null || count <= 0 || unread(account, pushDialogs.keyAt(i), 0, count) > 0) {
+                chats++;
+            }
+        }
+        return chats;
+    }
+
+    /** "Don't read messages" or a chat's "Reading" changed: everything shows again by the current state. */
     public static void refresh(int account) {
+        changed(account);
+    }
+
+    private static void changed(int account) {
         AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE));
         recountLater(account);
     }
@@ -220,53 +493,42 @@ public final class TGHubSeen {
         return topicId == 0 ? Long.toString(dialogId) : dialogId + "_" + topicId;
     }
 
-    /** The mark, lowered to the real count when that has dropped below it (a real read). */
-    private static Integer base(int account, long dialogId, long topicId, int realUnread) {
-        final Map<String, Integer> map = map(account);
-        if (map.isEmpty()) {
-            return null;
-        }
-        final String key = key(dialogId, topicId);
-        final Integer base = map.get(key);
-        if (base != null && realUnread < base) {
-            final int lowered = Math.max(0, realUnread);
-            setBase(account, dialogId, topicId, lowered);
-            return lowered == 0 ? null : lowered;
-        }
-        return base;
+    private static String commentsKey(long postDialogId, int postId) {
+        return "c" + postDialogId + "_" + postId;
     }
 
-    private static void setBase(int account, long dialogId, long topicId, int base) {
-        final String key = key(dialogId, topicId);
+    private static void setMark(int account, String key, int mark) {
         final long userId = UserConfig.getInstance(account).getClientUserId();
         if (userId == 0) {
             return;
         }
         final SharedPreferences.Editor editor = preferences().edit();
-        if (base <= 0) {
-            map(account).remove(key);
-            editor.remove(userId + "_" + key);
+        if (mark <= 0) {
+            marks(account).remove(key);
+            editor.remove(userId + "_" + MARK + key);
         } else {
-            map(account).put(key, base);
-            editor.putInt(userId + "_" + key, base);
+            marks(account).put(key, mark);
+            editor.putInt(userId + "_" + MARK + key, mark);
         }
         editor.apply();
     }
 
-    private static synchronized Map<String, Integer> map(int account) {
+    private static synchronized Map<String, Integer> marks(int account) {
         final long userId = UserConfig.getInstance(account).getClientUserId();
-        Map<String, Integer> map = bases[account];
+        Map<String, Integer> map = marks[account];
         if (map == null || loadedUserId[account] != userId) {
             map = new ConcurrentHashMap<>();
             if (userId != 0) {
-                final String prefix = userId + "_";
+                final String prefix = userId + "_" + MARK;
                 for (Map.Entry<String, ?> entry : preferences().getAll().entrySet()) {
                     if (entry.getKey().startsWith(prefix) && entry.getValue() instanceof Integer) {
                         map.put(entry.getKey().substring(prefix.length()), (Integer) entry.getValue());
                     }
                 }
             }
-            bases[account] = map;
+            marks[account] = map;
+            counts[account] = new ConcurrentHashMap<>();
+            pending[account] = java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
             loadedUserId[account] = userId;
         }
         return map;

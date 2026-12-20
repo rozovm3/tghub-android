@@ -20851,7 +20851,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         arrow.setAlpha(255);
         cx += size - dp(COMPACT_COMMENT_ARROW_INSET);
         final TLRPC.MessageReplies replies = currentMessagesGroup != null && !currentMessagesGroup.messages.isEmpty() ? (currentMessagesGroup.messages.get(0).hasReplies() ? currentMessagesGroup.messages.get(0).messageOwner.replies : null) : (currentMessageObject.hasReplies() ? currentMessageObject.messageOwner.replies : null);
-        if (replies != null && replies.read_max_id != 0 && replies.read_max_id < replies.max_id) {
+        if (org.telegram.tghub.TGHubSeen.commentsUnread(currentMessagesGroup != null && !currentMessagesGroup.messages.isEmpty() ? currentMessagesGroup.messages.get(0) : currentMessageObject, replies)) { // TGHub: Ghost Mode v1.1, seen comments
             Theme.chat_docBackPaint.setColor(getThemedColor(Theme.key_chat_inInstant));
             canvas.drawCircle(cx + dp(8), y + size / 2f, dp(2.5f), Theme.chat_docBackPaint);
         }
@@ -21075,7 +21075,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                             replies = currentMessageObject.messageOwner.replies;
                         }
                     }
-                    if (commentDrawUnread = (replies != null && replies.read_max_id != 0 && replies.read_max_id < replies.max_id)) {
+                    if (commentDrawUnread = org.telegram.tghub.TGHubSeen.commentsUnread(currentMessagesGroup != null && !currentMessagesGroup.messages.isEmpty() ? currentMessagesGroup.messages.get(0) : currentMessageObject, replies)) { // TGHub: Ghost Mode v1.1, seen comments
                         int color = getThemedColor(Theme.key_chat_inInstant);
                         Theme.chat_docBackPaint.setColor(color);
                         int unreadX;

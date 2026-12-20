@@ -5,6 +5,7 @@ import android.util.LongSparseArray;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
@@ -156,6 +157,14 @@ public final class TGHubGhostRead {
             final long chatId = currentChat != null ? currentChat.id : (currentUser != null ? -currentUser.id : 0);
             if (chatId != 0) {
                 chat.getMessagesStorage().updateRepliesMaxReadId(chatId, threadId, maxId, unreadLeft, true);
+            }
+            final TLRPC.Chat channel = chat.replyOriginalChat;
+            final int postId = chat.tghubReplyOriginalMessageId();
+            if (!chat.isTopic && channel != null && postId != 0) {
+                // the channel post's comments counter, here and in the open channel (as the server's
+                // updateReadChannelDiscussionInbox does it)
+                chat.getMessagesStorage().updateRepliesMaxReadId(channel.id, postId, maxId, unreadLeft, true);
+                chat.getNotificationCenter().postNotificationName(NotificationCenter.commentsRead, channel.id, postId, maxId);
             }
         }
         chat.updateVisibleRows();

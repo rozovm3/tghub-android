@@ -3369,7 +3369,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         } else {
                             unreadCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog.id, 0, dialog.unread_count); // TGHub: Ghost Mode v1.1
                             mentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog.id, 0, dialog.unread_count, dialog.unread_mentions_count);
-                            reactionMentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog.id, 0, dialog.unread_count, dialog.unread_reactions_count);
+                            reactionMentionCount = org.telegram.tghub.TGHubSeen.reactions(currentAccount, dialog.id, 0, dialog.unread_count, dialog.unread_reactions_count);
                             pollVotesMentionCount = dialog.unread_poll_votes_count;
                         }
                         if (ChatObject.isMonoForum(localChat)) {
@@ -3404,7 +3404,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (forumTopic != null) {
                 unreadCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, currentDialogId, forumTopic.id, forumTopic.unread_count); // TGHub: Ghost Mode v1.1
                 mentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, currentDialogId, forumTopic.id, forumTopic.unread_count, forumTopic.unread_mentions_count);
-                reactionMentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, currentDialogId, forumTopic.id, forumTopic.unread_count, forumTopic.unread_reactions_count);
+                reactionMentionCount = org.telegram.tghub.TGHubSeen.reactions(currentAccount, currentDialogId, forumTopic.id, forumTopic.unread_count, forumTopic.unread_reactions_count);
                 pollVotesMentionCount = forumTopic.unread_poll_votes_count;
             }
             if (dialogsType == DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO) {
@@ -3547,7 +3547,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         } else if (dialog != null) {
                             newCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog.id, 0, dialog.unread_count); // TGHub: Ghost Mode v1.1
                             newMentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog.id, 0, dialog.unread_count, dialog.unread_mentions_count);
-                            newReactionCout = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog.id, 0, dialog.unread_count, dialog.unread_reactions_count);
+                            newReactionCout = org.telegram.tghub.TGHubSeen.reactions(currentAccount, dialog.id, 0, dialog.unread_count, dialog.unread_reactions_count);
                             newPollVotesCount = dialog.unread_poll_votes_count;
                         } else {
                             newCount = 0;

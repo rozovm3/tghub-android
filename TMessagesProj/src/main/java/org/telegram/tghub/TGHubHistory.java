@@ -953,6 +953,7 @@ public final class TGHubHistory {
     /** Hook when the account's database opens (storage queue): the retention check, at start and once a day. */
     public static void onStorageOpened(int account) {
         TGHubChatExceptions.preload(account);
+        TGHubSeen.preload(account);
         checkRetention(account);
     }
 

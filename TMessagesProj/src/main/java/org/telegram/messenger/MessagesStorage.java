@@ -10117,19 +10117,12 @@ public class MessagesStorage extends BaseController {
                                 cursor = null;
                                 queryFromServer = true;
                             }
-                            if (threadMessageId == 0 && count_unread > 0 && dialogId != currentUserId) { // TGHub: Ghost Mode v1.1, what was seen opens as read
-                                final int shown = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialogId, 0, count_unread);
-                                if (shown <= 0) {
-                                    count_unread = 0;
-                                    mentions_unread = 0;
-                                } else if (shown < count_unread) {
-                                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT mid FROM messages_v2 WHERE uid = %d AND out = 0 AND mid > %d ORDER BY mid DESC LIMIT 1 OFFSET %d", dialogId, min_unread_id, shown));
-                                    if (cursor.next()) {
-                                        messageMaxId = max_id_query = min_unread_id = cursor.intValue(0);
-                                        count_unread = shown;
-                                    }
-                                    cursor.dispose();
-                                    cursor = null;
+                            if (count_unread > 0 && dialogId != currentUserId) { // TGHub: Ghost Mode v1.1, what was seen opens as read
+                                final int tghubMark = org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialogId, threadMessageId);
+                                if (tghubMark > min_unread_id) {
+                                    messageMaxId = max_id_query = min_unread_id = tghubMark;
+                                    mentions_unread = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialogId, threadMessageId, count_unread, mentions_unread);
+                                    count_unread = Math.max(0, org.telegram.tghub.TGHubSeen.unread(currentAccount, dialogId, threadMessageId, count_unread));
                                 }
                             }
                             if (!queryFromServer) {
@@ -10574,7 +10567,8 @@ public class MessagesStorage extends BaseController {
                             cursor.dispose();
                             cursor = null;
 
-                            cursor = database.queryFinalized(String.format(Locale.US, "SELECT max(mid), max(date) FROM messages_v2 WHERE uid = %d AND out = 0 AND read_state IN(0,2) AND mid < 0", dialogId));
+                            final int tghubSeenDate = org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialogId, 0); // TGHub: Ghost Mode v1.1, a secret chat opens without what was seen as unread
+                            cursor = database.queryFinalized(String.format(Locale.US, "SELECT max(mid), max(date) FROM messages_v2 WHERE uid = %d AND out = 0 AND read_state IN(0,2) AND mid < 0 AND date > %d", dialogId, tghubSeenDate));
                             if (cursor.next()) {
                                 min_unread_id = cursor.intValue(0);
                                 max_unread_date = cursor.intValue(1);
@@ -10582,7 +10576,7 @@ public class MessagesStorage extends BaseController {
                             cursor.dispose();
                             cursor = null;
                             if (min_unread_id != 0) {
-                                cursor = database.queryFinalized(String.format(Locale.US, "SELECT COUNT(*) FROM messages_v2" + unreadIndexedBy + " WHERE uid = %d AND mid <= %d AND out = 0 AND read_state IN(0,2)", dialogId, min_unread_id));
+                                cursor = database.queryFinalized(String.format(Locale.US, "SELECT COUNT(*) FROM messages_v2" + unreadIndexedBy + " WHERE uid = %d AND mid <= %d AND out = 0 AND read_state IN(0,2) AND date > %d", dialogId, min_unread_id, tghubSeenDate));
                                 if (cursor.next()) {
                                     count_unread = cursor.intValue(0);
                                 }
