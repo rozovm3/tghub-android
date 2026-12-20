@@ -365,12 +365,8 @@ public final class TGHubStrings {
         return pick("Нажмите, чтобы перейти к сообщению; удерживайте, чтобы удалить у себя.", "Tap to go to the message; hold to delete it for yourself.");
     }
 
-    public static String versionReceived(String date) {
-        return pick("Получено ", "Received ") + date;
-    }
-
-    public static String currentVersion(String date) {
-        return pick("Текущая версия, ", "Current version, ") + date;
+    public static String versionReplaced(String date) {
+        return pick("Изменено ", "Edited ") + date;
     }
 
     public static String deleteVersionConfirm() {

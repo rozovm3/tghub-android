@@ -30,7 +30,7 @@ import java.util.ArrayList;
 
 /**
  * "История изменений" of a message (spec message-history.md, "Как показывается"): its versions as bubbles on the
- * chat's background, oldest first, the current one last, each under the date it was received. A version's media
+ * chat's background, oldest first, each under the time an edit replaced it, the current one last. A version's media
  * opens; a long press copies a version's text or deletes a saved version. When the last saved version goes, the
  * screen closes and the message menu no longer offers the item.
  */
@@ -113,10 +113,12 @@ public class TGHubEditHistoryActivity extends BaseFragment {
         }
     }
 
+    /**
+     * A version under its header: an earlier one with the time an edit replaced it, when the phone got the edit (as
+     * in AyuGram, the owner's decision of 2026-12-21); the current one marked as such.
+     */
     private void add(MessageObject message, TGHubHistoryStore.Saved saved) {
-        final int date = message.messageOwner.edit_date != 0 ? message.messageOwner.edit_date : message.messageOwner.date;
-        final String when = LocaleController.formatDateTime(date, true);
-        rows.add(new Row(saved == null ? TGHubStrings.currentVersion(when) : TGHubStrings.versionReceived(when)));
+        rows.add(new Row(saved == null ? TGHubStrings.currentVersion() : TGHubStrings.versionReplaced(LocaleController.formatDateTime(saved.savedAt, true))));
         rows.add(new Row(message, saved));
     }
 
