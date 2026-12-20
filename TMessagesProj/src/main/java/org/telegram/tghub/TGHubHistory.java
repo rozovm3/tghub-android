@@ -871,6 +871,30 @@ public final class TGHubHistory {
         });
     }
 
+    /**
+     * Hook in {@code MessagesController.deleteDialog} (the user's own "Очистить историю", "Удалить чат", leaving):
+     * as in AyuGram, what the user removes on this device is really removed, saved copies of the chat included.
+     */
+    public static void onChatCleared(int account, long dialogId) {
+        if (DialogObject.isEncryptedDialog(dialogId)) {
+            return;
+        }
+        states(account).remove(dialogId);
+        MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+            TGHubHistoryStore.getInstance(account).removeChat(dialogId);
+            states(account).remove(dialogId);
+        });
+    }
+
+    /** Hook in {@code MessagesController.deleteMessagesRange}: the user's own deletion by dates removes saved copies of it. */
+    public static void onRangeCleared(int account, long dialogId, int minDate, int maxDate) {
+        states(account).remove(dialogId);
+        MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+            TGHubHistoryStore.getInstance(account).removeDeletedInRange(dialogId, minDate, maxDate);
+            states(account).remove(dialogId);
+        });
+    }
+
     /** After a clear in "Использование памяти" or "Очистить удалённые": the chats are read again. */
     public static void forget(int account) {
         states(account).clear();
