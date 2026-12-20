@@ -6410,6 +6410,10 @@ public class MessagesController extends BaseController implements NotificationCe
                     for (int a = 0, N = task.size(); a < N; a++) {
                         ArrayList<Integer> mids = task.valueAt(a);
                         org.telegram.tghub.TGHubHistory.onAutoDeletion(currentAccount, task.keyAt(a), mids); // TGHub: message history, an expired auto-delete timer keeps them
+                        mids = org.telegram.tghub.TGHubHistory.secretTimerDeleting(currentAccount, task.keyAt(a), mids, false); // TGHub: a secret chat's timer keeps them
+                        if (mids.isEmpty()) {
+                            continue;
+                        }
                         deleteMessages(mids, null, null, task.keyAt(a), 0, true, 0, !mids.isEmpty() && mids.get(0) > 0);
                     }
                 }
@@ -6418,7 +6422,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     final MessageObject viewerObject = checkViewer ? SecretMediaViewer.getInstance().getCurrentMessageObject() : null;
                     for (int a = 0, N = taskMedia.size(); a < N; a++) {
                         long dialogId = taskMedia.keyAt(a);
-                        ArrayList<Integer> mids = taskMedia.valueAt(a);
+                        ArrayList<Integer> mids = org.telegram.tghub.TGHubHistory.secretTimerDeleting(currentAccount, dialogId, taskMedia.valueAt(a), true); // TGHub: message history
                         if (checkViewer && viewerObject != null && viewerObject.currentAccount == currentAccount && viewerObject.getDialogId() == dialogId && mids.contains(viewerObject.getId())) {
                             final int id = viewerObject.getId();
                             mids.remove((Integer) id);

@@ -125,25 +125,24 @@ public final class TGHubHistoryUi {
     }
 
     /**
-     * The chat menu's "TGHub" submenu for this chat: "Удалённые сообщения" and "Очистить удалённые" where messages are
-     * saved (not secret chats); the exceptions for the whole chat only, not a topic or comments, none in Saved
-     * Messages; no "Печатает" in a channel where the user cannot post; no "Сохранение" in a secret chat (Android does not
-     * save secret chats), its "Чтение" holds the reads and with them the self-destruct timers.
+     * The chat menu's "TGHub" submenu for this chat: "Удалённые сообщения" and "Очистить удалённые", secret chats
+     * included; the exceptions for the whole chat only, not a topic or comments, none in Saved Messages; no "Печатает"
+     * in a channel where the user cannot post. In a secret chat all three: its "Сохранение" keeps what the other side
+     * and the timers delete, its "Чтение" holds the reads and with them the self-destruct timers.
      */
     public static TGHubChatMenu createChatMenu(ChatActivity chat, android.content.Context context, org.telegram.ui.Components.PopupSwipeBackLayout swipeBack, Runnable dismiss) {
         final int account = chat.getCurrentAccount();
         final long dialogId = chat.getDialogId();
-        final boolean secret = org.telegram.messenger.DialogObject.isEncryptedDialog(dialogId);
         final TLRPC.Chat currentChat = chat.getCurrentChat();
         final TLRPC.User currentUser = chat.getCurrentUser();
         final boolean wholeChat = !chat.isTopic && chat.getThreadId() == 0 && !(currentUser != null && currentUser.self);
         final boolean cannotPost = ChatObject.isChannelAndNotMegaGroup(currentChat) && !ChatObject.canPost(currentChat);
         final boolean[] exceptions = {
-            wholeChat && !secret,
+            wholeChat,
             wholeChat,
             wholeChat && !cannotPost
         };
-        return new TGHubChatMenu(context, account, dialogId, !secret, exceptions, swipeBack, new TGHubChatMenu.Callback() {
+        return new TGHubChatMenu(context, account, dialogId, true, exceptions, swipeBack, new TGHubChatMenu.Callback() {
             @Override
             public void dismiss() {
                 dismiss.run();

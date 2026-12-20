@@ -117,7 +117,7 @@ public class SecretChatHelper extends BaseController {
             AndroidUtilities.runOnUIThread(() -> {
                 for (int a = 0; a < pendingEncMessagesToDeleteCopy.size(); a++) {
                     MessageObject messageObject = getMessagesController().dialogMessagesByRandomIds.get(pendingEncMessagesToDeleteCopy.get(a));
-                    if (messageObject != null) {
+                    if (messageObject != null && !org.telegram.tghub.TGHubHistory.keepsSecretMessage(currentAccount, messageObject)) { // TGHub: message history
                         messageObject.deleted = true;
                     }
                 }
@@ -1140,6 +1140,9 @@ public class SecretChatHelper extends BaseController {
                 } else if (serviceMessage.action instanceof TLRPC.TL_decryptedMessageActionFlushHistory) {
                     long did = DialogObject.makeEncryptedDialogId(chat.id);
                     AndroidUtilities.runOnUIThread(() -> {
+                        if (org.telegram.tghub.TGHubHistory.keepSecretFlush(currentAccount, did)) {
+                            return; // TGHub: message history, the other side's clearing of a secret chat is kept
+                        }
                         TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(did);
                         if (dialog != null) {
                             dialog.unread_count = 0;

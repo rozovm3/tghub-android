@@ -5,6 +5,7 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.SerializedData;
@@ -348,9 +349,35 @@ public final class TGHubHistoryStore {
         }
     }
 
+    /**
+     * Kept messages of secret chats are still Telegram's own: when their records go, so do they (see
+     * {@link TGHubHistory#dropSecretOriginals}). Called before the rows are deleted; storage queue.
+     */
+    private void dropSecretOriginals(String where, String[] args) {
+        final java.util.HashMap<Long, ArrayList<Integer>> secret = new java.util.HashMap<>();
+        try (Cursor cursor = db().rawQuery("SELECT dialog_id, mid FROM deleted WHERE is_deleted = 1 AND " + where, args)) {
+            while (cursor.moveToNext()) {
+                final long dialogId = cursor.getLong(0);
+                if (DialogObject.isEncryptedDialog(dialogId)) {
+                    ArrayList<Integer> mids = secret.get(dialogId);
+                    if (mids == null) {
+                        secret.put(dialogId, mids = new ArrayList<>());
+                    }
+                    mids.add(cursor.getInt(1));
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        for (java.util.Map.Entry<Long, ArrayList<Integer>> entry : secret.entrySet()) {
+            TGHubHistory.dropSecretOriginals(account, entry.getKey(), entry.getValue());
+        }
+    }
+
     /** "Удалить у себя" on a saved deleted message: the copy, its media and its versions. */
     public void removeDeleted(long dialogId, int mid) {
         final String[] args = {Long.toString(dialogId), Integer.toString(mid)};
+        dropSecretOriginals("dialog_id = ? AND mid = ?", args);
         deleteFilesOf("deleted", "dialog_id = ? AND mid = ?", args);
         deleteFilesOf("edits", "dialog_id = ? AND mid = ?", args);
         try {
@@ -374,6 +401,7 @@ public final class TGHubHistoryStore {
     /** "Очистить удалённые в этом чате". */
     public void removeDeletedOfChat(long dialogId) {
         final String[] args = {Long.toString(dialogId)};
+        dropSecretOriginals("dialog_id = ?", args);
         deleteFilesOf("deleted", "dialog_id = ? AND is_deleted = 1", args);
         try {
             db().delete("deleted", "dialog_id = ? AND is_deleted = 1", args);
@@ -386,6 +414,7 @@ public final class TGHubHistoryStore {
     public int removeOlder(int chatType, int before) {
         final String where = "chat_type = ? AND saved_at < ?";
         final String[] args = {Integer.toString(chatType), Integer.toString(before)};
+        dropSecretOriginals(where, args);
         deleteFilesOf("deleted", where, args);
         deleteFilesOf("edits", where, args);
         int count = 0;
@@ -460,6 +489,7 @@ public final class TGHubHistoryStore {
         }
         if (kinds[KIND_TEXT]) {
             final String where = dialogId != 0 ? "dialog_id = " + dialogId : "1 = 1";
+            dropSecretOriginals(where, null);
             for (String table : new String[]{"deleted", "edits"}) {
                 deleteFilesOf(table, where, null);
                 try {

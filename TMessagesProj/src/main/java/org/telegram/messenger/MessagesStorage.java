@@ -5543,9 +5543,9 @@ public class MessagesStorage extends BaseController {
         });
     }
 
-    public void emptyMessagesMedia(long dialogId, ArrayList<Integer> mids) {
+    public void emptyMessagesMedia(long dialogId, ArrayList<Integer> allMids) {
         storageQueue.postRunnable(() -> {
-            org.telegram.tghub.TGHubHistory.keepBurnedMedia(currentAccount, dialogId, mids); // TGHub: message history, kept self-destructing media
+            final ArrayList<Integer> mids = org.telegram.tghub.TGHubHistory.keepBurnedMedia(currentAccount, dialogId, allMids); // TGHub: message history, kept self-destructing media
             if (mids.isEmpty()) {
                 return;
             }
@@ -15436,6 +15436,9 @@ public class MessagesStorage extends BaseController {
                     for (int a = 0, N = dialogs.size(); a < N; a++) {
                         long dialogId = dialogs.keyAt(a);
                         ArrayList<Integer> mids = dialogs.valueAt(a);
+                        if (org.telegram.tghub.TGHubHistory.keepSecretDeletion(currentAccount, dialogId, mids)) { // TGHub: message history, kept in a secret chat
+                            continue;
+                        }
                         AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, mids, 0L, false));
                         updateDialogsWithReadMessagesInternal(mids, null, null, null, null);
                         markMessagesAsDeletedInternal(dialogId, mids, true, 0, 0);

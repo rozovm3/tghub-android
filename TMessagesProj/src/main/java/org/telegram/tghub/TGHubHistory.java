@@ -109,7 +109,7 @@ public final class TGHubHistory {
 
     /** Whether this message is a saved copy of a deleted one. */
     public static boolean isDeleted(MessageObject message) {
-        if (message == null || message.getId() <= 0 || message.scheduled) {
+        if (message == null || message.getId() == 0 || message.getId() < 0 && !DialogObject.isEncryptedDialog(message.getDialogId()) || message.scheduled) {
             return false;
         }
         final ChatState state = peek(message.currentAccount, message.getDialogId());
@@ -507,15 +507,158 @@ public final class TGHubHistory {
         return true;
     }
 
-    /** Hook in {@code MessagesStorage.emptyMessagesMedia} (storage queue): kept media is not emptied. */
-    public static void keepBurnedMedia(int account, long dialogId, ArrayList<Integer> mids) {
+    /**
+     * Hook in {@code MessagesStorage.emptyMessagesMedia} (storage queue): the media to empty, kept media left out. A
+     * new list: the caller's is the delete task's, which must still clear all of its rows.
+     */
+    public static ArrayList<Integer> keepBurnedMedia(int account, long dialogId, ArrayList<Integer> mids) {
         if (mids == null || mids.isEmpty() || DialogObject.isEncryptedDialog(dialogId)) {
-            return;
+            return mids;
         }
         final ChatState state = state(account, dialogId);
-        if (!state.burned.isEmpty()) {
-            mids.removeAll(state.burned);
+        if (state.burned.isEmpty()) {
+            return mids;
         }
+        final ArrayList<Integer> result = new ArrayList<>(mids);
+        result.removeAll(state.burned);
+        return result;
+    }
+
+    // --- secret chats ---
+
+    /**
+     * Secret chats (spec «Секретные чаты», as AyuGram Android): while deleted messages are saved for the chat, a
+     * deletion by the other side, a self-destruct timer and the other side's clearing of the history do not remove
+     * the messages here. They stay in Telegram's own storage, as they were, with the mark; TGHub saves a copy of each
+     * for its marks and the chat's list of deleted messages. Nothing is sent: the other side's client did its part.
+     */
+    public static boolean keepsSecret(int account, long dialogId) {
+        return DialogObject.isEncryptedDialog(dialogId) && TGHubHistorySettings.saveDeletedAnywhere(account) && TGHubHistorySettings.keepsDeleted(account, dialogId);
+    }
+
+    /**
+     * Hook in {@code MessagesStorage.markMessagesAsDeletedByRandoms} (storage queue), the other side deleted these
+     * messages of a secret chat: whether they stay, saved as deleted.
+     */
+    public static boolean keepSecretDeletion(int account, long dialogId, ArrayList<Integer> mids) {
+        if (mids == null || mids.isEmpty() || !keepsSecret(account, dialogId)) {
+            return false;
+        }
+        saveSecret(account, dialogId, String.format(Locale.US, "SELECT uid, data, mid FROM messages_v2 WHERE uid = %d AND mid IN(%s)", dialogId, TextUtils.join(",", mids)), false);
+        return true;
+    }
+
+    /**
+     * Hook in {@code MessagesController.checkDeletingTask} (UI thread), a secret chat's self-destruct timer ran out:
+     * the messages to delete, a new list without the kept ones (the caller's list is the task's, whose rows go).
+     */
+    public static ArrayList<Integer> secretTimerDeleting(int account, long dialogId, ArrayList<Integer> mids, boolean media) {
+        if (mids == null || mids.isEmpty() || !keepsSecret(account, dialogId)) {
+            return mids;
+        }
+        final ArrayList<Integer> kept = new ArrayList<>(mids);
+        MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() ->
+            saveSecret(account, dialogId, String.format(Locale.US, "SELECT uid, data, mid FROM messages_v2 WHERE uid = %d AND mid IN(%s)", dialogId, TextUtils.join(",", kept)), true));
+        return new ArrayList<>();
+    }
+
+    /**
+     * Hook in {@code SecretChatHelper} where the other side cleared a secret chat's history for both (UI thread):
+     * whether it stays, all of it saved as deleted.
+     */
+    public static boolean keepSecretFlush(int account, long dialogId) {
+        if (!keepsSecret(account, dialogId)) {
+            return false;
+        }
+        MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() ->
+            saveSecret(account, dialogId, String.format(Locale.US, "SELECT uid, data, mid FROM messages_v2 WHERE uid = %d", dialogId), false));
+        return true;
+    }
+
+    /** Hook in {@code SecretChatHelper.processPendingEncMessages} (UI thread): whether a message's deletion is not drawn. */
+    public static boolean keepsSecretMessage(int account, MessageObject message) {
+        return message != null && keepsSecret(account, message.getDialogId());
+    }
+
+    /** Saves the secret chat's messages of the query as deleted (timer: burned if it has media); storage queue. */
+    private static void saveSecret(int account, long dialogId, String query, boolean timer) {
+        final SQLiteDatabase database = MessagesStorage.getInstance(account).getDatabase();
+        if (database == null) {
+            return;
+        }
+        final long selfId = UserConfig.getInstance(account).getClientUserId();
+        final int now = ConnectionsManager.getInstance(account).getCurrentTime();
+        final int chatType = TGHubHistorySettings.chatType(account, dialogId);
+        final ArrayList<Integer> deleted = new ArrayList<>();
+        final ArrayList<Integer> burned = new ArrayList<>();
+        SQLiteCursor cursor = null;
+        try {
+            cursor = database.queryFinalized(query);
+            while (cursor.next()) {
+                final NativeByteBuffer data = cursor.byteBufferValue(1);
+                if (data == null) {
+                    continue;
+                }
+                final TLRPC.Message original = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+                if (original != null) {
+                    original.readAttachPath(data, selfId);
+                    original.dialog_id = dialogId;
+                }
+                data.reuse();
+                if (original == null || original instanceof TLRPC.TL_messageService || original.action != null && !(original.action instanceof TLRPC.TL_messageActionEmpty)) {
+                    continue;
+                }
+                final TLRPC.Message message = copyForSaving(account, original);
+                if (message == null) {
+                    continue;
+                }
+                final int kind = mediaKind(message);
+                final boolean isBurned = timer && kind != TGHubHistoryStore.KIND_TEXT;
+                // No copy of the medium: the message keeps its own file in Telegram's storage
+                TGHubHistoryStore.getInstance(account).insertDeleted(dialogId, 0, chatType, now, isBurned, true, message, null, kind, 0);
+                (isBurned ? burned : deleted).add(message.id);
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        } finally {
+            if (cursor != null) {
+                cursor.dispose();
+            }
+        }
+        if (deleted.isEmpty() && burned.isEmpty()) {
+            return;
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            final ChatState state = peek(account, dialogId);
+            if (state != null) {
+                state.deleted.addAll(deleted);
+                state.deleted.addAll(burned);
+                state.burned.addAll(burned);
+            }
+            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_MESSAGE_TEXT);
+        });
+    }
+
+    /**
+     * The saved records of kept secret-chat messages went ("Удалить у себя", "Очистить удалённые", "Использование
+     * памяти", retention): the messages themselves go from this phone too, as Telegram would have removed them.
+     * Storage queue; nothing is sent.
+     */
+    static void dropSecretOriginals(int account, long dialogId, ArrayList<Integer> mids) {
+        if (mids.isEmpty()) {
+            return;
+        }
+        final MessagesStorage storage = MessagesStorage.getInstance(account);
+        storage.markMessagesAsDeleted(dialogId, mids, true, true, 0, 0);
+        storage.updateDialogsWithDeletedMessages(dialogId, 0, mids, null);
+        AndroidUtilities.runOnUIThread(() -> {
+            final ChatState state = peek(account, dialogId);
+            if (state != null) {
+                state.deleted.removeAll(mids);
+                state.burned.removeAll(mids);
+            }
+            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.messagesDeleted, mids, 0L, false);
+        });
     }
 
     /** Whether "Отметить просмотренным" is offered for this message. */
@@ -551,7 +694,11 @@ public final class TGHubHistory {
             return 0;
         }
         final int size = res.messages.size();
-        if (mode != 0 || DialogObject.isEncryptedDialog(dialogId)) {
+        if (mode == 0 && DialogObject.isEncryptedDialog(dialogId)) {
+            state(account, dialogId); // a secret chat's kept messages are still in Telegram's storage: only their marks are read
+            return size;
+        }
+        if (mode != 0) {
             return size;
         }
         final boolean comments = threadMessageId != 0 && !isTopic;
