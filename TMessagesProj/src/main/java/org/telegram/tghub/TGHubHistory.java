@@ -190,7 +190,7 @@ public final class TGHubHistory {
      * own "Оставить у себя", stay in an open chat. Other deletions (local, internal) go as in Telegram. UI thread.
      */
     public static void onServerDeletion(int account, long channelId, ArrayList<Integer> ids) {
-        if (ids == null || ids.isEmpty() || !TGHubHistorySettings.saveDeleted(account)) {
+        if (ids == null || ids.isEmpty() || !TGHubHistorySettings.saveDeletedAnywhere(account)) {
             return;
         }
         for (Integer id : ids) {
@@ -261,7 +261,7 @@ public final class TGHubHistory {
      * deleted. {@code dialogId} 0: ids of private chats and basic groups (updateDeleteMessages).
      */
     public static void captureInStorage(int account, long dialogId, ArrayList<Integer> ids, int reason) {
-        if (ids == null || ids.isEmpty() || reason != REASON_OWN_KEPT && !TGHubHistorySettings.saveDeleted(account)) {
+        if (ids == null || ids.isEmpty() || reason != REASON_OWN_KEPT && !TGHubHistorySettings.saveDeletedAnywhere(account)) {
             return;
         }
         final ArrayList<Integer> positive = new ArrayList<>();
@@ -279,7 +279,7 @@ public final class TGHubHistory {
 
     /** Hook before {@code updateChannelAvailableMessages} clears a channel's history up to {@code maxId}. */
     public static void captureChannelHistoryInStorage(int account, long channelId, int maxId) {
-        if (!TGHubHistorySettings.saveDeleted(account)) {
+        if (!TGHubHistorySettings.saveDeletedAnywhere(account)) {
             return;
         }
         capture(account, String.format(Locale.US, "SELECT uid, data, mid FROM messages_v2 WHERE uid = %d AND mid <= %d AND mid > 0", -channelId, maxId), REASON_SERVER);
@@ -478,8 +478,8 @@ public final class TGHubHistory {
             return false;
         }
         final long dialogId = message.getDialogId();
-        if (DialogObject.isEncryptedDialog(dialogId) || !TGHubHistorySettings.keepsDeleted(account, dialogId)) {
-            return false;
+        if (DialogObject.isEncryptedDialog(dialogId) || !TGHubHistorySettings.keepsDeleted(account, dialogId) || !TGHubHistorySettings.keepsMedia(account, dialogId)) {
+            return false; // kept where deleted messages and their media are saved, the chat's exception counted
         }
         final ChatState state = peek(account, dialogId);
         if (state != null && state.viewed.contains(message.getId())) {
@@ -638,7 +638,7 @@ public final class TGHubHistory {
      * version of each changed incoming message is saved (storage queue task, before {@code putMessages}'s).
      */
     public static void onEdited(int account, long dialogId, ArrayList<MessageObject> edited) {
-        if (edited == null || edited.isEmpty() || !TGHubHistorySettings.saveEdits(account)) {
+        if (edited == null || edited.isEmpty() || !TGHubHistorySettings.saveEditsAnywhere(account)) {
             return;
         }
         final ArrayList<TLRPC.Message> newer = new ArrayList<>();
@@ -904,6 +904,7 @@ public final class TGHubHistory {
     public static void wipe(int account) {
         states(account).clear();
         TGHubHistoryStore.getInstance(account).wipe();
+        TGHubChatExceptions.forget(account); // the chat exceptions live in the same database
     }
 
     // --- retention ---
@@ -912,6 +913,7 @@ public final class TGHubHistory {
 
     /** Hook when the account's database opens (storage queue): the retention check, at start and once a day. */
     public static void onStorageOpened(int account) {
+        TGHubChatExceptions.preload(account);
         checkRetention(account);
     }
 

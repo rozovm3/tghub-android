@@ -126,7 +126,7 @@ public final class TGHubSeen {
      * the chats they change has a mark, they are counted again in full, a little later (storage queue).
      */
     public static void onCountersChanged(int account, LongSparseIntArray dialogs) {
-        if (dialogs == null || !TGHubGhostMode.getInstance(account).dontReadMessages()) {
+        if (dialogs == null || !TGHubGhostRead.holdsAnywhere(account)) {
             return;
         }
         final Map<String, Integer> map = map(account);
@@ -146,7 +146,7 @@ public final class TGHubSeen {
      * hidden of the chats it counts ({@code pushDialogs}: chat to unread count; forums count as 1 there and stay).
      */
     public static int badge(int account, int total, LongSparseArray<Integer> pushDialogs) {
-        if (!TGHubGhostMode.getInstance(account).dontReadMessages() || map(account).isEmpty()) {
+        if (!TGHubGhostRead.holdsAnywhere(account) || map(account).isEmpty()) {
             return total;
         }
         int hidden = 0;

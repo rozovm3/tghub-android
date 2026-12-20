@@ -398,4 +398,38 @@ public final class TGHubStrings {
     public static String delete() {
         return pick("Удалить", "Delete");
     }
+
+    // --- per-chat exceptions (docs/spec/chat-exceptions.md) ---
+
+    public static String exceptionTitle(int kind) {
+        switch (kind) {
+            case TGHubChatExceptions.KIND_READ:
+                return pick("Чтение", "Reading");
+            case TGHubChatExceptions.KIND_TYPING:
+                return pick("Печатает", "Typing");
+            case TGHubChatExceptions.KIND_SAVE:
+            default:
+                return pick("Сохранение", "Saving");
+        }
+    }
+
+    public static String exceptionValue(int kind, int value) {
+        if (value == TGHubChatExceptions.DEFAULT) {
+            return pick("По умолчанию", "Default");
+        }
+        final boolean never = value == TGHubChatExceptions.NEVER;
+        switch (kind) {
+            case TGHubChatExceptions.KIND_READ:
+                return never ? pick("Никогда не читать", "Never read") : pick("Всегда читать", "Always read");
+            case TGHubChatExceptions.KIND_TYPING:
+                return never ? pick("Никогда не отправлять", "Never send") : pick("Всегда отправлять", "Always send");
+            case TGHubChatExceptions.KIND_SAVE:
+            default:
+                return never ? pick("Не сохранять", "Don't save") : pick("Всегда сохранять", "Always save");
+        }
+    }
+
+    public static String clearDeletedShort() {
+        return pick("Очистить удалённые", "Clear deleted");
+    }
 }

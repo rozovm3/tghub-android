@@ -4011,8 +4011,6 @@ public class ChatActivity extends BaseFragment implements
                     }
                 } else if (id == mute) {
                     toggleMute(false);
-                } else if (id == org.telegram.tghub.TGHubHistoryUi.MENU_DELETED_MESSAGES) { // TGHub: message history
-                    presentFragment(new org.telegram.tghub.TGHubDeletedMessagesActivity(dialog_id, ChatActivity.this));
                 } else if (id == add_shortcut) {
                     try {
                         getMediaDataController().installShortcut(currentUser.id, MediaDataController.SHORTCUT_TYPE_USER_OR_CHAT);
@@ -4518,8 +4516,18 @@ public class ChatActivity extends BaseFragment implements
             if (currentUser != null && currentUser.self && getDialogId() != UserObject.VERIFY) {
                 headerItem.lazilyAddSubItem(add_shortcut, R.drawable.msg_home, LocaleController.getString(R.string.AddShortcut));
             }
-            if (chatMode == MODE_DEFAULT && currentEncryptedChat == null && !ChatObject.isMonoForum(currentChat)) { // TGHub: message history
-                headerItem.lazilyAddSubItem(org.telegram.tghub.TGHubHistoryUi.MENU_DELETED_MESSAGES, R.drawable.msg_recent, org.telegram.tghub.TGHubStrings.deletedMessages());
+            if (chatMode == MODE_DEFAULT && !ChatObject.isMonoForum(currentChat)) { // TGHub: the "TGHub" submenu, message history and chat exceptions
+                final org.telegram.tghub.TGHubChatMenu[] tghubMenu = new org.telegram.tghub.TGHubChatMenu[1];
+                final ActionBarMenuItem.Item tghubItem = headerItem.lazilyAddSwipeBackItem(R.drawable.ghost, null, "TGHub", () -> {
+                    tghubMenu[0] = org.telegram.tghub.TGHubHistoryUi.createChatMenu(ChatActivity.this, context, headerItem.getPopupLayout().getSwipeBack(), headerItem::toggleSubMenu);
+                    return tghubMenu[0].windowLayout;
+                });
+                tghubItem.setOnClickListener(view -> {
+                    if (tghubMenu[0] != null) {
+                        tghubMenu[0].showMain();
+                    }
+                    tghubItem.openSwipeBack();
+                });
             }
             if (!isTopic && !ChatObject.isMonoForum(currentChat)) {
                 clearHistoryItem = headerItem.lazilyAddSubItem(clear_history, R.drawable.msg_clear,

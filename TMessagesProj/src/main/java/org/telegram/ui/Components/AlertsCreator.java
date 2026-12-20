@@ -8056,8 +8056,7 @@ public class AlertsCreator {
                 builder.setCustomViewOffset(9);
             }
         }
-        if (mode == 0 && encryptedChat == null && dialogId != UserConfig.getInstance(currentAccount).getClientUserId()
-                && org.telegram.tghub.TGHubHistorySettings.saveDeleted(currentAccount)) { // TGHub: message history, "Оставить у себя" (off, not remembered)
+        if (mode == 0 && encryptedChat == null && dialogId != UserConfig.getInstance(currentAccount).getClientUserId()) { // TGHub: message history, "Оставить у себя" (off, not remembered; the user's own action, whatever the settings or the chat's exception)
             final boolean hadCheck = tghubCheckFrame != null;
             final FrameLayout frameLayout = hadCheck ? tghubCheckFrame : new FrameLayout(activity);
             final CheckBoxCell cell = new CheckBoxCell(activity, 1, resourcesProvider);

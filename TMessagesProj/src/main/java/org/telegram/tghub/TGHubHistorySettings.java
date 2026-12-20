@@ -231,20 +231,45 @@ public final class TGHubHistorySettings {
         return user != null && user.bot;
     }
 
-    /** Whether deleted messages of this chat are kept. */
+    /** Whether deleted messages of this chat are kept: the chat's "Сохранение" exception first, then the settings. */
     public static boolean keepsDeleted(int account, long dialogId) {
+        final int exception = TGHubChatExceptions.get(account, dialogId, TGHubChatExceptions.KIND_SAVE);
+        if (exception != TGHubChatExceptions.DEFAULT) {
+            return exception == TGHubChatExceptions.ALWAYS;
+        }
         return saveDeleted(account) && saveDeleted(account, chatType(account, dialogId))
             && (!isBot(account, dialogId) || saveInBots(account));
     }
 
-    /** Whether earlier versions of edited messages of this chat are kept. */
+    /** Whether earlier versions of edited messages of this chat are kept: the exception first, then the settings. */
     public static boolean keepsEdits(int account, long dialogId) {
+        final int exception = TGHubChatExceptions.get(account, dialogId, TGHubChatExceptions.KIND_SAVE);
+        if (exception != TGHubChatExceptions.DEFAULT) {
+            return exception == TGHubChatExceptions.ALWAYS;
+        }
         return saveEdits(account) && saveEdits(account, chatType(account, dialogId))
             && (!isBot(account, dialogId) || saveInBots(account));
     }
 
-    /** Whether downloaded media of this chat's deleted or edited messages is copied. */
+    /**
+     * Whether downloaded media of this chat's deleted or edited messages is copied. "Всегда сохранять" needs only
+     * "Сохранять медиа", not the chat's media type. ("Не сохранять" saves nothing; the user's own "Оставить у себя"
+     * there copies media as by default.)
+     */
     public static boolean keepsMedia(int account, long dialogId) {
+        if (TGHubChatExceptions.get(account, dialogId, TGHubChatExceptions.KIND_SAVE) == TGHubChatExceptions.ALWAYS) {
+            return saveMedia(account);
+        }
         return saveMedia(account) && saveMedia(account, mediaType(account, dialogId));
+    }
+
+    /** Whether deleted messages may be kept in any chat: the switch, or a chat's "Всегда сохранять". */
+    public static boolean saveDeletedAnywhere(int account) {
+        return saveDeleted(account) || TGHubChatExceptions.any(account, TGHubChatExceptions.KIND_SAVE, TGHubChatExceptions.ALWAYS);
+    }
+
+    /** Whether edits may be kept in any chat. */
+    public static boolean saveEditsAnywhere(int account) {
+        return saveEdits(account) || TGHubChatExceptions.any(account, TGHubChatExceptions.KIND_SAVE, TGHubChatExceptions.ALWAYS);
     }
 }

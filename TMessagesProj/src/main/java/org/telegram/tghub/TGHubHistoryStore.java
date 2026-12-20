@@ -33,7 +33,7 @@ public final class TGHubHistoryStore {
     public static final int KIND_GIF = 6;
     public static final int KIND_COUNT = 7;
 
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
     private static final TGHubHistoryStore[] instances = new TGHubHistoryStore[UserConfig.MAX_ACCOUNT_COUNT];
 
     public static TGHubHistoryStore getInstance(int account) {
@@ -100,6 +100,8 @@ public final class TGHubHistoryStore {
                 database.execSQL("CREATE TABLE IF NOT EXISTS edits (id INTEGER PRIMARY KEY AUTOINCREMENT, dialog_id INTEGER, mid INTEGER, chat_type INTEGER, saved_at INTEGER, media_cleared INTEGER, data BLOB, media_path TEXT, media_kind INTEGER, media_size INTEGER, text TEXT)");
                 database.execSQL("CREATE INDEX IF NOT EXISTS edits_message ON edits(dialog_id, mid)");
                 database.execSQL("CREATE INDEX IF NOT EXISTS edits_saved_at ON edits(chat_type, saved_at)");
+                // version 2: per-chat exceptions (docs/spec/chat-exceptions.md), kept until logout like the rest
+                database.execSQL("CREATE TABLE IF NOT EXISTS exceptions (dialog_id INTEGER PRIMARY KEY, save INTEGER, read INTEGER, typing INTEGER)");
                 database.setVersion(VERSION);
             }
         }
@@ -491,6 +493,39 @@ public final class TGHubHistoryStore {
                     FileLog.e(e);
                 }
             }
+        }
+    }
+
+    // --- per-chat exceptions ---
+
+    /** All the account's chat exceptions: dialog id to {save, read, typing}. */
+    public java.util.HashMap<Long, int[]> loadExceptions() {
+        final java.util.HashMap<Long, int[]> result = new java.util.HashMap<>();
+        try (Cursor cursor = db().rawQuery("SELECT dialog_id, save, read, typing FROM exceptions", null)) {
+            while (cursor.moveToNext()) {
+                result.put(cursor.getLong(0), new int[]{cursor.getInt(1), cursor.getInt(2), cursor.getInt(3)});
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return result;
+    }
+
+    /** Stores a chat's exceptions; a chat with all three at the default is not stored. */
+    public void putException(long dialogId, int[] values) {
+        try {
+            if (values[0] == 0 && values[1] == 0 && values[2] == 0) {
+                db().delete("exceptions", "dialog_id = ?", new String[]{Long.toString(dialogId)});
+                return;
+            }
+            final ContentValues row = new ContentValues();
+            row.put("dialog_id", dialogId);
+            row.put("save", values[0]);
+            row.put("read", values[1]);
+            row.put("typing", values[2]);
+            db().insertWithOnConflict("exceptions", null, row, SQLiteDatabase.CONFLICT_REPLACE);
+        } catch (Exception e) {
+            FileLog.e(e);
         }
     }
 

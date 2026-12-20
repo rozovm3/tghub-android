@@ -1,5 +1,6 @@
 package org.telegram.tghub;
 
+import org.telegram.messenger.DialogObject;
 import org.telegram.tgnet.RequestDelegate;
 import org.telegram.tgnet.RequestDelegateTimestamp;
 import org.telegram.tgnet.TLObject;
@@ -18,15 +19,28 @@ public final class TGHubGhostTyping {
     private TGHubGhostTyping() {
     }
 
-    /** Whether this request is a hidden status and must not be sent. */
+    /**
+     * Whether this request is a hidden status and must not be sent: the chat's "Печатает" exception ("Никогда не
+     * отправлять" / "Всегда отправлять"), else "Не отправлять «печатает»".
+     */
     public static boolean holds(int account, TLObject request) {
+        final long dialogId;
         if (request instanceof TLRPC.TL_messages_setTyping) {
-            final TLRPC.SendMessageAction action = ((TLRPC.TL_messages_setTyping) request).action;
+            final TLRPC.TL_messages_setTyping setTyping = (TLRPC.TL_messages_setTyping) request;
+            final TLRPC.SendMessageAction action = setTyping.action;
             if (action instanceof TLRPC.TL_speakingInGroupCallAction || action instanceof TLRPC.TL_sendMessageStopDraftAction) {
                 return false;
             }
-        } else if (!(request instanceof TLRPC.TL_messages_setEncryptedTyping)) {
+            dialogId = DialogObject.getPeerDialogId(setTyping.peer);
+        } else if (request instanceof TLRPC.TL_messages_setEncryptedTyping) {
+            final TLRPC.TL_inputEncryptedChat peer = ((TLRPC.TL_messages_setEncryptedTyping) request).peer;
+            dialogId = peer != null ? DialogObject.makeEncryptedDialogId(peer.chat_id) : 0;
+        } else {
             return false;
+        }
+        final int exception = TGHubChatExceptions.get(account, dialogId, TGHubChatExceptions.KIND_TYPING);
+        if (exception != TGHubChatExceptions.DEFAULT) {
+            return exception == TGHubChatExceptions.NEVER;
         }
         return TGHubGhostMode.getInstance(account).dontSendTyping();
     }

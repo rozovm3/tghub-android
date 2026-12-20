@@ -29,12 +29,25 @@ public final class TGHubGhostRead {
     private TGHubGhostRead() {
     }
 
-    /** Whether an automatic or implicit read of this chat is held back. */
+    /**
+     * Whether an automatic or implicit read of this chat is held back: the chat's "Чтение" exception ("Никогда не
+     * читать" holds even with Ghost Mode off, "Всегда читать" reads even with it on), else "Не читать сообщения".
+     */
     public static boolean holdsAutomaticRead(int account, long dialogId) {
         if (DialogObject.isEncryptedDialog(dialogId)) {
             return false;
         }
+        final int exception = TGHubChatExceptions.get(account, dialogId, TGHubChatExceptions.KIND_READ);
+        if (exception != TGHubChatExceptions.DEFAULT) {
+            return exception == TGHubChatExceptions.NEVER;
+        }
         return TGHubGhostMode.getInstance(account).dontReadMessages();
+    }
+
+    /** Whether reads may be held in any chat: "Не читать сообщения", or a chat's "Никогда не читать". */
+    public static boolean holdsAnywhere(int account) {
+        return TGHubGhostMode.getInstance(account).dontReadMessages()
+            || TGHubChatExceptions.any(account, TGHubChatExceptions.KIND_READ, TGHubChatExceptions.NEVER);
     }
 
     /**

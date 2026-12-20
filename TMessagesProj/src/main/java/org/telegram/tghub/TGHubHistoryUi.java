@@ -19,8 +19,6 @@ public final class TGHubHistoryUi {
     public static final int OPTION_EDIT_HISTORY = 0x7648;
     public static final int OPTION_DELETE_FOR_ME = 0x7649;
     public static final int OPTION_MARK_VIEWED = 0x764A;
-    /** The chat menu's "Удалённые сообщения". */
-    public static final int MENU_DELETED_MESSAGES = 0x764B;
 
     private TGHubHistoryUi() {
     }
@@ -124,6 +122,65 @@ public final class TGHubHistoryUi {
             return true;
         }
         return false;
+    }
+
+    /**
+     * The chat menu's "TGHub" submenu for this chat: "Удалённые сообщения" and "Очистить удалённые" where messages are
+     * saved (not secret chats); the exceptions for the whole chat only, not a topic or comments, none in Saved
+     * Messages; no "Чтение" in a secret chat (it always reads: reading starts its timers), no "Печатает" in a channel
+     * where the user cannot post. (Saving: no secret chats on Android, their messages are not saved.)
+     */
+    public static TGHubChatMenu createChatMenu(ChatActivity chat, android.content.Context context, org.telegram.ui.Components.PopupSwipeBackLayout swipeBack, Runnable dismiss) {
+        final int account = chat.getCurrentAccount();
+        final long dialogId = chat.getDialogId();
+        final boolean secret = org.telegram.messenger.DialogObject.isEncryptedDialog(dialogId);
+        final TLRPC.Chat currentChat = chat.getCurrentChat();
+        final TLRPC.User currentUser = chat.getCurrentUser();
+        final boolean wholeChat = !chat.isTopic && chat.getThreadId() == 0 && !(currentUser != null && currentUser.self);
+        final boolean cannotPost = ChatObject.isChannelAndNotMegaGroup(currentChat) && !ChatObject.canPost(currentChat);
+        final boolean[] exceptions = {
+            wholeChat && !secret,
+            wholeChat && !secret,
+            wholeChat && !cannotPost
+        };
+        return new TGHubChatMenu(context, account, dialogId, !secret, exceptions, swipeBack, new TGHubChatMenu.Callback() {
+            @Override
+            public void dismiss() {
+                dismiss.run();
+            }
+
+            @Override
+            public void openDeletedMessages() {
+                chat.presentFragment(new TGHubDeletedMessagesActivity(dialogId, chat));
+            }
+
+            @Override
+            public void clearDeleted() {
+                confirmClearDeleted(chat, dialogId);
+            }
+        }, chat.getResourceProvider());
+    }
+
+    /** "Очистить удалённые": the chat's saved deleted messages go, here and in the open chat; nothing goes to the server. */
+    public static void confirmClearDeleted(ChatActivity chat, long dialogId) {
+        if (chat.getParentActivity() == null) {
+            return;
+        }
+        final int account = chat.getCurrentAccount();
+        final org.telegram.ui.ActionBar.AlertDialog.Builder builder = new org.telegram.ui.ActionBar.AlertDialog.Builder(chat.getParentActivity(), chat.getResourceProvider());
+        builder.setTitle(TGHubStrings.clearDeletedInChat());
+        builder.setMessage(TGHubStrings.clearDeletedInChatConfirm());
+        builder.setPositiveButton(TGHubStrings.delete(), (dialog, which) -> org.telegram.messenger.MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+            final ArrayList<Integer> ids = new ArrayList<>();
+            for (TGHubHistoryStore.Saved saved : TGHubHistoryStore.getInstance(account).listDeleted(dialogId, null)) {
+                ids.add(saved.mid);
+            }
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> removeFromChat(chat, dialogId, ids));
+        }));
+        builder.setNegativeButton(org.telegram.messenger.LocaleController.getString(R.string.Cancel), null);
+        final org.telegram.ui.ActionBar.AlertDialog dialog = builder.create();
+        chat.showDialog(dialog);
+        dialog.redPositive();
     }
 
     /** "Удалить у себя": gone from the saved ones and from the open chat; nothing goes to the server. */

@@ -215,8 +215,9 @@ public final class TGHubGhostActions {
     static void readAfterAction(int account, long dialogId, long threadId) {
         final TGHubGhostMode ghostMode = TGHubGhostMode.getInstance(account);
         if (!ghostMode.readAfterAction() || ghostMode.useScheduledMessages()
-                || !TGHubGhostRead.holdsAutomaticRead(account, dialogId)) {
-            return;
+                || !TGHubGhostRead.holdsAutomaticRead(account, dialogId)
+                || TGHubChatExceptions.get(account, dialogId, TGHubChatExceptions.KIND_READ) == TGHubChatExceptions.NEVER) {
+            return; // "Никогда не читать": only "Прочитать" reads that chat
         }
         final MessagesController messagesController = MessagesController.getInstance(account);
         if (dialogId < 0 && ChatObject.isForum(account, dialogId)) {
