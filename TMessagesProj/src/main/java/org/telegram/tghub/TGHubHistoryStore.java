@@ -1,0 +1,493 @@
+package org.telegram.tghub;
+
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.SerializedData;
+import org.telegram.tgnet.TLRPC;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.HashSet;
+
+/**
+ * The account's own database of the message history, {@code tghub.db} in the account's folder (next to Telegram's
+ * {@code cache4.db}), and its copies of media in {@code tghub_deleted/}. Separate from {@code cache4.db}: Telegram's
+ * database recovery would not carry tables of ours over. Deleted when the account logs out.
+ *
+ * <p>Android's SQLite, thread-safe; called from the storage queue, the loading of messages and the settings screens.
+ */
+public final class TGHubHistoryStore {
+
+    /** Kinds of saved data, for "Использование памяти". */
+    public static final int KIND_TEXT = 0;
+    public static final int KIND_PHOTO = 1;
+    public static final int KIND_VIDEO = 2;
+    public static final int KIND_FILE = 3;
+    public static final int KIND_VOICE = 4;
+    public static final int KIND_MUSIC = 5;
+    public static final int KIND_GIF = 6;
+    public static final int KIND_COUNT = 7;
+
+    private static final int VERSION = 1;
+    private static final TGHubHistoryStore[] instances = new TGHubHistoryStore[UserConfig.MAX_ACCOUNT_COUNT];
+
+    public static TGHubHistoryStore getInstance(int account) {
+        TGHubHistoryStore store = instances[account];
+        if (store == null) {
+            synchronized (TGHubHistoryStore.class) {
+                store = instances[account];
+                if (store == null) {
+                    instances[account] = store = new TGHubHistoryStore(account);
+                }
+            }
+        }
+        return store;
+    }
+
+    /** One saved message: the message as it was, and its copied media. */
+    public static final class Saved {
+        public long rowId;
+        public long dialogId;
+        public int mid;
+        public long topicId;
+        public int chatType;
+        public int savedAt;
+        public boolean burned;
+        public boolean mediaCleared;
+        public String mediaPath;
+        public int mediaKind;
+        public long mediaSize;
+        public TLRPC.Message message;
+    }
+
+    private final int account;
+    private SQLiteDatabase database;
+
+    private TGHubHistoryStore(int account) {
+        this.account = account;
+    }
+
+    /** The account's folder, as {@code MessagesStorage.openDatabase} picks it. */
+    public static File accountDir(int account) {
+        File dir = ApplicationLoader.getFilesDirFixed();
+        if (account != 0) {
+            dir = new File(dir, "account" + account + "/");
+        }
+        return dir;
+    }
+
+    public File mediaDir() {
+        final File dir = new File(accountDir(account), "tghub_deleted");
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+        return dir;
+    }
+
+    private synchronized SQLiteDatabase db() {
+        if (database == null || !database.isOpen()) {
+            final File dir = accountDir(account);
+            dir.mkdirs();
+            database = SQLiteDatabase.openOrCreateDatabase(new File(dir, "tghub.db"), null);
+            if (database.getVersion() < VERSION) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS deleted (dialog_id INTEGER, mid INTEGER, topic_id INTEGER, chat_type INTEGER, date INTEGER, saved_at INTEGER, burned INTEGER, is_deleted INTEGER, viewed INTEGER, media_cleared INTEGER, data BLOB, media_path TEXT, media_kind INTEGER, media_size INTEGER, text TEXT, PRIMARY KEY(dialog_id, mid))");
+                database.execSQL("CREATE INDEX IF NOT EXISTS deleted_saved_at ON deleted(chat_type, saved_at)");
+                database.execSQL("CREATE TABLE IF NOT EXISTS edits (id INTEGER PRIMARY KEY AUTOINCREMENT, dialog_id INTEGER, mid INTEGER, chat_type INTEGER, saved_at INTEGER, media_cleared INTEGER, data BLOB, media_path TEXT, media_kind INTEGER, media_size INTEGER, text TEXT)");
+                database.execSQL("CREATE INDEX IF NOT EXISTS edits_message ON edits(dialog_id, mid)");
+                database.execSQL("CREATE INDEX IF NOT EXISTS edits_saved_at ON edits(chat_type, saved_at)");
+                database.setVersion(VERSION);
+            }
+        }
+        return database;
+    }
+
+    // --- serialization ---
+
+    static byte[] serialize(TLRPC.Message message) {
+        final SerializedData data = new SerializedData(message.getObjectSize());
+        message.serializeToStream(data);
+        final byte[] bytes = data.toByteArray();
+        data.cleanup();
+        return bytes;
+    }
+
+    static TLRPC.Message deserialize(byte[] bytes) {
+        if (bytes == null) {
+            return null;
+        }
+        final SerializedData data = new SerializedData(bytes);
+        try {
+            return TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        } finally {
+            data.cleanup();
+        }
+    }
+
+    // --- writing ---
+
+    /**
+     * Saves a deleted message, or (isDeleted false) a self-destructing medium kept after it was viewed. A second save
+     * of the same message only marks a kept medium deleted. Returns whether it was new.
+     */
+    public boolean insertDeleted(long dialogId, long topicId, int chatType, int savedAt, boolean burned, boolean isDeleted, TLRPC.Message message, String mediaPath, int mediaKind, long mediaSize) {
+        try {
+            final ContentValues values = new ContentValues();
+            values.put("dialog_id", dialogId);
+            values.put("mid", message.id);
+            values.put("topic_id", topicId);
+            values.put("chat_type", chatType);
+            values.put("date", message.date);
+            values.put("saved_at", savedAt);
+            values.put("burned", burned ? 1 : 0);
+            values.put("is_deleted", isDeleted ? 1 : 0);
+            values.put("viewed", 0);
+            values.put("media_cleared", 0);
+            values.put("data", serialize(message));
+            values.put("media_path", mediaPath);
+            values.put("media_kind", mediaKind);
+            values.put("media_size", mediaSize);
+            values.put("text", message.message);
+            if (db().insertWithOnConflict("deleted", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1) {
+                return true;
+            }
+            if (isDeleted) {
+                db().execSQL("UPDATE deleted SET is_deleted = 1, saved_at = ? WHERE dialog_id = ? AND mid = ? AND is_deleted = 0", new Object[]{savedAt, dialogId, message.id});
+            }
+            return false;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
+    /** "Отметить просмотренным" was sent for a kept self-destructing medium. */
+    public void setViewed(long dialogId, int mid) {
+        try {
+            db().execSQL("UPDATE deleted SET viewed = 1 WHERE dialog_id = ? AND mid = ?", new Object[]{dialogId, mid});
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    public void insertEdit(long dialogId, int chatType, int savedAt, TLRPC.Message message, String mediaPath, int mediaKind, long mediaSize) {
+        try {
+            final ContentValues values = new ContentValues();
+            values.put("dialog_id", dialogId);
+            values.put("mid", message.id);
+            values.put("chat_type", chatType);
+            values.put("saved_at", savedAt);
+            values.put("media_cleared", 0);
+            values.put("data", serialize(message));
+            values.put("media_path", mediaPath);
+            values.put("media_kind", mediaKind);
+            values.put("media_size", mediaSize);
+            values.put("text", message.message);
+            db().insert("edits", null, values);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    // --- reading ---
+
+    private static Saved readSaved(Cursor cursor, boolean edit) {
+        final Saved saved = new Saved();
+        int i = 0;
+        saved.rowId = cursor.getLong(i++);
+        saved.dialogId = cursor.getLong(i++);
+        saved.mid = cursor.getInt(i++);
+        saved.topicId = edit ? 0 : cursor.getLong(i++);
+        saved.chatType = cursor.getInt(i++);
+        saved.savedAt = cursor.getInt(i++);
+        saved.burned = !edit && cursor.getInt(i++) != 0;
+        saved.mediaCleared = cursor.getInt(i++) != 0;
+        saved.message = deserialize(cursor.getBlob(i++));
+        saved.mediaPath = cursor.isNull(i) ? null : cursor.getString(i);
+        i++;
+        saved.mediaKind = cursor.getInt(i++);
+        saved.mediaSize = cursor.getLong(i);
+        return saved;
+    }
+
+    private static final String DELETED_COLUMNS = "rowid, dialog_id, mid, topic_id, chat_type, saved_at, burned, media_cleared, data, media_path, media_kind, media_size";
+    private static final String EDIT_COLUMNS = "id, dialog_id, mid, chat_type, saved_at, media_cleared, data, media_path, media_kind, media_size";
+
+    /** Saved deleted messages of a chat with ids in [minId, maxId], newest first. */
+    public ArrayList<Saved> loadDeleted(long dialogId, int minId, int maxId, int limit) {
+        final ArrayList<Saved> result = new ArrayList<>();
+        try (Cursor cursor = db().rawQuery("SELECT " + DELETED_COLUMNS + " FROM deleted WHERE dialog_id = ? AND is_deleted = 1 AND mid >= ? AND mid <= ? ORDER BY mid DESC LIMIT " + limit,
+            new String[]{Long.toString(dialogId), Integer.toString(minId), Integer.toString(maxId)})) {
+            while (cursor.moveToNext()) {
+                final Saved saved = readSaved(cursor, false);
+                if (saved.message != null) {
+                    result.add(saved);
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return result;
+    }
+
+    /** All saved deleted messages of a chat, newest first, optionally only those whose text has {@code query}. */
+    public ArrayList<Saved> listDeleted(long dialogId, String query) {
+        final ArrayList<Saved> result = new ArrayList<>();
+        final boolean filter = query != null && !query.isEmpty();
+        try (Cursor cursor = filter
+            ? db().rawQuery("SELECT " + DELETED_COLUMNS + " FROM deleted WHERE dialog_id = ? AND is_deleted = 1 AND text LIKE ? ORDER BY mid DESC", new String[]{Long.toString(dialogId), "%" + query + "%"})
+            : db().rawQuery("SELECT " + DELETED_COLUMNS + " FROM deleted WHERE dialog_id = ? AND is_deleted = 1 ORDER BY mid DESC", new String[]{Long.toString(dialogId)})) {
+            while (cursor.moveToNext()) {
+                final Saved saved = readSaved(cursor, false);
+                if (saved.message != null) {
+                    result.add(saved);
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return result;
+    }
+
+    /** Whether this message is saved as deleted. */
+    public boolean isSavedDeleted(long dialogId, int mid) {
+        try (Cursor cursor = db().rawQuery("SELECT 1 FROM deleted WHERE dialog_id = ? AND mid = ? AND is_deleted = 1", new String[]{Long.toString(dialogId), Integer.toString(mid)})) {
+            return cursor.moveToNext();
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
+    public Saved getDeleted(long dialogId, int mid) {
+        try (Cursor cursor = db().rawQuery("SELECT " + DELETED_COLUMNS + " FROM deleted WHERE dialog_id = ? AND mid = ?", new String[]{Long.toString(dialogId), Integer.toString(mid)})) {
+            if (cursor.moveToNext()) {
+                return readSaved(cursor, false);
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return null;
+    }
+
+    /** Ids of the chat's saved messages: [0] deleted, [1] burned (kept self-destructing media), [2] marked viewed. */
+    public HashSet<Integer>[] deletedIds(long dialogId) {
+        @SuppressWarnings("unchecked")
+        final HashSet<Integer>[] result = new HashSet[]{new HashSet<>(), new HashSet<>(), new HashSet<>()};
+        try (Cursor cursor = db().rawQuery("SELECT mid, burned, is_deleted, viewed FROM deleted WHERE dialog_id = ?", new String[]{Long.toString(dialogId)})) {
+            while (cursor.moveToNext()) {
+                if (cursor.getInt(2) != 0) {
+                    result[0].add(cursor.getInt(0));
+                }
+                if (cursor.getInt(1) != 0) {
+                    result[1].add(cursor.getInt(0));
+                }
+                if (cursor.getInt(3) != 0) {
+                    result[2].add(cursor.getInt(0));
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return result;
+    }
+
+    /** Ids of the chat's messages that have saved versions. */
+    public HashSet<Integer> editedIds(long dialogId) {
+        final HashSet<Integer> result = new HashSet<>();
+        try (Cursor cursor = db().rawQuery("SELECT DISTINCT mid FROM edits WHERE dialog_id = ?", new String[]{Long.toString(dialogId)})) {
+            while (cursor.moveToNext()) {
+                result.add(cursor.getInt(0));
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return result;
+    }
+
+    /** The saved versions of a message, oldest first. */
+    public ArrayList<Saved> listEdits(long dialogId, int mid) {
+        final ArrayList<Saved> result = new ArrayList<>();
+        try (Cursor cursor = db().rawQuery("SELECT " + EDIT_COLUMNS + " FROM edits WHERE dialog_id = ? AND mid = ? ORDER BY id ASC", new String[]{Long.toString(dialogId), Integer.toString(mid)})) {
+            while (cursor.moveToNext()) {
+                final Saved saved = readSaved(cursor, true);
+                if (saved.message != null) {
+                    result.add(saved);
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return result;
+    }
+
+    // --- removing ---
+
+    private static void deleteFile(String path) {
+        if (path != null) {
+            new File(path).delete();
+        }
+    }
+
+    private void deleteFilesOf(String table, String where, String[] args) {
+        try (Cursor cursor = db().rawQuery("SELECT media_path FROM " + table + " WHERE media_path IS NOT NULL AND " + where, args)) {
+            while (cursor.moveToNext()) {
+                deleteFile(cursor.getString(0));
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    /** "Удалить у себя" on a saved deleted message: the copy, its media and its versions. */
+    public void removeDeleted(long dialogId, int mid) {
+        final String[] args = {Long.toString(dialogId), Integer.toString(mid)};
+        deleteFilesOf("deleted", "dialog_id = ? AND mid = ?", args);
+        deleteFilesOf("edits", "dialog_id = ? AND mid = ?", args);
+        try {
+            db().delete("deleted", "dialog_id = ? AND mid = ?", args);
+            db().delete("edits", "dialog_id = ? AND mid = ?", args);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    public void removeEdit(long rowId) {
+        final String[] args = {Long.toString(rowId)};
+        deleteFilesOf("edits", "id = ?", args);
+        try {
+            db().delete("edits", "id = ?", args);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    /** "Очистить удалённые в этом чате". */
+    public void removeDeletedOfChat(long dialogId) {
+        final String[] args = {Long.toString(dialogId)};
+        deleteFilesOf("deleted", "dialog_id = ? AND is_deleted = 1", args);
+        try {
+            db().delete("deleted", "dialog_id = ? AND is_deleted = 1", args);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    /** Retention: removes what was saved before {@code before} in chats of this type. */
+    public int removeOlder(int chatType, int before) {
+        final String where = "chat_type = ? AND saved_at < ?";
+        final String[] args = {Integer.toString(chatType), Integer.toString(before)};
+        deleteFilesOf("deleted", where, args);
+        deleteFilesOf("edits", where, args);
+        int count = 0;
+        try {
+            count += db().delete("deleted", where, args);
+            count += db().delete("edits", where, args);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return count;
+    }
+
+    // --- usage ---
+
+    /**
+     * Sizes in bytes by kind ({@link #KIND_TEXT} … {@link #KIND_GIF}), of one chat or (dialogId 0) of all; when
+     * {@code chatType} ≥ 0, only of chats of that type.
+     */
+    public long[] sizes(long dialogId, int chatType) {
+        final long[] sizes = new long[KIND_COUNT];
+        final String where = dialogId != 0 ? " WHERE dialog_id = " + dialogId : chatType >= 0 ? " WHERE chat_type = " + chatType : "";
+        for (String table : new String[]{"deleted", "edits"}) {
+            try (Cursor cursor = db().rawQuery("SELECT media_kind, SUM(CASE WHEN media_cleared = 0 THEN media_size ELSE 0 END), SUM(LENGTH(data)) FROM " + table + where + " GROUP BY media_kind", null)) {
+                while (cursor.moveToNext()) {
+                    final int kind = cursor.getInt(0);
+                    if (kind > 0 && kind < KIND_COUNT) {
+                        sizes[kind] += cursor.getLong(1);
+                    }
+                    sizes[KIND_TEXT] += cursor.getLong(2);
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
+        return sizes;
+    }
+
+    /** Chats with saved data of a type, by size, largest first: {dialogId, bytes}. */
+    public ArrayList<long[]> chatsBySize(int chatType) {
+        final ArrayList<long[]> result = new ArrayList<>();
+        try (Cursor cursor = db().rawQuery("SELECT dialog_id, SUM(size) AS total FROM (" +
+            "SELECT dialog_id, LENGTH(data) + CASE WHEN media_cleared = 0 THEN media_size ELSE 0 END AS size FROM deleted WHERE chat_type = ? UNION ALL " +
+            "SELECT dialog_id, LENGTH(data) + CASE WHEN media_cleared = 0 THEN media_size ELSE 0 END AS size FROM edits WHERE chat_type = ?) GROUP BY dialog_id ORDER BY total DESC",
+            new String[]{Integer.toString(chatType), Integer.toString(chatType)})) {
+            while (cursor.moveToNext()) {
+                result.add(new long[]{cursor.getLong(0), cursor.getLong(1)});
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return result;
+    }
+
+    /**
+     * Clears saved data of these kinds, of one chat or (dialogId 0) of all. Media kinds: the copies go, the messages
+     * stay with a stub; {@link #KIND_TEXT}: the saved messages and versions go entirely.
+     */
+    public void clear(long dialogId, boolean[] kinds) {
+        final String chat = dialogId != 0 ? " AND dialog_id = " + dialogId : "";
+        for (int kind = 1; kind < KIND_COUNT; kind++) {
+            if (!kinds[kind]) {
+                continue;
+            }
+            for (String table : new String[]{"deleted", "edits"}) {
+                deleteFilesOf(table, "media_kind = " + kind + chat, null);
+                try {
+                    db().execSQL("UPDATE " + table + " SET media_cleared = 1, media_path = NULL WHERE media_kind = " + kind + chat);
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+            }
+        }
+        if (kinds[KIND_TEXT]) {
+            final String where = dialogId != 0 ? "dialog_id = " + dialogId : "1 = 1";
+            for (String table : new String[]{"deleted", "edits"}) {
+                deleteFilesOf(table, where, null);
+                try {
+                    db().execSQL("DELETE FROM " + table + " WHERE " + where);
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+            }
+        }
+    }
+
+    /** The account logged out (or a new one logs in to its slot): all of it goes. */
+    public synchronized void wipe() {
+        try {
+            if (database != null && database.isOpen()) {
+                database.close();
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        database = null;
+        final File dir = accountDir(account);
+        SQLiteDatabase.deleteDatabase(new File(dir, "tghub.db"));
+        final File media = new File(dir, "tghub_deleted");
+        final File[] files = media.listFiles();
+        if (files != null) {
+            for (File file : files) {
+                file.delete();
+            }
+        }
+        media.delete();
+    }
+}

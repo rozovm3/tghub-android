@@ -416,6 +416,7 @@ public class MessagesStorage extends BaseController {
         loadDialogFilters();
         loadUnreadMessages();
         loadPendingTasks();
+        storageQueue.postRunnable(() -> org.telegram.tghub.TGHubHistory.onStorageOpened(currentAccount), 5000); // TGHub: message history retention
         try {
             openSync.countDown();
         } catch (Throwable ignore) {
@@ -1296,6 +1297,7 @@ public class MessagesStorage extends BaseController {
 
     public void cleanup(boolean isLogin) {
         storageQueue.postRunnable(() -> {
+            org.telegram.tghub.TGHubHistory.wipe(currentAccount); // TGHub: message history goes with the account
             cleanupInternal(true);
             openDatabase(1);
             if (isLogin) {
@@ -5543,6 +5545,10 @@ public class MessagesStorage extends BaseController {
 
     public void emptyMessagesMedia(long dialogId, ArrayList<Integer> mids) {
         storageQueue.postRunnable(() -> {
+            org.telegram.tghub.TGHubHistory.keepBurnedMedia(currentAccount, dialogId, mids); // TGHub: message history, kept self-destructing media
+            if (mids.isEmpty()) {
+                return;
+            }
             SQLiteCursor cursor = null;
             SQLitePreparedStatement state = null;
             SQLitePreparedStatement state_saved = null;

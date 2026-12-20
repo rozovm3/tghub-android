@@ -6409,6 +6409,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (task != null) {
                     for (int a = 0, N = task.size(); a < N; a++) {
                         ArrayList<Integer> mids = task.valueAt(a);
+                        org.telegram.tghub.TGHubHistory.onAutoDeletion(currentAccount, task.keyAt(a), mids); // TGHub: message history, an expired auto-delete timer keeps them
                         deleteMessages(mids, null, null, task.keyAt(a), 0, true, 0, !mids.isEmpty() && mids.get(0) > 0);
                     }
                 }
@@ -7482,6 +7483,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 } else {
                     markDialogMessageAsDeleted(dialogId, messages);
                 }
+                org.telegram.tghub.TGHubHistory.onOwnDeletion(currentAccount, dialogId, messages); // TGHub: message history, only "Оставить у себя" is kept
                 getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, forAll, 0, topicId);
                 getMessagesStorage().updateDialogsWithDeletedMessages(dialogId, channelId, messages, null);
             }
@@ -10241,6 +10243,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 getSavedMessagesController().update(threadMessageId, messagesRes);
             }
         }
+        size = org.telegram.tghub.TGHubHistory.mergeLoaded(currentAccount, messagesRes, dialogId, mode, threadMessageId, isTopic, count, load_type, max_id); // TGHub: message history, saved deleted messages
 
         if (!needProcess && DialogObject.isEncryptedDialog(dialogId)) {
             AndroidUtilities.runOnUIThread(() -> {
@@ -12578,6 +12581,9 @@ public class MessagesController extends BaseController implements NotificationCe
         long dialogId = messageObject.getDialogId();
         getMessagesStorage().markMessagesContentAsRead(dialogId, arrayList, 0, 0);
         getNotificationCenter().postNotificationName(NotificationCenter.messagesReadContent, dialogId, arrayList);
+        if (org.telegram.tghub.TGHubHistory.holdsSecretRead(currentAccount, messageObject)) { // TGHub: message history, a self-destructing medium stays
+            return;
+        }
         if (org.telegram.tghub.TGHubGhostRead.holdsContentRead(messageObject)) { // TGHub: Ghost Mode
             return;
         }
@@ -15789,6 +15795,7 @@ public class MessagesController extends BaseController implements NotificationCe
     protected void deleteMessagesByPush(long dialogId, ArrayList<Integer> ids, long channelId) {
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
             AndroidUtilities.runOnUIThread(() -> {
+                org.telegram.tghub.TGHubHistory.onServerDeletion(currentAccount, channelId, ids); // TGHub: message history
                 getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, ids, channelId, false);
                 if (channelId == 0) {
                     for (int b = 0, size2 = ids.size(); b < size2; b++) {
@@ -15814,6 +15821,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             });
             getMessagesStorage().deletePushMessages(dialogId, ids);
+            org.telegram.tghub.TGHubHistory.captureInStorage(currentAccount, dialogId, ids, org.telegram.tghub.TGHubHistory.REASON_SERVER); // TGHub: message history
             ArrayList<Long> dialogIds = getMessagesStorage().markMessagesAsDeleted(dialogId, ids, false, true, 0, 0);
             getMessagesStorage().updateDialogsWithDeletedMessages(dialogId, channelId, ids, dialogIds);
         });
@@ -18087,6 +18095,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 for (int a = 0, size2 = messageObjects.size(); a < size2; a++) {
                     messagesRes.messages.add(messageObjects.get(a).messageOwner);
                 }
+                org.telegram.tghub.TGHubHistory.onEdited(currentAccount, editingMessages.keyAt(b), messageObjects); // TGHub: message history, before it is written
                 getMessagesStorage().putMessages(messagesRes, editingMessages.keyAt(b), -2, 0, false, 0, 0);
             }
             LongSparseArray<ArrayList<MessageObject>> editingMessagesFinal = editingMessages;
@@ -19396,6 +19405,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     if (arrayList == null) {
                         continue;
                     }
+                    org.telegram.tghub.TGHubHistory.onServerDeletion(currentAccount, -dialogId, arrayList); // TGHub: message history
                     getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, arrayList, -dialogId, false);
                     if (dialogId == 0) {
                         for (int b = 0, size2 = arrayList.size(); b < size2; b++) {
@@ -19514,6 +19524,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 long key = deletedMessages.keyAt(a);
                 ArrayList<Integer> arrayList = deletedMessages.valueAt(a);
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
+                    org.telegram.tghub.TGHubHistory.captureInStorage(currentAccount, key, arrayList, org.telegram.tghub.TGHubHistory.REASON_SERVER); // TGHub: message history
                     ArrayList<Long> dialogIds = getMessagesStorage().markMessagesAsDeleted(key, arrayList, false, true, 0, 0);
                     getMessagesStorage().updateDialogsWithDeletedMessages(key, -key, arrayList, dialogIds);
                 });
@@ -19542,6 +19553,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 long key = clearHistoryMessages.keyAt(a);
                 int id = clearHistoryMessages.valueAt(a);
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
+                    org.telegram.tghub.TGHubHistory.captureChannelHistoryInStorage(currentAccount, key, id); // TGHub: message history
                     ArrayList<Long> dialogIds = getMessagesStorage().markMessagesAsDeleted(key, id, false, true);
                     getMessagesStorage().updateDialogsWithDeletedMessages(key, -key, new ArrayList<>(), dialogIds);
                 });
@@ -21478,6 +21490,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     getMessagesStorage().markMessagesAsDeleted(dialogId, dbMessages, false, true, 0, 0);
                     getMessagesStorage().updateDialogsWithDeletedMessages(dialogId, 0, dbMessages, null);
                     AndroidUtilities.runOnUIThread(() -> {
+                        org.telegram.tghub.TGHubHistory.onOwnDeletion(currentAccount, dialogId, dbMessages); // TGHub: message history, own deletion
                         getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, dbMessages, channelId, false);
                         if (res.offset > 0) {
                             deleteMessagesRange(dialogId, channelId, minDate, maxDate, forAll, callback);

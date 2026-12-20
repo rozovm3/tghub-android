@@ -141,4 +141,261 @@ public final class TGHubStrings {
     public static String turnGhostModeOff() {
         return pick("Выключить режим призрака", "Turn Ghost Mode off");
     }
+
+    // --- message history (docs/spec/message-history.md) ---
+
+    public static String messageHistory() {
+        return pick("Сохранение сообщений", "Saving messages");
+    }
+
+    public static String saveDeleted() {
+        return pick("Сохранять удалённые сообщения", "Save deleted messages");
+    }
+
+    public static String saveEdits() {
+        return pick("Сохранять историю изменений", "Save edit history");
+    }
+
+    public static String saveMedia() {
+        return pick("Сохранять медиа", "Save media");
+    }
+
+    public static String saveFormatting() {
+        return pick("Сохранять форматирование", "Save formatting");
+    }
+
+    public static String saveReactions() {
+        return pick("Сохранять реакции", "Save reactions");
+    }
+
+    public static String saveInBots() {
+        return pick("Сохранять в чатах с ботами", "Save in chats with bots");
+    }
+
+    public static String chatsPrivate() {
+        return pick("Личные чаты", "Private chats");
+    }
+
+    public static String chatsGroups() {
+        return pick("Группы", "Groups");
+    }
+
+    public static String chatsChannels() {
+        return pick("Каналы", "Channels");
+    }
+
+    public static String chatsPrivateGroups() {
+        return pick("Приватные группы", "Private groups");
+    }
+
+    public static String chatsPublicGroups() {
+        return pick("Публичные группы", "Public groups");
+    }
+
+    public static String chatsPrivateChannels() {
+        return pick("Приватные каналы", "Private channels");
+    }
+
+    public static String chatsPublicChannels() {
+        return pick("Публичные каналы", "Public channels");
+    }
+
+    public static String messageHistoryFooter() {
+        return pick("Удалённое сообщение остаётся в чате с меткой, прежние версии изменённых можно посмотреть в меню сообщения. Медиа копируется, только если оно уже скачано. Всё хранится только на этом устройстве.",
+                "A deleted message stays in the chat with a mark; earlier versions of edited ones are in the message menu. Media is copied only if it is already downloaded. Everything stays on this device only.");
+    }
+
+    public static String saveWhatFooter() {
+        return pick("Свои удаления не сохраняются; чтобы оставить своё сообщение у себя, отметьте «Оставить у себя» при удалении.",
+                "Your own deletions are not saved; to keep your message for yourself, tick \u201cKeep for me\u201d when deleting.");
+    }
+
+    public static String marksHeader() {
+        return pick("Вид", "Appearance");
+    }
+
+    public static String deletedMark() {
+        return pick("Метка удалённых", "Deleted mark");
+    }
+
+    public static String editedMark() {
+        return pick("Метка изменённых", "Edited mark");
+    }
+
+    public static String iconsInsteadOfMarks() {
+        return pick("Иконки вместо меток", "Icons instead of marks");
+    }
+
+    public static String translucentDeleted() {
+        return pick("Полупрозрачные удалённые", "Translucent deleted messages");
+    }
+
+    public static String markNone() {
+        return pick("Нет", "None");
+    }
+
+    public static String markCustom() {
+        return pick("Свой текст", "Custom text");
+    }
+
+    public static String markDefaultEdited() {
+        return pick("Как в Telegram", "As in Telegram");
+    }
+
+    public static String keepSaved() {
+        return pick("Хранить сохранённое", "Keep saved data");
+    }
+
+    public static String keepSavedFooter() {
+        return pick("Срок считается от момента удаления или изменения. Старше срока — удаляется само при запуске и раз в сутки.",
+                "Counted from the moment of deletion or edit. Older data is removed by itself at start and once a day.");
+    }
+
+    public static String retention(int days) {
+        switch (days) {
+            case 0:
+                return pick("Всегда", "Forever");
+            case 365:
+                return pick("1 год", "1 year");
+            case 90:
+                return pick("3 месяца", "3 months");
+            case 30:
+                return pick("1 месяц", "1 month");
+            case 7:
+                return pick("1 неделя", "1 week");
+            default:
+                return days + pick(" дн.", " days");
+        }
+    }
+
+    public static String storageUsage() {
+        return pick("Использование памяти", "Storage usage");
+    }
+
+    public static String storageUsageInfo() {
+        return pick("Только сохранённое TGHub: удалённые сообщения, версии изменений и копии их медиа. Кэш Telegram и сообщения на сервере не трогаются.",
+                "Only what TGHub saved: deleted messages, edit versions and copies of their media. Telegram's cache and the messages on the server are not touched.");
+    }
+
+    public static String storageTotal() {
+        return pick("Всего сохранено", "Saved in total");
+    }
+
+    public static String kind(int kind) {
+        switch (kind) {
+            case TGHubHistoryStore.KIND_PHOTO:
+                return pick("Фото", "Photos");
+            case TGHubHistoryStore.KIND_VIDEO:
+                return pick("Видео", "Videos");
+            case TGHubHistoryStore.KIND_FILE:
+                return pick("Файлы", "Files");
+            case TGHubHistoryStore.KIND_VOICE:
+                return pick("Голосовые и кружки", "Voice and video messages");
+            case TGHubHistoryStore.KIND_MUSIC:
+                return pick("Музыка", "Music");
+            case TGHubHistoryStore.KIND_GIF:
+                return "GIF";
+            case TGHubHistoryStore.KIND_TEXT:
+            default:
+                return pick("Текст и версии изменений", "Text and edit versions");
+        }
+    }
+
+    public static String clearSelected() {
+        return pick("Очистить выбранное", "Clear selected");
+    }
+
+    public static String clearSelectedConfirm() {
+        return pick("Удалить выбранное из сохранённого TGHub? Медиа заменится заглушкой, «Текст и версии изменений» убирает сохранённые сообщения целиком.",
+                "Remove the selected data from what TGHub saved? Media is replaced by a placeholder; \u201cText and edit versions\u201d removes the saved messages entirely.");
+    }
+
+    public static String chatsBySize() {
+        return pick("Чаты", "Chats");
+    }
+
+    public static String nothingSaved() {
+        return pick("Ничего не сохранено", "Nothing saved");
+    }
+
+    public static String mediaClearedStub() {
+        return pick("📎 медиа удалено из сохранённого", "📎 media removed from saved data");
+    }
+
+    public static String keepForMe() {
+        return pick("Оставить у себя", "Keep for me");
+    }
+
+    public static String editHistory() {
+        return pick("История изменений", "Edit history");
+    }
+
+    public static String deleteForMe() {
+        return pick("Удалить у себя", "Delete for me");
+    }
+
+    public static String deletedMessages() {
+        return pick("Удалённые сообщения", "Deleted messages");
+    }
+
+    public static String clearDeletedInChat() {
+        return pick("Очистить удалённые в этом чате", "Clear deleted in this chat");
+    }
+
+    public static String clearDeletedInChatConfirm() {
+        return pick("Убрать все сохранённые удалённые сообщения этого чата? На сервер ничего не уходит.",
+                "Remove all saved deleted messages of this chat? Nothing is sent to the server.");
+    }
+
+    public static String deleteForMeConfirm() {
+        return pick("Убрать это сообщение из сохранённых? На сервер ничего не уходит.", "Remove this message from saved data? Nothing is sent to the server.");
+    }
+
+    public static String deletedMessagesEmpty() {
+        return pick("В этом чате нет сохранённых удалённых сообщений", "No saved deleted messages in this chat");
+    }
+
+    public static String editHistoryHint() {
+        return pick("Нажмите на версию, чтобы скопировать её текст; удерживайте, чтобы удалить.", "Tap a version to copy its text; hold to delete it.");
+    }
+
+    public static String deletedMessagesHint() {
+        return pick("Нажмите, чтобы перейти к сообщению; удерживайте, чтобы удалить у себя.", "Tap to go to the message; hold to delete it for yourself.");
+    }
+
+    public static String editHistoryEmpty() {
+        return pick("Нет сохранённых версий", "No saved versions");
+    }
+
+    public static String versionSavedAt(String date) {
+        return pick("Получено ", "Received ") + date;
+    }
+
+    public static String currentVersion() {
+        return pick("Текущая версия", "Current version");
+    }
+
+    public static String markAsViewed() {
+        return pick("Отметить просмотренным", "Mark as viewed");
+    }
+
+    public static String deletedLabel() {
+        return pick("удалено", "deleted");
+    }
+
+    public static String burnedLabel() {
+        return pick("сгорело", "burned");
+    }
+
+    public static String search() {
+        return pick("Поиск", "Search");
+    }
+
+    public static String copy() {
+        return pick("Копировать", "Copy");
+    }
+
+    public static String delete() {
+        return pick("Удалить", "Delete");
+    }
 }

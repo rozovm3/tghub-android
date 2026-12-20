@@ -15729,6 +15729,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (currentMessageObject.messageOwner.video_processing_pending) {
             timeString = formatString(R.string.ScheduledTimeApprox, timeString);
         }
+        timeString = org.telegram.tghub.TGHubHistory.decorateTime(currentAccount, currentMessageObject, timeString, edited).toString(); // TGHub: message history marks
         if (signString != null) {
             if (messageObject.messageOwner.via_business_bot_id != 0) {
                 currentTimeString = timeString + ", ";
@@ -17528,6 +17529,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     @SuppressLint("WrongCall")
+    @Override
+    public void draw(Canvas canvas) {
+        if (org.telegram.tghub.TGHubHistory.drawsTranslucent(currentMessageObject)) { // TGHub: "Полупрозрачные удалённые"
+            final int restore = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 128, Canvas.ALL_SAVE_FLAG);
+            super.draw(canvas);
+            canvas.restoreToCount(restore);
+            return;
+        }
+        super.draw(canvas);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         drawInternal(canvas);
