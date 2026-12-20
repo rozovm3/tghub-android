@@ -14,6 +14,9 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.utils.EphemeralMessagesHelper;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ChatActivity;
+import org.telegram.ui.LaunchActivity;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -187,6 +190,10 @@ public final class TGHubGhostActions {
         long threadId = 0;
         if (threadMessage != null && ChatObject.isForum(account, peer)) {
             threadId = threadMessage.getId();
+        } else if (peer < 0 && threadMessage != null && threadMessage.getId() > 0 && threadMessage.getDialogId() == peer) {
+            readThreadAfterAction(account, peer, threadMessage.getId(), threadMessage); // comments: only this thread
+            watchDeliveries(account);
+            return;
         }
         readAfterAction(account, peer, threadId);
         watchDeliveries(account);
@@ -201,6 +208,13 @@ public final class TGHubGhostActions {
         long threadId = 0;
         if (ChatObject.isForum(account, dialogId)) {
             threadId = MessageObject.getTopicId(account, message.messageOwner, true);
+        } else if (dialogId < 0) {
+            final ChatActivity thread = openThread(dialogId, 0);
+            if (thread != null) {
+                readThreadAfterAction(account, dialogId, thread.getThreadId(), null); // a reaction in comments
+                sendOfflineAfterAction(account, 2000);
+                return;
+            }
         }
         readAfterAction(account, dialogId, threadId);
         sendOfflineAfterAction(account, 2000);
@@ -251,9 +265,62 @@ public final class TGHubGhostActions {
         messagesController.markDialogAsRead(dialogId, dialog.top_message, dialog.top_message, date, false, 0, 0, true, 0);
     }
 
+    /** The open comments of this discussion group ({@code threadId} 0: any thread), if it is the screen in front. */
+    private static ChatActivity openThread(long dialogId, long threadId) {
+        final BaseFragment fragment = LaunchActivity.getSafeLastFragment();
+        if (!(fragment instanceof ChatActivity)) {
+            return null;
+        }
+        final ChatActivity chat = (ChatActivity) fragment;
+        if (chat.getDialogId() != dialogId || chat.isTopic || chat.getThreadId() == 0 || chat.getChatMode() != 0
+                || threadId != 0 && chat.getThreadId() != threadId) {
+            return null;
+        }
+        return chat;
+    }
+
+    /**
+     * "Read on interaction" in comments: only this thread is read, up to its newest comment, as "Read" reads it
+     * (the owner's decision of 2026-12-21; AyuGram reads the whole discussion group).
+     */
+    private static void readThreadAfterAction(int account, long dialogId, long threadId, MessageObject threadMessage) {
+        final TGHubGhostMode ghostMode = TGHubGhostMode.getInstance(account);
+        if (!ghostMode.readAfterAction() || ghostMode.useScheduledMessages()
+                || !TGHubGhostRead.holdsAutomaticRead(account, dialogId)
+                || TGHubChatExceptions.get(account, dialogId, TGHubChatExceptions.KIND_READ) == TGHubChatExceptions.NEVER) {
+            return;
+        }
+        final ChatActivity chat = openThread(dialogId, threadId);
+        int maxId = 0;
+        if (chat != null) {
+            for (MessageObject object : chat.messages) {
+                if (object.getDialogId() == dialogId && object.getId() > maxId && !object.scheduled) {
+                    maxId = object.getId();
+                }
+            }
+        }
+        if (threadMessage != null && threadMessage.messageOwner.replies != null) {
+            maxId = Math.max(maxId, threadMessage.messageOwner.replies.max_id);
+        }
+        if (maxId <= 0) {
+            return;
+        }
+        if (threadMessage != null && threadMessage.messageOwner.replies != null && threadMessage.messageOwner.replies.read_max_id >= maxId) {
+            return; // nothing unread
+        }
+        final MessagesController messagesController = MessagesController.getInstance(account);
+        messagesController.markDialogAsRead(dialogId, maxId, maxId, 0, false, threadId, 0, true, 0);
+        final org.telegram.messenger.MessagesStorage storage = org.telegram.messenger.MessagesStorage.getInstance(account);
+        storage.updateRepliesMaxReadId(-dialogId, threadId, maxId, 0, true);
+        if (chat != null && chat.replyOriginalChat != null && chat.tghubReplyOriginalMessageId() != 0) {
+            storage.updateRepliesMaxReadId(chat.replyOriginalChat.id, chat.tghubReplyOriginalMessageId(), maxId, 0, true);
+            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.commentsRead, chat.replyOriginalChat.id, chat.tghubReplyOriginalMessageId(), maxId);
+        }
+    }
+
     private static final boolean[] watching = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
 
-    /** "Go offline automatically" after a delivered message: the first of a burst, debounced. */
+    /** "Go offline automatically" after a delivered message: one request after the last of a burst (each delivery postpones it). */
     private static void watchDeliveries(int account) {
         AndroidUtilities.runOnUIThread(() -> {
             if (watching[account]) {
