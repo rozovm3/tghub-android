@@ -22,6 +22,7 @@ public class TGHubSettingsActivity extends UniversalFragment {
     public static final int SETTINGS_ICON_BOTTOM = 0xFFC96F00;
 
     private static final int ID_GHOST_MODE = 1;
+    private static final int ID_MESSAGE_HISTORY = 2;
 
     private AppIconsSelectorCell appIconsCell;
 
@@ -43,6 +44,7 @@ public class TGHubSettingsActivity extends UniversalFragment {
         final TGHubGhostMode ghostMode = TGHubGhostMode.getInstance(currentAccount);
         items.add(UItem.asButton(ID_GHOST_MODE, R.drawable.ghost, TGHubStrings.ghostMode(),
             ghostMode.enabledCount() + "/" + TGHubGhostMode.Option.values().length));
+        items.add(UItem.asButton(ID_MESSAGE_HISTORY, R.drawable.msg_recent, TGHubStrings.messageHistory()));
         items.add(UItem.asShadow(null));
 
         if (appIconsCell == null) {
@@ -57,6 +59,8 @@ public class TGHubSettingsActivity extends UniversalFragment {
     protected void onClick(UItem item, View view, int position, float x, float y) {
         if (item.id == ID_GHOST_MODE) {
             presentFragment(new TGHubGhostModeActivity());
+        } else if (item.id == ID_MESSAGE_HISTORY) {
+            presentFragment(new TGHubHistoryActivity());
         }
     }
 
