@@ -7841,6 +7841,8 @@ public class AlertsCreator {
         }
 
         final boolean[] deleteForAll = new boolean[1];
+        final boolean[] keepForMe = new boolean[1]; // TGHub: message history, "Оставить у себя"
+        FrameLayout tghubCheckFrame = null;
         boolean canRevokeInbox = user != null && MessagesController.getInstance(currentAccount).canRevokePmInbox;
         int revokeTimeLimit;
         if (user != null) {
@@ -7989,6 +7991,7 @@ public class AlertsCreator {
                     deleteForAll[0] = !deleteForAll[0];
                     cell12.setChecked(deleteForAll[0], true);
                 });
+                tghubCheckFrame = frameLayout;
                 builder.setView(frameLayout);
                 builder.setCustomViewOffset(9);
             }
@@ -8048,6 +8051,25 @@ public class AlertsCreator {
                     deleteForAll[0] = !deleteForAll[0];
                     cell1.setChecked(deleteForAll[0], true);
                 });
+                tghubCheckFrame = frameLayout;
+                builder.setView(frameLayout);
+                builder.setCustomViewOffset(9);
+            }
+        }
+        if (mode == 0 && encryptedChat == null && dialogId != UserConfig.getInstance(currentAccount).getClientUserId()
+                && org.telegram.tghub.TGHubHistorySettings.saveDeleted(currentAccount)) { // TGHub: message history, "Оставить у себя" (off, not remembered)
+            final boolean hadCheck = tghubCheckFrame != null;
+            final FrameLayout frameLayout = hadCheck ? tghubCheckFrame : new FrameLayout(activity);
+            final CheckBoxCell cell = new CheckBoxCell(activity, 1, resourcesProvider);
+            cell.setBackgroundDrawable(Theme.getSelectorDrawable(false));
+            cell.setText(org.telegram.tghub.TGHubStrings.keepForMe(), "", false, false);
+            cell.setPadding(LocaleController.isRTL ? dp(16) : dp(8), 0, LocaleController.isRTL ? dp(8) : dp(16), 0);
+            frameLayout.addView(cell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP | Gravity.LEFT, 0, hadCheck ? 48 : 0, 0, 0));
+            cell.setOnClickListener(v -> {
+                keepForMe[0] = !keepForMe[0];
+                ((CheckBoxCell) v).setChecked(keepForMe[0], true);
+            });
+            if (!hadCheck) {
                 builder.setView(frameLayout);
                 builder.setCustomViewOffset(9);
             }
@@ -8094,6 +8116,9 @@ public class AlertsCreator {
                     thisDialogId = mergeDialogId;
                 }
                 if (!ids.isEmpty()) {
+                    if (keepForMe[0]) {
+                        org.telegram.tghub.TGHubHistory.keepOnNextDeletion(currentAccount, thisDialogId, ids); // TGHub: message history
+                    }
                     MessagesController.getInstance(currentAccount).deleteMessages(ids, random_ids, encryptedChat, thisDialogId, topicId, deleteForAll[0], mode);
                 }
                 for (MessageObject msg: ephemeralMessages) {
@@ -8114,6 +8139,9 @@ public class AlertsCreator {
                                 random_ids.add(msg.messageOwner.random_id);
                             }
                         }
+                    }
+                    if (keepForMe[0]) {
+                        org.telegram.tghub.TGHubHistory.keepOnNextDeletion(currentAccount, (a == 1 && mergeDialogId != 0) ? mergeDialogId : thisDialogId, ids); // TGHub: message history
                     }
                     MessagesController.getInstance(currentAccount).deleteMessages(ids, random_ids, encryptedChat, (a == 1 && mergeDialogId != 0) ? mergeDialogId : thisDialogId, topicId, deleteForAll[0], mode);
                     selectedMessages[a].clear();
