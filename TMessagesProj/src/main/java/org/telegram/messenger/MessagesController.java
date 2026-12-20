@@ -14346,6 +14346,7 @@ public class MessagesController extends BaseController implements NotificationCe
         } else {
             getConnectionsManager().cleanup(type == 2);
         }
+        org.telegram.tghub.TGHubAccount.onLogout(currentAccount); // TGHub: the account's TGHub settings go with it
         getUserConfig().clearConfig();
         FeedReports.loggedOut(currentAccount);
         SharedPrefsHelper.cleanupAccount(currentAccount);
