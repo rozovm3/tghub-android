@@ -122,6 +122,39 @@ public final class TGHubSeen {
     }
 
     /**
+     * {@link #onViewed} for a secret chat, which reads by date: {@code maxSeenDate} is the date of the newest unread
+     * message on screen, {@code newerIncoming} how many unread incoming messages are newer than it (-1: unknown).
+     */
+    public static boolean onViewedByDate(int account, long dialogId, int maxSeenDate, int newerIncoming) {
+        if (maxSeenDate <= 0 || !active(account, dialogId)) {
+            return false;
+        }
+        final TLRPC.Dialog dialog = MessagesController.getInstance(account).dialogs_dict.get(dialogId);
+        if (dialog == null) {
+            return false;
+        }
+        final int realUnread = dialog.unread_count;
+        final int seen;
+        if (newerIncoming >= 0) {
+            seen = Math.max(0, realUnread - newerIncoming);
+        } else if (maxSeenDate >= dialog.last_message_date) {
+            seen = realUnread;
+        } else {
+            return false;
+        }
+        if (realUnread <= 0 || seen <= 0) {
+            return seen == realUnread;
+        }
+        final Integer base = base(account, dialogId, 0, realUnread);
+        if (base == null || base < seen) {
+            setBase(account, dialogId, 0, seen);
+            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE);
+            recountLater(account);
+        }
+        return seen == realUnread;
+    }
+
+    /**
      * The folder counters ({@code MessagesStorage}) change by deltas, which do not know what is hidden: when any of
      * the chats they change has a mark, they are counted again in full, a little later (storage queue).
      */

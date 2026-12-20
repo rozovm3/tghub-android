@@ -61,8 +61,8 @@ public final class TGHubStrings {
 
     public static String ghostModeFooter() {
         return pick(
-            "Настройки этого аккаунта. Чтобы прочитать сообщения вручную, нажмите на сообщение и выберите «Прочитать»: будут прочитаны оно и всё, что выше. Секретные чаты читаются как обычно.",
-            "Settings of this account. To mark messages as read, press a message and choose Read: it and everything above it is marked read. Secret chats are read as usual."
+            "Настройки этого аккаунта. Чтобы прочитать сообщения вручную, нажмите на сообщение и выберите «Прочитать»: будут прочитаны оно и всё, что выше.",
+            "Settings of this account. To mark messages as read, press a message and choose Read: it and everything above it is marked read."
         );
     }
 

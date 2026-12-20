@@ -208,8 +208,8 @@ public final class TGHubGhostActions {
 
     /**
      * "Read on interaction": while reads are held back, a message or a reaction sent to a chat reads
-     * it up to its newest message, as AyuGram does; in a forum, the topic. Secret chats are read as
-     * usual anyway. Off while "Use scheduled messages" is on (the settings screen turns one off when
+     * it up to its newest message, as AyuGram does; in a forum, the topic; a secret chat by date. Not
+     * a chat that is "Никогда не читать". Off while "Use scheduled messages" is on (the settings screen turns one off when
      * the other is turned on; both may still be on from an older version).
      */
     static void readAfterAction(int account, long dialogId, long threadId) {
@@ -232,6 +232,14 @@ public final class TGHubGhostActions {
             return;
         }
         final TLRPC.Dialog dialog = messagesController.dialogs_dict.get(dialogId);
+        if (DialogObject.isEncryptedDialog(dialogId)) {
+            // A secret chat reads by date, up to now: its newest message is the one just sent (starts the timers)
+            if (dialog != null && dialog.unread_count > 0) {
+                final int now = org.telegram.tgnet.ConnectionsManager.getInstance(account).getCurrentTime();
+                messagesController.markDialogAsRead(dialogId, Integer.MIN_VALUE, dialog.top_message, Math.max(now, dialog.last_message_date), false, 0, 0, true, 0);
+            }
+            return;
+        }
         if (dialog == null || dialog.top_message <= 0 || dialog.unread_count <= 0 && dialog.read_inbox_max_id >= dialog.top_message) {
             return;
         }

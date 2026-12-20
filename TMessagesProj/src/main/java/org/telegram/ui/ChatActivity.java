@@ -17471,8 +17471,11 @@ public class ChatActivity extends BaseFragment implements
         invalidateChatListViewTopPadding();
         if (!firstLoading && !paused && !inPreviewMode && chatMode == 0 && (threadMessageId == 0 || isTopic)
                 && org.telegram.tghub.TGHubSeen.active(currentAccount, dialog_id)) { // TGHub: Ghost Mode v1.1, what is seen
-            final int newer = tghubNewerIncoming(maxVisibleId);
-            final int notSeen = org.telegram.tghub.TGHubSeen.onViewed(currentAccount, dialog_id, getTopicId(), maxVisibleId, newer) ? 0 : newer;
+            final boolean tghubSecret = currentEncryptedChat != null; // a secret chat reads by date
+            final int newer = tghubSecret ? tghubNewerIncomingByDate(maxUnreadDate) : tghubNewerIncoming(maxVisibleId);
+            final int notSeen = (tghubSecret
+                ? org.telegram.tghub.TGHubSeen.onViewedByDate(currentAccount, dialog_id, maxUnreadDate, newer)
+                : org.telegram.tghub.TGHubSeen.onViewed(currentAccount, dialog_id, getTopicId(), maxVisibleId, newer)) ? 0 : newer;
             if (notSeen >= 0 && notSeen < newUnreadMessageCount) {
                 newUnreadMessageCount = notSeen;
                 if (inLayout) {
@@ -17483,7 +17486,7 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         if (!firstLoading && !paused && !inPreviewMode && (chatMode == 0 || chatMode == MODE_SUGGESTIONS) && !getMessagesController().ignoreSetOnline
-                && !org.telegram.tghub.TGHubGhostRead.holdsVisibleRead(currentAccount, dialog_id, maxPositiveUnreadId)) { // TGHub: Ghost Mode
+                && !org.telegram.tghub.TGHubGhostRead.holdsVisibleRead(currentAccount, dialog_id, maxPositiveUnreadId, maxUnreadDate)) { // TGHub: Ghost Mode
             int scheduledRead = 0;
             if ((maxPositiveUnreadId != Integer.MIN_VALUE || maxNegativeUnreadId != Integer.MAX_VALUE)) {
                 int counterDecrement = 0;
@@ -17556,6 +17559,24 @@ public class ChatActivity extends BaseFragment implements
     }
 
     /** TGHub v1.1: the incoming messages below {@code maxVisibleId} not shown yet, or -1 when the newest are not loaded. */
+    /** {@link #tghubNewerIncoming} for a secret chat: the unread incoming messages newer than {@code maxDate}. */
+    private int tghubNewerIncomingByDate(int maxDate) {
+        if (!forwardEndReached[0] || maxDate <= 0) {
+            return -1;
+        }
+        int count = 0;
+        for (int a = 0, N = messages.size(); a < N; a++) {
+            final MessageObject message = messages.get(a);
+            if (message.getId() == 0 || message.isOut() || !message.isUnread() || message.getDialogId() != dialog_id) {
+                continue; // separators, my own
+            }
+            if (message.messageOwner.date > maxDate) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     private int tghubNewerIncoming(int maxVisibleId) {
         if (!forwardEndReached[0] || maxVisibleId <= 0) {
             return -1;

@@ -15,8 +15,8 @@ import org.telegram.ui.ChatActivity;
  * mark where it is, whatever the number and kind of the messages: the chat stays unread on this
  * phone too, and only the notifications already shown are dismissed, as a read would dismiss them.
  * Manual reads work as usual ("Mark as read" in the chat list and in notifications, "Read all"),
- * and the message menu gets "Read", which reads up to that message. Secret chats read as usual:
- * reading starts their self-destruct timers.
+ * and the message menu gets "Read", which reads up to that message. Secret chats are held too (as
+ * in AyuGram Android): their self-destruct timers start when they are read; listens there go as usual.
  */
 public final class TGHubGhostRead {
 
@@ -32,11 +32,10 @@ public final class TGHubGhostRead {
     /**
      * Whether an automatic or implicit read of this chat is held back: the chat's "Чтение" exception ("Никогда не
      * читать" holds even with Ghost Mode off, "Всегда читать" reads even with it on), else "Не читать сообщения".
+     * Secret chats too, as in AyuGram Android (the owner's decision of 2026-12-21): their self-destruct timers wait
+     * until the chat is read.
      */
     public static boolean holdsAutomaticRead(int account, long dialogId) {
-        if (DialogObject.isEncryptedDialog(dialogId)) {
-            return false;
-        }
         final int exception = TGHubChatExceptions.get(account, dialogId, TGHubChatExceptions.KIND_READ);
         if (exception != TGHubChatExceptions.DEFAULT) {
             return exception == TGHubChatExceptions.NEVER;
@@ -52,11 +51,26 @@ public final class TGHubGhostRead {
 
     /**
      * The open chat's read of what is on screen ({@code ChatActivity.updateMessagesVisiblePart}).
-     * When it is held, the notifications shown for the messages up to {@code maxId} are dismissed.
+     * When it is held, the notifications shown for the messages up to {@code maxId} are dismissed; in a secret chat,
+     * which reads by date, those up to {@code maxDate}.
      */
-    public static boolean holdsVisibleRead(int account, long dialogId, int maxId) {
+    public static boolean holdsVisibleRead(int account, long dialogId, int maxId, int maxDate) {
         if (!holdsAutomaticRead(account, dialogId)) {
             return false;
+        }
+        if (DialogObject.isEncryptedDialog(dialogId)) {
+            if (maxDate > 0) {
+                LongSparseArray<Integer> dismissed = dismissedUpTo[account];
+                if (dismissed == null) {
+                    dismissed = dismissedUpTo[account] = new LongSparseArray<>();
+                }
+                final Integer previous = dismissed.get(dialogId);
+                if (previous == null || previous < maxDate) {
+                    dismissed.put(dialogId, maxDate);
+                    NotificationsController.getInstance(account).processReadMessages(null, dialogId, maxDate, 0, false);
+                }
+            }
+            return true;
         }
         if (maxId > 0) {
             LongSparseArray<Integer> dismissed = dismissedUpTo[account];
@@ -75,10 +89,11 @@ public final class TGHubGhostRead {
     /**
      * Whether a listen of a voice or video message is kept on the phone: the message is marked
      * listened here, {@code readMessageContents} is not sent. View-once and timed media and secret
-     * chats still report it: their timers depend on it.
+     * chats still report it: their timers depend on it (in a secret chat it is an encrypted service
+     * message, as AyuGram leaves it).
      */
     public static boolean holdsContentRead(MessageObject message) {
-        if (message.getId() <= 0 || message.isSecretMedia() || message.messageOwner.ttl > 0) {
+        if (message.getId() <= 0 || DialogObject.isEncryptedDialog(message.getDialogId()) || message.isSecretMedia() || message.messageOwner.ttl > 0) {
             return false;
         }
         return holdsAutomaticRead(message.currentAccount, message.getDialogId());
@@ -86,7 +101,9 @@ public final class TGHubGhostRead {
 
     /** Whether the message menu offers "Read" for this message. */
     public static boolean canReadUntil(ChatActivity chat, MessageObject message) {
-        if (message == null || message.isOut() || message.getId() <= 0 || message.scheduled || message.isSponsored()) {
+        // a secret chat's messages have negative local ids
+        final boolean secret = message != null && DialogObject.isEncryptedDialog(message.getDialogId());
+        if (message == null || message.isOut() || (secret ? message.getId() >= 0 : message.getId() <= 0) || message.scheduled || message.isSponsored()) {
             return false;
         }
         if (chat.getChatMode() != 0 || !holdsAutomaticRead(chat.getCurrentAccount(), chat.getDialogId())) {
@@ -101,6 +118,10 @@ public final class TGHubGhostRead {
      * Listens of voice and video messages are not reported.
      */
     public static void readUntil(ChatActivity chat, MessageObject message, MessageObject.GroupedMessages group) {
+        if (DialogObject.isEncryptedDialog(chat.getDialogId())) {
+            readSecretUntil(chat, message, group);
+            return;
+        }
         MessageObject target = message;
         if (group != null) {
             for (MessageObject groupMessage : group.messages) {
@@ -137,6 +158,34 @@ public final class TGHubGhostRead {
                 chat.getMessagesStorage().updateRepliesMaxReadId(chatId, threadId, maxId, unreadLeft, true);
             }
         }
+        chat.updateVisibleRows();
+    }
+
+    /**
+     * "Read" in a secret chat: it reads by date (its local ids are negative, newer ones lower), up to this message,
+     * the usual way, which starts the self-destruct timers of what it reads.
+     */
+    private static void readSecretUntil(ChatActivity chat, MessageObject message, MessageObject.GroupedMessages group) {
+        MessageObject target = message;
+        if (group != null) {
+            for (MessageObject groupMessage : group.messages) {
+                if (groupMessage.messageOwner.date > target.messageOwner.date) {
+                    target = groupMessage;
+                }
+            }
+        }
+        final int maxDate = target.messageOwner.date;
+        int maxNegativeId = target.getId();
+        int read = 0;
+        for (MessageObject object : chat.messages) {
+            if (object.isOut() || object.getId() >= 0 || !object.isUnread() || object.messageOwner.date > maxDate) {
+                continue;
+            }
+            object.setIsRead();
+            maxNegativeId = Math.min(maxNegativeId, object.getId());
+            read++;
+        }
+        chat.getMessagesController().markDialogAsRead(chat.getDialogId(), Integer.MIN_VALUE, maxNegativeId, maxDate, false, 0, read, true, 0);
         chat.updateVisibleRows();
     }
 }

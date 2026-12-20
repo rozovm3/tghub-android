@@ -127,8 +127,8 @@ public final class TGHubHistoryUi {
     /**
      * The chat menu's "TGHub" submenu for this chat: "Удалённые сообщения" and "Очистить удалённые" where messages are
      * saved (not secret chats); the exceptions for the whole chat only, not a topic or comments, none in Saved
-     * Messages; no "Чтение" in a secret chat (it always reads: reading starts its timers), no "Печатает" in a channel
-     * where the user cannot post. (Saving: no secret chats on Android, their messages are not saved.)
+     * Messages; no "Печатает" in a channel where the user cannot post; no "Сохранение" in a secret chat (Android does not
+     * save secret chats), its "Чтение" holds the reads and with them the self-destruct timers.
      */
     public static TGHubChatMenu createChatMenu(ChatActivity chat, android.content.Context context, org.telegram.ui.Components.PopupSwipeBackLayout swipeBack, Runnable dismiss) {
         final int account = chat.getCurrentAccount();
@@ -140,7 +140,7 @@ public final class TGHubHistoryUi {
         final boolean cannotPost = ChatObject.isChannelAndNotMegaGroup(currentChat) && !ChatObject.canPost(currentChat);
         final boolean[] exceptions = {
             wholeChat && !secret,
-            wholeChat && !secret,
+            wholeChat,
             wholeChat && !cannotPost
         };
         return new TGHubChatMenu(context, account, dialogId, !secret, exceptions, swipeBack, new TGHubChatMenu.Callback() {
