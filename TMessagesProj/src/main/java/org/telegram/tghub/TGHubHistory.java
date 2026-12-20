@@ -367,7 +367,8 @@ public final class TGHubHistory {
         String mediaPath = null;
         long mediaSize = 0;
         final int kind = mediaKind(message);
-        if (kind != TGHubHistoryStore.KIND_TEXT && TGHubHistorySettings.keepsMedia(account, dialogId)) {
+        if (kind != TGHubHistoryStore.KIND_TEXT && (burned || TGHubHistorySettings.keepsMedia(account, dialogId))) {
+            // a kept self-destructing medium is the point of keeping it: its file is copied whatever "Сохранять медиа" says
             final File copy = copyMedia(account, dialogId, original, "d");
             if (copy != null) {
                 mediaPath = copy.getAbsolutePath();
@@ -478,8 +479,8 @@ public final class TGHubHistory {
             return false;
         }
         final long dialogId = message.getDialogId();
-        if (DialogObject.isEncryptedDialog(dialogId) || !TGHubHistorySettings.keepsDeleted(account, dialogId) || !TGHubHistorySettings.keepsMedia(account, dialogId)) {
-            return false; // kept where deleted messages and their media are saved, the chat's exception counted
+        if (DialogObject.isEncryptedDialog(dialogId) || !TGHubHistorySettings.keepsDeleted(account, dialogId)) {
+            return false; // kept where deleted messages are saved (chat type, bots, the chat's exception); "Сохранять медиа" does not matter
         }
         final ChatState state = peek(account, dialogId);
         if (state != null && state.viewed.contains(message.getId())) {
