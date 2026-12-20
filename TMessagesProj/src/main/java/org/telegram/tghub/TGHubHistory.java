@@ -543,9 +543,10 @@ public final class TGHubHistory {
             return 0;
         }
         final int size = res.messages.size();
-        if (mode != 0 || threadMessageId != 0 && !isTopic || DialogObject.isEncryptedDialog(dialogId) || size == 0) {
+        if (mode != 0 || DialogObject.isEncryptedDialog(dialogId)) {
             return size;
         }
+        final boolean comments = threadMessageId != 0 && !isTopic;
         final ChatState state = state(account, dialogId);
         if (state.deleted.isEmpty()) {
             return size;
@@ -561,11 +562,21 @@ public final class TGHubHistory {
                 contained.add(message.id);
             }
         }
-        if (maxId == 0) {
-            return size;
-        }
         // The range this page covers, gaps to the neighbouring pages included: older pages load below fromId, newer above it.
-        if (loadType == 0) {
+        if (maxId == 0) {
+            // No server message on the page (the other side cleared the chat for both, a channel was cleared, the
+            // oldest page is all deleted): its range is all that lies beyond where it was asked from.
+            if (loadType == 0) {
+                minId = 1;
+                maxId = fromId > 0 ? fromId - 1 : Integer.MAX_VALUE;
+            } else if (loadType == 1 && fromId > 0) {
+                minId = fromId + 1;
+                maxId = Integer.MAX_VALUE;
+            } else {
+                minId = 1;
+                maxId = Integer.MAX_VALUE;
+            }
+        } else if (loadType == 0) {
             if (fromId > 0) {
                 maxId = Math.max(maxId, fromId - 1);
             } else {
@@ -590,6 +601,9 @@ public final class TGHubHistory {
             if (isTopic && MessageObject.getTopicId(account, message, true) != threadMessageId) {
                 continue;
             }
+            if (comments && commentsThread(message) != threadMessageId) {
+                continue;
+            }
             prepareForShowing(account, item);
             res.messages.add(message);
             if (item.burned) {
@@ -607,7 +621,32 @@ public final class TGHubHistory {
         return res.messages.size();
     }
 
+    /** The comments thread (its first message in the discussion group) a message belongs to, 0 if none. */
+    private static long commentsThread(TLRPC.Message message) {
+        if (message.reply_to == null) {
+            return 0;
+        }
+        return message.reply_to.reply_to_top_id != 0 ? message.reply_to.reply_to_top_id : message.reply_to.reply_to_msg_id;
+    }
+
     /** A saved message made ready for the chat: its media back where Telegram looks for it, or a stub. */
+    /** A saved version made ready for "История изменений" (storage queue): its media back, or a stub. */
+    static void prepareVersion(int account, TGHubHistoryStore.Saved item) {
+        prepareForShowing(account, item);
+    }
+
+    /** "История изменений" found whether the message still has saved versions: the menu item follows. */
+    static void onVersionsLeft(int account, long dialogId, int mid, boolean any) {
+        final ChatState state = peek(account, dialogId);
+        if (state != null) {
+            if (any) {
+                state.edited.add(mid);
+            } else {
+                state.edited.remove(mid);
+            }
+        }
+    }
+
     private static void prepareForShowing(int account, TGHubHistoryStore.Saved item) {
         final TLRPC.Message message = item.message;
         message.dialog_id = item.dialogId;

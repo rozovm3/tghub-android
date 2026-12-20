@@ -1,37 +1,78 @@
 package org.telegram.tghub;
 
+import android.content.Context;
 import android.text.TextUtils;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.ChatActionCell;
+import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.BulletinFactory;
-import org.telegram.ui.Components.UItem;
-import org.telegram.ui.Components.UniversalAdapter;
-import org.telegram.ui.Components.UniversalFragment;
+import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.SizeNotifierFrameLayout;
+import org.telegram.ui.PhotoViewer;
 
 import java.util.ArrayList;
 
 /**
- * "История изменений" of a message (spec, "Как показывается"): its saved earlier versions, oldest first, each with
- * the time it was received. A tap copies a version's text, a long press deletes the version.
+ * "История изменений" of a message (spec message-history.md, "Как показывается"): its versions as bubbles on the
+ * chat's background, oldest first, the current one last, each under the date it was received. A version's media
+ * opens; a long press copies a version's text or deletes a saved version. When the last saved version goes, the
+ * screen closes and the message menu no longer offers the item.
  */
-public class TGHubEditHistoryActivity extends UniversalFragment {
+public class TGHubEditHistoryActivity extends BaseFragment {
 
-    private static final int ID_VERSION = 1000; // + index
+    private static final int TYPE_DATE = 0;
+    private static final int TYPE_MESSAGE = 1;
+
+    /** One row: a date over a version, or the version's bubble ({@code saved} null: the current version). */
+    private static final class Row {
+        final int type;
+        final CharSequence date;
+        final MessageObject message;
+        final TGHubHistoryStore.Saved saved;
+
+        Row(CharSequence date) {
+            type = TYPE_DATE;
+            this.date = date;
+            message = null;
+            saved = null;
+        }
+
+        Row(MessageObject message, TGHubHistoryStore.Saved saved) {
+            type = TYPE_MESSAGE;
+            date = null;
+            this.message = message;
+            this.saved = saved;
+        }
+    }
 
     private final long dialogId;
     private final int mid;
-    private ArrayList<TGHubHistoryStore.Saved> versions;
-    private final ArrayList<MessageObject> objects = new ArrayList<>();
+    private final MessageObject current;
+    private final ArrayList<Row> rows = new ArrayList<>();
+    private RecyclerListView listView;
+    private Adapter adapter;
 
-    public TGHubEditHistoryActivity(long dialogId, int mid) {
+    /** @param current the message as the chat shows it now, the last version; null when it is not known */
+    public TGHubEditHistoryActivity(long dialogId, int mid, MessageObject current) {
         this.dialogId = dialogId;
         this.mid = mid;
+        this.current = current;
     }
 
     @Override
@@ -44,69 +85,119 @@ public class TGHubEditHistoryActivity extends UniversalFragment {
         final int account = currentAccount;
         MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
             final ArrayList<TGHubHistoryStore.Saved> loaded = TGHubHistoryStore.getInstance(account).listEdits(dialogId, mid);
-            AndroidUtilities.runOnUIThread(() -> {
-                versions = loaded;
-                objects.clear();
-                for (TGHubHistoryStore.Saved saved : loaded) {
-                    saved.message.dialog_id = dialogId;
-                    objects.add(new MessageObject(account, saved.message, false, false));
-                }
-                if (listView != null) {
-                    listView.adapter.update(true);
-                }
-            });
+            for (TGHubHistoryStore.Saved saved : loaded) {
+                TGHubHistory.prepareVersion(account, saved);
+            }
+            AndroidUtilities.runOnUIThread(() -> show(loaded));
         });
     }
 
-    @Override
-    protected CharSequence getTitle() {
-        return TGHubStrings.editHistory();
-    }
-
-    @Override
-    protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        if (versions == null) {
-            return;
-        }
+    private void show(ArrayList<TGHubHistoryStore.Saved> versions) {
+        TGHubHistory.onVersionsLeft(currentAccount, dialogId, mid, !versions.isEmpty());
         if (versions.isEmpty()) {
-            items.add(UItem.asShadow(TGHubStrings.editHistoryEmpty()));
+            if (fragmentView != null) {
+                finishFragment();
+            }
             return;
         }
-        for (int i = 0; i < versions.size(); i++) {
-            final String date = LocaleController.formatDateTime(versions.get(i).savedAt, true);
-            items.add(UItem.asGraySection(TGHubStrings.versionSavedAt(date)));
-            items.add(UItem.asSearchMessage(ID_VERSION + i, objects.get(i)));
+        rows.clear();
+        for (TGHubHistoryStore.Saved saved : versions) {
+            saved.message.dialog_id = dialogId;
+            add(new MessageObject(currentAccount, saved.message, true, true), saved);
         }
-        items.add(UItem.asShadow(TGHubStrings.editHistoryHint()));
+        if (current != null && current.messageOwner != null) {
+            add(new MessageObject(currentAccount, current.messageOwner, true, true), null);
+        }
+        if (adapter != null) {
+            adapter.notifyDataSetChanged();
+        }
+    }
+
+    private void add(MessageObject message, TGHubHistoryStore.Saved saved) {
+        final int date = message.messageOwner.edit_date != 0 ? message.messageOwner.edit_date : message.messageOwner.date;
+        final String when = LocaleController.formatDateTime(date, true);
+        rows.add(new Row(saved == null ? TGHubStrings.currentVersion(when) : TGHubStrings.versionReceived(when)));
+        rows.add(new Row(message, saved));
     }
 
     @Override
-    protected void onClick(UItem item, View view, int position, float x, float y) {
-        final int index = item.id - ID_VERSION;
-        if (versions == null || index < 0 || index >= versions.size()) {
+    public View createView(Context context) {
+        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        actionBar.setAllowOverlayTitle(true);
+        actionBar.setTitle(TGHubStrings.editHistory());
+        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+            @Override
+            public void onItemClick(int id) {
+                if (id == -1) {
+                    finishFragment();
+                }
+            }
+        });
+
+        final SizeNotifierFrameLayout contentView = new SizeNotifierFrameLayout(context) {
+            @Override
+            protected boolean isActionBarVisible() {
+                return true;
+            }
+        };
+        contentView.setBackgroundImage(Theme.getCachedWallpaper(), Theme.isWallpaperMotion());
+        fragmentView = contentView;
+
+        listView = new RecyclerListView(context, getResourceProvider());
+        listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
+        listView.setClipToPadding(false);
+        listView.setPadding(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(12));
+        listView.setAdapter(adapter = new Adapter(context));
+        listView.setOnItemLongClickListener((view, position) -> {
+            if (position < 0 || position >= rows.size() || rows.get(position).type != TYPE_MESSAGE) {
+                return false;
+            }
+            showActions(rows.get(position));
+            return true;
+        });
+        contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        return fragmentView;
+    }
+
+    /** A version's actions: copy its text; delete it, if it is a saved one. */
+    private void showActions(Row row) {
+        if (getParentActivity() == null) {
             return;
         }
-        final String text = versions.get(index).message.message;
+        final String text = row.message.messageOwner.message;
+        final ArrayList<CharSequence> items = new ArrayList<>();
+        final ArrayList<Integer> actions = new ArrayList<>();
         if (!TextUtils.isEmpty(text)) {
-            AndroidUtilities.addToClipboard(text);
-            BulletinFactory.of(this).createCopyBulletin(LocaleController.getString(R.string.TextCopied)).show();
+            items.add(LocaleController.getString(R.string.Copy));
+            actions.add(0);
         }
+        if (row.saved != null) {
+            items.add(TGHubStrings.delete());
+            actions.add(1);
+        }
+        if (items.isEmpty()) {
+            return;
+        }
+        final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+        builder.setItems(items.toArray(new CharSequence[0]), (dialog, which) -> {
+            if (actions.get(which) == 0) {
+                AndroidUtilities.addToClipboard(text);
+                BulletinFactory.of(this).createCopyBulletin(LocaleController.getString(R.string.TextCopied)).show();
+            } else {
+                confirmDelete(row.saved);
+            }
+        });
+        showDialog(builder.create());
     }
 
-    @Override
-    protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
-        final int index = item.id - ID_VERSION;
-        if (versions == null || index < 0 || index >= versions.size() || getParentActivity() == null) {
-            return false;
-        }
-        final long rowId = versions.get(index).rowId;
-        final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+    private void confirmDelete(TGHubHistoryStore.Saved saved) {
+        final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
         builder.setTitle(TGHubStrings.editHistory());
-        builder.setMessage(TGHubStrings.delete() + "?");
+        builder.setMessage(TGHubStrings.deleteVersionConfirm());
         builder.setPositiveButton(TGHubStrings.delete(), (dialog, which) -> {
             final int account = currentAccount;
             MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
-                TGHubHistoryStore.getInstance(account).removeEdit(rowId);
+                TGHubHistoryStore.getInstance(account).removeEdit(saved.rowId);
                 load();
             });
         });
@@ -114,6 +205,79 @@ public class TGHubEditHistoryActivity extends UniversalFragment {
         final AlertDialog dialog = builder.create();
         showDialog(dialog);
         dialog.redPositive();
-        return true;
+    }
+
+    /** A version's photo or video opens in the viewer, other media where Telegram opens them. */
+    private void openMedia(MessageObject message) {
+        if (getParentActivity() == null || message == null) {
+            return;
+        }
+        if (message.isPhoto() || message.isVideo() || message.isGif() || message.type == MessageObject.TYPE_PHOTO) {
+            PhotoViewer.getInstance().setParentActivity(this, getResourceProvider());
+            final ArrayList<MessageObject> list = new ArrayList<>();
+            list.add(message);
+            PhotoViewer.getInstance().openPhoto(list, 0, dialogId, 0, 0, new PhotoViewer.EmptyPhotoViewerProvider());
+        } else {
+            AndroidUtilities.openForView(message, getParentActivity(), getResourceProvider(), false);
+        }
+    }
+
+    private class Adapter extends RecyclerListView.SelectionAdapter {
+
+        private final Context context;
+
+        Adapter(Context context) {
+            this.context = context;
+        }
+
+        @Override
+        public int getItemCount() {
+            return rows.size();
+        }
+
+        @Override
+        public int getItemViewType(int position) {
+            return rows.get(position).type;
+        }
+
+        @Override
+        public boolean isEnabled(RecyclerView.ViewHolder holder) {
+            return holder.getItemViewType() == TYPE_MESSAGE;
+        }
+
+        @Override
+        public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+            final View view;
+            if (viewType == TYPE_DATE) {
+                view = new ChatActionCell(context, false, getResourceProvider());
+            } else {
+                final ChatMessageCell cell = new ChatMessageCell(context, currentAccount, false, null, getResourceProvider());
+                cell.setDelegate(new ChatMessageCell.ChatMessageCellDelegate() {
+                    @Override
+                    public boolean canPerformActions() {
+                        return true;
+                    }
+
+                    @Override
+                    public void didPressImage(ChatMessageCell cell, float x, float y, boolean fullPreview) {
+                        openMedia(cell.getMessageObject());
+                    }
+                });
+                cell.setFullyDraw(true);
+                view = cell;
+            }
+            view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            return new RecyclerListView.Holder(view);
+        }
+
+        @Override
+        public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+            final Row row = rows.get(position);
+            if (row.type == TYPE_DATE) {
+                ((ChatActionCell) holder.itemView).setCustomText(row.date);
+            } else {
+                ((ChatMessageCell) holder.itemView).setMessageObject(row.message, null, false, false, false);
+            }
+        }
     }
 }

@@ -355,20 +355,21 @@ public final class TGHubStrings {
         return pick("В этом чате нет сохранённых удалённых сообщений", "No saved deleted messages in this chat");
     }
 
-    public static String editHistoryHint() {
-        return pick("Нажмите на версию, чтобы скопировать её текст; удерживайте, чтобы удалить.", "Tap a version to copy its text; hold to delete it.");
-    }
 
     public static String deletedMessagesHint() {
         return pick("Нажмите, чтобы перейти к сообщению; удерживайте, чтобы удалить у себя.", "Tap to go to the message; hold to delete it for yourself.");
     }
 
-    public static String editHistoryEmpty() {
-        return pick("Нет сохранённых версий", "No saved versions");
+    public static String versionReceived(String date) {
+        return pick("Получено ", "Received ") + date;
     }
 
-    public static String versionSavedAt(String date) {
-        return pick("Получено ", "Received ") + date;
+    public static String currentVersion(String date) {
+        return pick("Текущая версия, ", "Current version, ") + date;
+    }
+
+    public static String deleteVersionConfirm() {
+        return pick("Удалить эту версию из сохранённых?", "Delete this version from the saved ones?");
     }
 
     public static String currentVersion() {

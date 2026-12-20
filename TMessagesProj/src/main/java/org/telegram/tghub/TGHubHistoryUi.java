@@ -100,7 +100,7 @@ public final class TGHubHistoryUi {
     /** Hook in {@code ChatActivity.processSelectedOption}. Returns whether the option was ours. */
     public static boolean onOption(ChatActivity chat, int option, MessageObject message, MessageObject.GroupedMessages group) {
         if (option == OPTION_EDIT_HISTORY) {
-            chat.presentFragment(new TGHubEditHistoryActivity(message.getDialogId(), message.getId()));
+            chat.presentFragment(new TGHubEditHistoryActivity(message.getDialogId(), message.getId(), message));
             return true;
         }
         if (option == OPTION_DELETE_FOR_ME) {

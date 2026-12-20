@@ -2,6 +2,10 @@ package org.telegram.tghub;
 
 import android.view.View;
 
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.CacheChart;
+import org.telegram.ui.Components.ViewPagerFixed;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
@@ -17,9 +21,10 @@ import org.telegram.ui.Components.UniversalFragment;
 import java.util.ArrayList;
 
 /**
- * "Использование памяти" of the message history (spec, "Использование памяти"): the total size of what TGHub saved,
- * by kind, with a clear of the selected kinds; below it the chats by size, per chat type. A chat opens the same
- * screen for that chat only. Only TGHub's own data: Telegram's cache is not touched.
+ * "Использование памяти" of the message history (spec, "Использование памяти"): the total size of what TGHub saved
+ * and its diagram by kind (Telegram's own storage chart), the kinds with their sizes and a clear of the selected
+ * ones; below them the chats by size, in the tabs "Личные", "Группы", "Каналы". A chat opens the same screen for that
+ * chat only. Only TGHub's own data: Telegram's cache is not touched.
  */
 public class TGHubHistoryStorageActivity extends UniversalFragment {
 
@@ -32,6 +37,19 @@ public class TGHubHistoryStorageActivity extends UniversalFragment {
         TGHubHistoryStore.KIND_PHOTO, TGHubHistoryStore.KIND_VIDEO, TGHubHistoryStore.KIND_FILE, TGHubHistoryStore.KIND_VOICE,
         TGHubHistoryStore.KIND_MUSIC, TGHubHistoryStore.KIND_GIF, TGHubHistoryStore.KIND_TEXT
     };
+    /** The diagram's colours and particles, in {@link #KIND_ORDER}, as Telegram's storage screen colours its kinds. */
+    private static final int[] KIND_COLORS = {
+        Theme.key_statisticChartLine_lightblue, Theme.key_statisticChartLine_blue, Theme.key_statisticChartLine_green,
+        Theme.key_statisticChartLine_lightgreen, Theme.key_statisticChartLine_purple, Theme.key_statisticChartLine_cyan,
+        Theme.key_statisticChartLine_golden
+    };
+    private static final int[] KIND_PARTICLES = {
+        R.raw.cache_photos, R.raw.cache_videos, R.raw.cache_documents, R.raw.cache_music, R.raw.cache_music,
+        R.raw.cache_videos, R.raw.cache_other
+    };
+
+    private CacheChart chart;
+    private ViewPagerFixed.TabsView tabsView;
 
     private final long dialogId;
     private final boolean[] selected = new boolean[TGHubHistoryStore.KIND_COUNT];
@@ -106,6 +124,7 @@ public class TGHubHistoryStorageActivity extends UniversalFragment {
         for (long size : sizes) {
             total += size;
         }
+        items.add(UItem.asCustom(chart(total)));
         items.add(UItem.asHeader(TGHubStrings.storageTotal() + ": " + AndroidUtilities.formatFileSize(total)));
         if (total == 0) {
             items.add(UItem.asShadow(TGHubStrings.nothingSaved()));
@@ -123,10 +142,7 @@ public class TGHubHistoryStorageActivity extends UniversalFragment {
             return;
         }
         items.add(UItem.asHeader(TGHubStrings.chatsBySize()));
-        for (int type = TGHubHistorySettings.CHAT_PRIVATE; type <= TGHubHistorySettings.CHAT_CHANNEL; type++) {
-            items.add(UItem.asRadio(ID_TAB + type, tabTitle(type)).setChecked(tab == type));
-        }
-        items.add(UItem.asShadow(null));
+        items.add(UItem.asCustom(tabs(), 44));
         if (chats != null && !chats.isEmpty()) {
             for (int i = 0; i < chats.size(); i++) {
                 final long[] chat = chats.get(i);
@@ -142,16 +158,50 @@ public class TGHubHistoryStorageActivity extends UniversalFragment {
         if (id >= ID_KIND && id < ID_KIND + TGHubHistoryStore.KIND_COUNT) {
             selected[id - ID_KIND] = !selected[id - ID_KIND];
             listView.adapter.update(true);
-        } else if (id >= ID_TAB && id <= ID_TAB + TGHubHistorySettings.CHAT_CHANNEL) {
-            tab = id - ID_TAB;
-            chats = null;
-            listView.adapter.update(true);
-            load();
         } else if (id >= ID_CHAT && chats != null && id - ID_CHAT < chats.size()) {
             presentFragment(new TGHubHistoryStorageActivity(chats.get(id - ID_CHAT)[0]));
         } else if (id == ID_CLEAR) {
             confirmClear();
         }
+    }
+
+    /** The diagram by kind, Telegram's storage chart with the selected kinds highlighted. */
+    private CacheChart chart(long total) {
+        if (chart == null) {
+            chart = new CacheChart(getContext(), KIND_ORDER.length, KIND_COLORS, CacheChart.TYPE_CACHE, KIND_PARTICLES);
+        }
+        final CacheChart.SegmentSize[] segments = new CacheChart.SegmentSize[KIND_ORDER.length];
+        for (int i = 0; i < KIND_ORDER.length; i++) {
+            segments[i] = CacheChart.SegmentSize.of(sizes[KIND_ORDER[i]], selected[KIND_ORDER[i]]);
+        }
+        chart.setSegments(total, true, segments);
+        return chart;
+    }
+
+    /** The tabs of the chats by size: private chats, groups, channels. */
+    private View tabs() {
+        if (tabsView == null) {
+            tabsView = new ViewPagerFixed.TabsView(getContext(), true, 3, getResourceProvider());
+            for (int type = TGHubHistorySettings.CHAT_PRIVATE; type <= TGHubHistorySettings.CHAT_CHANNEL; type++) {
+                tabsView.addTab(type, tabTitle(type));
+            }
+            tabsView.finishAddingTabs();
+            tabsView.selectTabWithId(tab, 1f);
+            tabsView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, getResourceProvider()));
+            tabsView.setDelegate(new ViewPagerFixed.TabsView.TabsViewDelegate() {
+                @Override
+                public void onPageSelected(int page, boolean forward) {
+                    if (page == tab) {
+                        return;
+                    }
+                    tab = page;
+                    chats = null;
+                    listView.adapter.update(true);
+                    load();
+                }
+            });
+        }
+        return tabsView;
     }
 
     @Override
