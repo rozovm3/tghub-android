@@ -151,7 +151,7 @@ public class TGHubHistoryActivity extends UniversalFragment {
         items.add(UItem.asButton(ID_EDITED_MARK, TGHubStrings.editedMark(), editedMark == null ? LocaleController.getString(R.string.EditedMessage) : editedMark));
         items.add(UItem.asCheck(ID_ICONS, TGHubStrings.iconsInsteadOfMarks()).setChecked(TGHubHistorySettings.iconsInsteadOfMarks(account)));
         items.add(UItem.asCheck(ID_TRANSLUCENT, TGHubStrings.translucentDeleted()).setChecked(TGHubHistorySettings.translucentDeleted(account)));
-        items.add(UItem.asShadow(null));
+        items.add(UItem.asShadow(TGHubStrings.marksFooter(TGHubHistory.ICON_EDITED, TGHubHistory.ICON_DELETED, TGHubHistory.ICON_BURNED)));
 
         items.add(UItem.asExpandableSwitch(ID_RETENTION, TGHubStrings.keepSaved(), retentionSummary())
             .setChecked(retentionLimited())

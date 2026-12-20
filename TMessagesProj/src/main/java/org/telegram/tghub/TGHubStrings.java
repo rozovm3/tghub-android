@@ -226,6 +226,11 @@ public final class TGHubStrings {
         return pick("Иконки вместо меток", "Icons instead of marks");
     }
 
+    public static String marksFooter(String edited, String deleted, String burned) {
+        return pick("Иконки: изменено — " + edited + ", удалено — " + deleted + ", сгорело — " + burned + ". Метки удалённых и изменённых действуют, когда иконки выключены; «сгорело» всегда " + burned + ".",
+            "Icons: edited " + edited + ", deleted " + deleted + ", burned " + burned + ". The deleted and edited marks apply with icons off; burned is always " + burned + ".");
+    }
+
     public static String translucentDeleted() {
         return pick("Полупрозрачные удалённые", "Translucent deleted messages");
     }
