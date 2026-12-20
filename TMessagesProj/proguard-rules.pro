@@ -97,3 +97,7 @@
 # Use -keep to explicitly keep any other classes shrinking would remove
 #-dontoptimize
 #-dontobfuscate
+# TGHub: Firebase phone verification and App Indexing are compile-only, not in the APK
+# (BuildVars.SUPPORTS_FPNV is off, App Indexing is never reached), so R8 must not ask for them.
+-dontwarn com.google.firebase.pnv.**
+-dontwarn com.google.firebase.appindexing.**
