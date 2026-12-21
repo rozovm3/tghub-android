@@ -226,6 +226,12 @@ public final class TGHubStrings {
         return pick("Иконки вместо меток", "Icons instead of marks");
     }
 
+    public static String viewAnyTimes(boolean video) {
+        return video
+            ? pick("Это видео можно смотреть сколько угодно.", "You can watch this video as many times as you like.")
+            : pick("Это фото можно смотреть сколько угодно.", "You can view this photo as many times as you like.");
+    }
+
     public static String marksFooter(String edited, String deleted, String burned) {
         return pick("Иконки: изменено — " + edited + ", удалено — " + deleted + ", сгорело — " + burned + ". Метки удалённых и изменённых действуют, когда иконки выключены; «сгорело» всегда " + burned + ".",
             "Icons: edited " + edited + ", deleted " + deleted + ", burned " + burned + ". The deleted and edited marks apply with icons off; burned is always " + burned + ".");

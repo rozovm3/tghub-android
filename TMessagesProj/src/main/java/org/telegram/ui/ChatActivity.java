@@ -43458,6 +43458,7 @@ public class ChatActivity extends BaseFragment implements
                 alert.setCalcMandatoryInsets(isKeyboardVisible());
                 showDialog(alert);
             } else if (message.isVideo() || message.type == MessageObject.TYPE_PHOTO || message.type == MessageObject.TYPE_TEXT && !message.isWebpageDocument() || message.isGif()) {
+                org.telegram.tghub.TGHubHistory.holdsSecretRead(currentAccount, message); // TGHub: message history, a kept self-destructing medium opens like any media and is marked burned
                 if (message.isSponsored()) {
                     if (message.isGif() || message.isPhoto()) {
                         logSponsoredClicked(message, true, false);

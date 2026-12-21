@@ -1008,6 +1008,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private boolean needCaptionLayout;
     private AnimatedFileDrawable currentAnimation;
     private boolean allowShare;
+    private MessageObject tghubHintShownFor; // TGHub: the kept self-destructing medium whose hint was shown
     private boolean openedFullScreenVideo;
     private boolean dontChangeCaptionPosition;
     private boolean captionHwLayerEnabled;
@@ -4679,7 +4680,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void onSharePressed() {
-        if (parentActivity == null || !allowShare) {
+        if (parentActivity == null || !allowShare || org.telegram.tghub.TGHubHistory.closesForwarding(currentMessageObject)) { // TGHub
             return;
         }
         try {
@@ -11125,7 +11126,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 videoPlayerControlFrameLayout.setVisibility(visible ? View.VISIBLE : View.GONE);
                 videoPlayerControlFrameLayout.setAlpha(visible ? 1f : 0f);
             }
-            if (allowShare && pageBlocksAdapter == null) {
+            if (allowShare && pageBlocksAdapter == null && !org.telegram.tghub.TGHubHistory.closesForwarding(currentMessageObject)) { // TGHub
                 if (visible) {
                     menuItem.showSubItem(gallery_menu_share);
                 } else {
@@ -14909,6 +14910,16 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (DialogObject.isEncryptedDialog(currentDialogId) && !isEmbedVideo || noforwards) {
                 setItemVisible(sendItem, false, false);
             }
+            if (org.telegram.tghub.TGHubHistory.closesForwarding(newMessageObject)) { // TGHub: message history, a kept self-destructing medium saves but is not forwarded or shared
+                setItemVisible(sendItem, false, false);
+                if (tghubHintShownFor != newMessageObject) {
+                    tghubHintShownFor = newMessageObject;
+                    final CharSequence hint = org.telegram.tghub.TGHubHistory.keptMediaHint(newMessageObject);
+                    if (hint != null && containerView != null) {
+                        BulletinFactory.of(containerView, resourcesProvider).createSimpleBulletin(R.raw.fire_on, hint).show();
+                    }
+                }
+            }
             if (isEmbedVideo || newMessageObject.messageOwner.ttl != 0 && newMessageObject.messageOwner.ttl < 60 * 60 || noforwards) {
                 allowShare = false;
                 galleryButton.setVisibility(View.GONE);
@@ -14919,7 +14930,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 allowShare = true;
                 galleryButton.setVisibility(View.VISIBLE);
                 galleryGap.setVisibility(View.VISIBLE);
-                menuItem.showSubItem(gallery_menu_share);
+                if (org.telegram.tghub.TGHubHistory.closesForwarding(newMessageObject)) {
+                    menuItem.hideSubItem(gallery_menu_share); // TGHub
+                } else {
+                    menuItem.showSubItem(gallery_menu_share);
+                }
             }
             groupedPhotosListView.fillList();
         } else if (!secureDocuments.isEmpty()) {

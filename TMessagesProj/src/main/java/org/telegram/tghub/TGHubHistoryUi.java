@@ -75,6 +75,16 @@ public final class TGHubHistoryUi {
                 }
             }
         }
+        if (TGHubHistory.closesForwarding(message)) { // a kept self-destructing medium: saved, not forwarded or shared
+            for (int i = options.size() - 1; i >= 0; i--) {
+                final int option = options.get(i);
+                if (option == ChatActivity.OPTION_FORWARD || option == ChatActivity.OPTION_SHARE) {
+                    options.remove(i);
+                    items.remove(i);
+                    icons.remove(i);
+                }
+            }
+        }
         if (TGHubHistory.hasEdits(message)) {
             options.add(OPTION_EDIT_HISTORY);
             items.add(TGHubStrings.editHistory());

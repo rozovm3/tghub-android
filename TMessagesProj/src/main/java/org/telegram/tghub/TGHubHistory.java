@@ -524,6 +524,42 @@ public final class TGHubHistory {
         return result;
     }
 
+    /**
+     * Spec «просмотр и сохранение»: while deleted messages are saved for the chat, someone else's self-destructing
+     * photo or video in an ordinary chat (private, group, channel) is drawn, opened ({@code PhotoViewer}) and saved
+     * like any media; it is still not forwarded or shared ({@link #closesForwarding}). Not secret chats.
+     */
+    public static boolean opensLikeAnyMedia(MessageObject message) {
+        if (message == null || message.messageOwner == null || message.messageOwner instanceof TLRPC.TL_message_secret
+            || message.messageOwner.out || message.getId() <= 0 || message.scheduled) {
+            return false;
+        }
+        final TLRPC.MessageMedia media = MessageObject.getMedia(message.messageOwner);
+        if (media == null || media.ttl_seconds == 0) {
+            return false;
+        }
+        final boolean photo = media instanceof TLRPC.TL_messageMediaPhoto && media.photo != null;
+        final boolean video = media instanceof TLRPC.TL_messageMediaDocument && media.document != null
+            && MessageObject.isVideoDocument(media.document) && !MessageObject.isRoundVideoDocument(media.document);
+        return (photo || video) && TGHubHistorySettings.keepsDeleted(message.currentAccount, message.getDialogId());
+    }
+
+    /** Forwarding and sharing stay closed for a self-destructing medium, whatever opens it. */
+    public static boolean closesForwarding(MessageObject message) {
+        return opensLikeAnyMedia(message);
+    }
+
+    /** The hint of a kept self-destructing medium: it can be viewed as many times as one likes (spec), or null. */
+    public static CharSequence keptMediaHint(MessageObject message) {
+        if (message == null) {
+            return null;
+        }
+        final boolean kept = message.messageOwner instanceof TLRPC.TL_message_secret
+            ? !message.messageOwner.out && keepsSecret(message.currentAccount, message.getDialogId())
+            : opensLikeAnyMedia(message);
+        return kept ? TGHubStrings.viewAnyTimes(message.isVideo()) : null;
+    }
+
     // --- secret chats ---
 
     /**

@@ -1353,7 +1353,10 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
 
     private void showSecretHint() {
         secretHint.setMultilineText(true);
-        CharSequence text = LocaleController.getString(isVideo ? R.string.VideoShownOnce : R.string.PhotoShownOnce);
+        CharSequence text = org.telegram.tghub.TGHubHistory.keptMediaHint(currentMessageObject); // TGHub: message history, a kept medium is viewed as often as one likes
+        if (text == null) {
+            text = LocaleController.getString(isVideo ? R.string.VideoShownOnce : R.string.PhotoShownOnce);
+        }
         secretHint.setMaxWidthPx(HintView2.cutInFancyHalf(text, secretHint.getTextPaint()));
         secretHint.setText(text);
         secretHint.setInnerPadding(12, 7, 11, 7);
