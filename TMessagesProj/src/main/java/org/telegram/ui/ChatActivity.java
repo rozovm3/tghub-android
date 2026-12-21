@@ -9064,7 +9064,7 @@ public class ChatActivity extends BaseFragment implements
         };
 
         if (isTopic) {
-            reactionsMentionCount = org.telegram.tghub.TGHubSeen.reactions(currentAccount, dialog_id, forumTopic.id, forumTopic.unread_count, forumTopic.unread_reactions_count); // TGHub: Ghost Mode v1.1
+            reactionsMentionCount = org.telegram.tghub.TGHubSeen.reactions(currentAccount, dialog_id, org.telegram.tghub.TGHubSeen.topicId(currentAccount, dialog_id, forumTopic), forumTopic.unread_count, forumTopic.unread_reactions_count); // TGHub: Ghost Mode v1.1
             pollVotesMentionCount = forumTopic.unread_poll_votes_count;
             updateReactionsMentionButton(false);
             updatePollVotesMentionButton(false);
@@ -10774,7 +10774,7 @@ public class ChatActivity extends BaseFragment implements
                 getMessagesController().getTopicsController().getTopicRepliesCount(dialog_id, topic.id);
             }
 
-            reactionsMentionCount = topic != null ? org.telegram.tghub.TGHubSeen.reactions(currentAccount, dialog_id, topic.id, topic.unread_count, topic.unread_reactions_count) : 0; // TGHub: Ghost Mode v1.1
+            reactionsMentionCount = topic != null ? org.telegram.tghub.TGHubSeen.reactions(currentAccount, dialog_id, org.telegram.tghub.TGHubSeen.topicId(currentAccount, dialog_id, topic), topic.unread_count, topic.unread_reactions_count) : 0; // TGHub: Ghost Mode v1.1
             pollVotesMentionCount = topic != null ? topic.unread_poll_votes_count : 0;
             updateReactionsMentionButton(false);
             updatePollVotesMentionButton(false);
@@ -10878,7 +10878,7 @@ public class ChatActivity extends BaseFragment implements
             }
             applyDraftMaybe(true, true);
 
-            reactionsMentionCount = topic != null ? org.telegram.tghub.TGHubSeen.reactions(currentAccount, dialog_id, topic.id, topic.unread_count, topic.unread_reactions_count) : 0; // TGHub: Ghost Mode v1.1
+            reactionsMentionCount = topic != null ? org.telegram.tghub.TGHubSeen.reactions(currentAccount, dialog_id, org.telegram.tghub.TGHubSeen.topicId(currentAccount, dialog_id, topic), topic.unread_count, topic.unread_reactions_count) : 0; // TGHub: Ghost Mode v1.1
             pollVotesMentionCount = topic != null ? topic.unread_poll_votes_count : 0;
             updateReactionsMentionButton(false);
             updatePollVotesMentionButton(false);
@@ -17469,13 +17469,14 @@ public class ChatActivity extends BaseFragment implements
         }
         updateFloatingTopicView();
         invalidateChatListViewTopPadding();
-        if (!firstLoading && !paused && !inPreviewMode && chatMode == 0 && (threadMessageId == 0 || isTopic || isComments && replyOriginalChat != null)
+        final boolean tghubMonoForum = chatMode == MODE_SUGGESTIONS && ChatObject.isMonoForum(currentChat); // a channel's direct messages: one chat per user (getTopicId) or, for a user, one chat
+        if (!firstLoading && !paused && !inPreviewMode && (chatMode == 0 && (threadMessageId == 0 || isTopic || isComments && replyOriginalChat != null) || tghubMonoForum)
                 && org.telegram.tghub.TGHubSeen.active(currentAccount, dialog_id)) { // TGHub: Ghost Mode v1.1, what is seen
             final boolean tghubSecret = currentEncryptedChat != null; // a secret chat reads by date
             final int newer = tghubSecret ? tghubNewerIncomingByDate(maxUnreadDate) : tghubNewerIncoming(maxVisibleId);
             if (tghubSecret) {
                 org.telegram.tghub.TGHubSeen.onViewedByDate(currentAccount, dialog_id, maxUnreadDate);
-            } else if (threadMessageId != 0 && !isTopic) {
+            } else if (threadMessageId != 0 && !isTopic && !tghubMonoForum) {
                 org.telegram.tghub.TGHubSeen.onViewedComments(currentAccount, dialog_id, -replyOriginalChat.id, replyOriginalMessageId, maxPositiveUnreadId);
             } else {
                 org.telegram.tghub.TGHubSeen.onViewed(currentAccount, dialog_id, getTopicId(), maxPositiveUnreadId);

@@ -3402,9 +3402,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 drawPin = false;
             }
             if (forumTopic != null) {
-                unreadCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, currentDialogId, forumTopic.id, forumTopic.unread_count); // TGHub: Ghost Mode v1.1
-                mentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, currentDialogId, forumTopic.id, forumTopic.unread_count, forumTopic.unread_mentions_count);
-                reactionMentionCount = org.telegram.tghub.TGHubSeen.reactions(currentAccount, currentDialogId, forumTopic.id, forumTopic.unread_count, forumTopic.unread_reactions_count);
+                unreadCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, currentDialogId, org.telegram.tghub.TGHubSeen.topicId(currentAccount, currentDialogId, forumTopic), forumTopic.unread_count); // TGHub: Ghost Mode v1.1
+                mentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, currentDialogId, org.telegram.tghub.TGHubSeen.topicId(currentAccount, currentDialogId, forumTopic), forumTopic.unread_count, forumTopic.unread_mentions_count);
+                reactionMentionCount = org.telegram.tghub.TGHubSeen.reactions(currentAccount, currentDialogId, org.telegram.tghub.TGHubSeen.topicId(currentAccount, currentDialogId, forumTopic), forumTopic.unread_count, forumTopic.unread_reactions_count);
                 pollVotesMentionCount = forumTopic.unread_poll_votes_count;
             }
             if (dialogsType == DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO) {

@@ -9,6 +9,7 @@ import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
@@ -90,6 +91,18 @@ public final class TGHubSeen {
     }
 
     // --- what is shown ---
+
+    /**
+     * The topic id TGHub keys a topic by: a forum topic's id; for a channel's direct messages (monoforum), one chat
+     * per user, the user's dialog id, as Telegram keys its storage and the open chat (a monoforum topic's
+     * {@code id} is only a hash of it).
+     */
+    public static long topicId(int account, long dialogId, TLRPC.TL_forumTopic topic) {
+        if (topic == null) {
+            return 0;
+        }
+        return topic.from_id != null && MessagesController.getInstance(account).isMonoForum(dialogId) ? DialogObject.getPeerDialogId(topic.from_id) : topic.id;
+    }
 
     /** The unread count to show for a chat ({@code topicId} 0) or a forum topic, from its real one. */
     public static int unread(int account, long dialogId, long topicId, int realUnread) {
@@ -177,8 +190,8 @@ public final class TGHubSeen {
             return;
         }
         final TLRPC.Chat chat = dialogId < 0 ? MessagesController.getInstance(account).getChat(-dialogId) : null;
-        if (topicId == 0 && chat != null && (chat.forum || chat.monoforum)) {
-            return; // a forum's unread is its topics'
+        if (topicId == 0 && chat != null && (chat.forum || chat.monoforum && ChatObject.canManageMonoForum(account, chat))) {
+            return; // a forum's unread is its topics', a channel's direct messages' (its admins) are their chats'
         }
         final MessagesController controller = MessagesController.getInstance(account);
         int realUnread = 0;
