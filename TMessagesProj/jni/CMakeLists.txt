@@ -226,6 +226,9 @@ twidget_client_sources(${NATIVE_LIB})
 target_link_options(twidget PRIVATE "-Wl,-z,max-page-size=16384")
 target_link_options(twidget PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/twidget/exports.map")
 
+# TGHub: TGHub Sync client core (Rust, C API tghub_sync.h) — JNI bridge; the library is in the prebuilt tgrust
+target_sources(${NATIVE_LIB} PRIVATE tghub/tgsync_jni.c)
+
 # [DICTATION] tinylid: spoken language identification (Rust, C API) — JNI bridge; the library is in the prebuilt tgrust
 target_sources(${NATIVE_LIB} PRIVATE tinylid_jni.c)
 # [DICTATION] tinyasr: speech recognition for en / ru / uk (Rust, C API) — JNI bridge; the library is in the prebuilt tgrust
@@ -280,6 +283,7 @@ target_include_directories(${NATIVE_LIB} PUBLIC
         tlottie/include
         tinylid/include
         prebuild/include/tinyasr
+        prebuild/include/tghub_sync
         tgcalls/
         webrtc/
         td/tde2e

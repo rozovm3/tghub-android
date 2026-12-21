@@ -8,3 +8,5 @@ extern crate tinyasr;
 extern crate tinylid;
 extern crate tlottie;
 extern crate twidget_client;
+// TGHub: the TGHub Sync client core (tgsync_*).
+extern crate tghub_sync_ffi;

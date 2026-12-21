@@ -52,7 +52,7 @@ public class TGHubSettingsActivity extends UniversalFragment {
         }
         items.add(UItem.asHeader(TGHubStrings.appIcon()));
         items.add(UItem.asCustom(appIconsCell));
-        items.add(UItem.asShadow(null));
+        items.add(UItem.asShadow(TGHubSyncCore.status()));
     }
 
     @Override

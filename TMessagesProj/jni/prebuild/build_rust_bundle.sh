@@ -169,6 +169,7 @@ for abi in $ABIS; do
     --keep-global-symbol='UNIFFI_*' \
     --keep-global-symbol='ffi_wallet_*' \
     --keep-global-symbol='ffi_gram_*' \
+    --keep-global-symbol='tgsync_*' \
     "$prelinked"
   # The precompiled standard library brings its unwind tables in its bitcode whatever the flag above says: drop
   # the section itself (nothing in the object refers to it).
