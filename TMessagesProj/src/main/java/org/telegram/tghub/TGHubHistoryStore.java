@@ -141,7 +141,9 @@ public final class TGHubHistoryStore {
 
     /**
      * Saves a deleted message, or (isDeleted false) a self-destructing medium kept after it was viewed. A second save
-     * of the same message only marks a kept medium deleted. Returns whether it was new.
+     * of the same message only marks a kept medium deleted, or a deleted one burned. Returns whether it was new.
+     * The three facts mean the same on all platforms (docs/spec/message-history.md): burned, opened or out of time but
+     * kept; viewed, the sender was told; is_deleted, deleted in the chat.
      */
     public boolean insertDeleted(long dialogId, long topicId, int chatType, int savedAt, boolean burned, boolean isDeleted, TLRPC.Message message, String mediaPath, int mediaKind, long mediaSize) {
         try {
@@ -166,6 +168,9 @@ public final class TGHubHistoryStore {
             }
             if (isDeleted) {
                 db().execSQL("UPDATE deleted SET is_deleted = 1, saved_at = ? WHERE dialog_id = ? AND mid = ? AND is_deleted = 0", new Object[]{savedAt, dialogId, message.id});
+            }
+            if (burned) {
+                db().execSQL("UPDATE deleted SET burned = 1 WHERE dialog_id = ? AND mid = ? AND burned = 0", new Object[]{dialogId, message.id});
             }
             return false;
         } catch (Exception e) {

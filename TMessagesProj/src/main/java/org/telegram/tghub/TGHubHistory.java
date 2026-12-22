@@ -147,14 +147,15 @@ public final class TGHubHistory {
     /**
      * The time of a message's bubble with TGHub's marks ({@code ChatMessageCell}). With "Иконки вместо меток": "✏️"
      * in place of Telegram's "изменено" in every chat, "🗑" on a deleted message. Without: the "Метка изменённых" and
-     * "Метка удалённых" texts ("изменено 🧹 12:00"). A kept self-destructing medium: "🔥" either way.
+     * "Метка удалённых" texts ("изменено 🧹 12:00"). A kept self-destructing medium: "🔥" either way, before the
+     * deleted mark if it was deleted as well.
      */
     public static CharSequence decorateTime(int account, MessageObject message, CharSequence time, boolean edited) {
         if (message == null || time == null) {
             return time;
         }
         final boolean burned = isBurned(message);
-        final boolean deleted = !burned && isDeleted(message);
+        final boolean deleted = isDeleted(message);
         final boolean icons = TGHubHistorySettings.iconsInsteadOfMarks(account);
         final String customEdited = edited ? (icons ? ICON_EDITED : TGHubHistorySettings.editedMark(account)) : null;
         if (!burned && !deleted && customEdited == null) {
@@ -169,15 +170,13 @@ public final class TGHubHistory {
                 text = text.substring(original.length()).trim();
             }
         }
-        String mark = null;
-        if (burned) {
-            mark = ICON_BURNED;
-        } else if (deleted) {
-            mark = icons ? ICON_DELETED : TGHubHistorySettings.deletedMark(account);
-        }
+        final String mark = deleted ? (icons ? ICON_DELETED : TGHubHistorySettings.deletedMark(account)) : null;
         final StringBuilder result = new StringBuilder();
         if (!TextUtils.isEmpty(editedLabel)) {
             result.append(editedLabel).append(' ');
+        }
+        if (burned) {
+            result.append(ICON_BURNED).append(' ');
         }
         if (!TextUtils.isEmpty(mark)) {
             result.append(mark).append(' ');
@@ -654,6 +653,9 @@ public final class TGHubHistory {
                 final boolean isBurned = timer && kind != TGHubHistoryStore.KIND_TEXT;
                 // No copy of the medium: the message keeps its own file in Telegram's storage
                 TGHubHistoryStore.getInstance(account).insertDeleted(dialogId, 0, chatType, now, isBurned, true, message, null, kind, 0);
+                if (isBurned && !message.out) {
+                    TGHubHistoryStore.getInstance(account).setViewed(dialogId, message.id); // its timer started when the sender was told
+                }
                 (isBurned ? burned : deleted).add(message.id);
             }
         } catch (Exception e) {
@@ -973,9 +975,32 @@ public final class TGHubHistory {
         for (int i = 0; i < sizeA; i++) {
             final TLRPC.MessageEntity x = a.get(i);
             final TLRPC.MessageEntity y = b.get(i);
-            if (x.getClass() != y.getClass() || x.offset != y.offset || x.length != y.length || !TextUtils.equals(x.url, y.url)) {
+            if (x.getClass() != y.getClass() || x.offset != y.offset || x.length != y.length || !sameEntityData(x, y)) {
                 return false;
             }
+        }
+        return true;
+    }
+
+    /** What an entity carries besides its place: as Windows and iOS compare it. */
+    private static boolean sameEntityData(TLRPC.MessageEntity x, TLRPC.MessageEntity y) {
+        if (!TextUtils.equals(x.url, y.url) || x.collapsed != y.collapsed) {
+            return false;
+        }
+        if (!TextUtils.equals(x.language == null ? "" : x.language, y.language == null ? "" : y.language)) {
+            return false; // the language of a code block
+        }
+        if (x instanceof TLRPC.TL_messageEntityMentionName) {
+            return ((TLRPC.TL_messageEntityMentionName) x).user_id == ((TLRPC.TL_messageEntityMentionName) y).user_id;
+        }
+        if (x instanceof TLRPC.TL_messageEntityCustomEmoji) {
+            return ((TLRPC.TL_messageEntityCustomEmoji) x).document_id == ((TLRPC.TL_messageEntityCustomEmoji) y).document_id;
+        }
+        if (x instanceof TLRPC.TL_messageEntityFormattedDate) {
+            final TLRPC.TL_messageEntityFormattedDate a = (TLRPC.TL_messageEntityFormattedDate) x;
+            final TLRPC.TL_messageEntityFormattedDate b = (TLRPC.TL_messageEntityFormattedDate) y;
+            return a.date == b.date && a.relative == b.relative && a.short_time == b.short_time && a.long_time == b.long_time
+                && a.short_date == b.short_date && a.long_date == b.long_date && a.day_of_week == b.day_of_week;
         }
         return true;
     }
