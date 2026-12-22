@@ -336,11 +336,12 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         telegramLogoView = new ImageView(context);
         telegramLogoView.setContentDescription(getString(R.string.AppName));
         telegramLogoView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        telegramLogoView.setImageDrawable(org.telegram.tghub.TGHubWordmark.create(20.408922f, 90)); // TGHub: no Telegram wordmark
+        telegramLogoView.setImageDrawable(org.telegram.tghub.TGHubGhostTitle.createForStories(currentAccount)); // TGHub: no Telegram wordmark
+        org.telegram.tghub.TGHubGhostTitle.listen(telegramLogoView, fragment); // TGHub: a tap on the ghost
         telegramLogoView.setColorFilter(getTextLogoColor(), PorterDuff.Mode.MULTIPLY);
         telegramLogoView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         telegramLogoView.setFocusableInTouchMode(true);
-        addView(telegramLogoView, LayoutHelper.createFrame(90, 22));
+        addView(telegramLogoView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 22)); // TGHub: 90, wider with the ghost
 
         statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
         statusDrawable.center = true;
@@ -1169,6 +1170,12 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             cell.invalidate();
         });
         updateStatusDrawableColor();
+    }
+
+    /** TGHub: the ghost beside the wordmark, after Ghost Mode was switched. */
+    public void updateGhost() {
+        telegramLogoView.setImageDrawable(org.telegram.tghub.TGHubGhostTitle.createForStories(currentAccount));
+        invalidate();
     }
 
     private void updateStatusDrawableColor() {

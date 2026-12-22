@@ -24,7 +24,7 @@ public final class TGHubGhostQuickSwitch {
     public static void addTo(ItemOptions options, int account) {
         final TGHubGhostMode ghostMode = TGHubGhostMode.getInstance(account);
         final boolean active = ghostMode.isGhostModeActive();
-        options.add(R.drawable.ghost, active ? TGHubStrings.turnGhostModeOff() : TGHubStrings.turnGhostModeOn(), () -> ghostMode.setGhostMode(!active));
+        options.add(R.drawable.tghub_ghost, active ? TGHubStrings.turnGhostModeOff() : TGHubStrings.turnGhostModeOn(), () -> ghostMode.setGhostMode(!active));
     }
 
     /** The Settings tab's long-press menu, with the look of the other tabs' menus. */

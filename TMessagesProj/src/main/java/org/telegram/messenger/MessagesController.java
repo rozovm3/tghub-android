@@ -1473,8 +1473,8 @@ public class MessagesController extends BaseController implements NotificationCe
             }
         }
         MediaDataController mediaDataController = getMediaDataController();
-        long date1 = DialogObject.getLastMessageOrDraftDate(dialog1, mediaDataController.getDraft(dialog1.id, 0));
-        long date2 = DialogObject.getLastMessageOrDraftDate(dialog2, mediaDataController.getDraft(dialog2.id, 0));
+        long date1 = org.telegram.tghub.TGHubDeletedPreview.date(currentAccount, dialog1, DialogObject.getLastMessageOrDraftDate(dialog1, mediaDataController.getDraft(dialog1.id, 0))); // TGHub: a saved deleted message holds the row
+        long date2 = org.telegram.tghub.TGHubDeletedPreview.date(currentAccount, dialog2, DialogObject.getLastMessageOrDraftDate(dialog2, mediaDataController.getDraft(dialog2.id, 0)));
         if (date1 < date2) {
             return 1;
         } else if (date1 > date2) {
@@ -1509,8 +1509,8 @@ public class MessagesController extends BaseController implements NotificationCe
             }
         }
         MediaDataController mediaDataController = getMediaDataController();
-        long date1 = DialogObject.getLastMessageOrDraftDate(dialog1, mediaDataController.getDraft(dialog1.id, 0));
-        long date2 = DialogObject.getLastMessageOrDraftDate(dialog2, mediaDataController.getDraft(dialog2.id, 0));
+        long date1 = org.telegram.tghub.TGHubDeletedPreview.date(currentAccount, dialog1, DialogObject.getLastMessageOrDraftDate(dialog1, mediaDataController.getDraft(dialog1.id, 0))); // TGHub: a saved deleted message holds the row
+        long date2 = org.telegram.tghub.TGHubDeletedPreview.date(currentAccount, dialog2, DialogObject.getLastMessageOrDraftDate(dialog2, mediaDataController.getDraft(dialog2.id, 0)));
         if (date1 < date2) {
             return 1;
         } else if (date1 > date2) {
@@ -7955,7 +7955,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         for (int a = 0, N = dialogs.size(); a < N; a++) {
             final long dialogId = dialogs.get(a).id;
-            final ArrayList<MessageObject> messages = dialogMessage.get(dialogId);
+            final ArrayList<MessageObject> messages = org.telegram.tghub.TGHubDeletedPreview.messages(currentAccount, dialogId); // TGHub: message history
             if (messages != null && !messages.isEmpty()) {
                 return messages.get(0);
             }
@@ -8223,6 +8223,9 @@ public class MessagesController extends BaseController implements NotificationCe
         if (first != 0) {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("delete dialog with id " + did);
+            }
+            if (onlyHistory != 3) {
+                org.telegram.tghub.TGHubDeletedPreview.onOwnClear(currentAccount, did); // TGHub: message history, the row does not go back to saved copies
             }
             boolean isPromoDialog = false;
             if (did == getUserConfig().getClientUserId()) {
@@ -12203,12 +12206,16 @@ public class MessagesController extends BaseController implements NotificationCe
                                 if (BuildVars.LOGS_ENABLED) {
                                     FileLog.d("checkLastDialogMessage for " + dialog.id + " current dialog not found");
                                 }
-                                getMessagesStorage().isDialogHasTopMessage(dialog.id, () -> deleteDialog(dialog.id, 3));
+                                getMessagesStorage().isDialogHasTopMessage(dialog.id, () -> {
+                                    if (!org.telegram.tghub.TGHubDeletedPreview.keepsRow(currentAccount, dialog.id)) { // TGHub: message history, the row shows a saved copy
+                                        deleteDialog(dialog.id, 3);
+                                    }
+                                });
                             } else {
                                 if (BuildVars.LOGS_ENABLED) {
                                     FileLog.d("checkLastDialogMessage for " + dialog.id + " current dialog top message " + currentDialog.top_message);
                                 }
-                                if (currentDialog.top_message == 0) {
+                                if (currentDialog.top_message == 0 && !org.telegram.tghub.TGHubDeletedPreview.keepsRow(currentAccount, dialog.id)) { // TGHub: message history
                                     deleteDialog(dialog.id, 3);
                                 }
                             }

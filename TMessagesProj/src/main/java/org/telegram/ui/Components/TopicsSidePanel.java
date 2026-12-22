@@ -1391,7 +1391,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                     iconView.setImageResource(R.drawable.other_chats);
                     iconView.setColorFilter(new PorterDuffColorFilter(gray, PorterDuff.Mode.SRC_IN));
                 }
-                final ArrayList<MessageObject> last = controller.dialogMessage.get(dialogId);
+                final ArrayList<MessageObject> last = org.telegram.tghub.TGHubDeletedPreview.messages(currentAccount, dialogId); // TGHub: message history
                 top = last != null && !last.isEmpty() ? last.get(0).messageOwner : null;
                 final TLRPC.Dialog dialog = controller.dialogs_dict.get(dialogId);
                 if (dialog != null) unread = dialog.unread_count;
@@ -1399,7 +1399,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                 pinned = false;
             } else {
                 title = topic.title;
-                top = topic.topMessage;
+                top = org.telegram.tghub.TGHubDeletedPreview.topicMessage(currentAccount, dialogId, topic); // TGHub: message history
                 unread = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialogId, org.telegram.tghub.TGHubSeen.topicId(currentAccount, dialogId, topic), topic.unread_count); // TGHub: Ghost Mode v1.1
                 muted = controller.isDialogMuted(dialogId, topic.id);
                 pinned = topic.pinned;

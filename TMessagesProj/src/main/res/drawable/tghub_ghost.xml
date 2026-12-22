@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- TGHub: the ghost of the title (TGHubWordmark), in the outline style of the menu's other icons -->
+    <path
+        android:pathData="M5,11.2C5,7.1 8.1,3.9 12,3.9C15.9,3.9 19,7.1 19,11.2L19,18.6C19,19.5 18,20 17.3,19.5L15.4,18.1L12.9,19.8C12.4,20.1 11.6,20.1 11.1,19.8L8.6,18.1L6.7,19.5C6,20 5,19.5 5,18.6Z"
+        android:strokeWidth="1.66"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M8.4,11.1a1.15,1.4 0,1 0,2.3 0a1.15,1.4 0,1 0,-2.3 0ZM13.3,11.1a1.15,1.4 0,1 0,2.3 0a1.15,1.4 0,1 0,-2.3 0Z" />
+</vector>

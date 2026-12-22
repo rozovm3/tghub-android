@@ -302,7 +302,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             lastStatusDrawableParams = -1;
         }
         if (topic != null) {
-            groupMessages = topic.groupedMessages;
+            groupMessages = org.telegram.tghub.TGHubDeletedPreview.topicAlbum(topic, messageObject); // TGHub: message history, the row may show a saved copy
         }
         if (forumTopic != null && forumTopic.id == 1) {
             if (archivedChatsDrawable != null) {
@@ -3276,7 +3276,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 TLRPC.Dialog dialog = dialogs.get(a);
                 LongSparseArray<ArrayList<MessageObject>> dialogMessage = MessagesController.getInstance(currentAccount).dialogMessage;
                 if (dialogMessage != null) {
-                    ArrayList<MessageObject> groupMessages = dialogMessage.get(dialog.id);
+                    ArrayList<MessageObject> groupMessages = org.telegram.tghub.TGHubDeletedPreview.messages(currentAccount, dialog.id); // TGHub: message history
                     MessageObject object = groupMessages != null && !groupMessages.isEmpty() ? groupMessages.get(0) : null;
                     if (object != null && (maxMessage == null || object.messageOwner.date > maxMessage.messageOwner.date)) {
                         maxMessage = object;
@@ -3342,7 +3342,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     ttlPeriod = dialog.ttl_period;
                     if (mask == 0) {
                         clearingDialog = MessagesController.getInstance(currentAccount).isClearingDialog(dialog.id);
-                        groupMessages = MessagesController.getInstance(currentAccount).dialogMessage.get(dialog.id);
+                        groupMessages = org.telegram.tghub.TGHubDeletedPreview.messages(currentAccount, dialog.id); // TGHub: message history, a deleted last message stays in the row
                         message = groupMessages != null && groupMessages.size() > 0 ? groupMessages.get(0) : null;
                         lastUnreadState = message != null && message.isUnread();
                         TLRPC.Chat localChat = MessagesController.getInstance(currentAccount).getChat(-dialog.id);
@@ -3377,7 +3377,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         }
                         markUnread = dialog.unread_mark;
                         currentEditDate = message != null ? message.messageOwner.edit_date : 0;
-                        lastMessageDate = dialog.last_message_date;
+                        lastMessageDate = (int) org.telegram.tghub.TGHubDeletedPreview.date(currentAccount, dialog, dialog.last_message_date); // TGHub
                         if (dialogsType == 7 || dialogsType == 8) {
                             MessagesController.DialogFilter filter = MessagesController.getInstance(currentAccount).selectedDialogFilter[dialogsType == 8 ? 1 : 0];
                             drawPin = filter != null && filter.pinnedDialogs.indexOfKey(dialog.id) >= 0;

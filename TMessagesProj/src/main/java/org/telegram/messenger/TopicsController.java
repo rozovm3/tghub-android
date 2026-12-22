@@ -432,7 +432,8 @@ public class TopicsController extends BaseController {
                     if (a.pinned && b.pinned) {
                         return a.pinnedOrder - b.pinnedOrder;
                     }
-                    return (b.topMessage != null ? b.topMessage.date : 0) - (a.topMessage != null ? a.topMessage.date : 0);
+                    final TLRPC.Message aTop = org.telegram.tghub.TGHubDeletedPreview.topicMessage(currentAccount, -chatId, a), bTop = org.telegram.tghub.TGHubDeletedPreview.topicMessage(currentAccount, -chatId, b); // TGHub: message history
+                    return (bTop != null ? bTop.date : 0) - (aTop != null ? aTop.date : 0);
                 });
             }
             if (notify) {

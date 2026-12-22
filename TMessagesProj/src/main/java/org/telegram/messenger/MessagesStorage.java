@@ -2600,6 +2600,7 @@ public class MessagesStorage extends BaseController {
 
     public void loadTopics(long dialogId, Consumer<ArrayList<TLRPC.TL_forumTopic>> callback) {
         storageQueue.postRunnable(() -> {
+            org.telegram.tghub.TGHubDeletedPreview.loadTopics(currentAccount, dialogId); // TGHub: message history
             ArrayList<TLRPC.TL_forumTopic> topics = null;
             SQLiteCursor cursor = null;
             try {
@@ -17927,6 +17928,7 @@ public class MessagesStorage extends BaseController {
             draftsDialogIds = null;
         }
         storageQueue.postRunnable(() -> {
+            org.telegram.tghub.TGHubDeletedPreview.load(currentAccount); // TGHub: message history, deleted last messages stay in the list
             TLRPC.messages_Dialogs dialogs = new TLRPC.TL_messages_dialogs();
             ArrayList<TLRPC.EncryptedChat> encryptedChats = new ArrayList<>();
             SQLiteCursor cursor = null;

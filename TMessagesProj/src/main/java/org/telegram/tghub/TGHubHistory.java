@@ -361,6 +361,7 @@ public final class TGHubHistory {
             }));
         }
         if (!saved.isEmpty()) {
+            TGHubDeletedPreview.onSaved(account, saved.keySet(), false);
             AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_MESSAGE_TEXT));
         }
     }
@@ -449,6 +450,7 @@ public final class TGHubHistory {
                 if (!TGHubHistoryStore.getInstance(account).isSavedDeleted(dialogId, original.id)) {
                     original.dialog_id = dialogId;
                     saveDeleted(account, dialogId, original, ConnectionsManager.getInstance(account).getCurrentTime(), false);
+                    TGHubDeletedPreview.onSaved(account, java.util.Collections.singletonList(dialogId), true);
                 }
             });
         }
@@ -843,6 +845,14 @@ public final class TGHubHistory {
         message.dialog_id = item.dialogId;
         message.unread = false;
         message.media_unread = false;
+        if (!stubClearedMedia(item) && item.mediaPath != null) {
+            restoreMedia(account, message, new File(item.mediaPath));
+        }
+    }
+
+    /** Puts the stub in place of a medium cleared in "Использование памяти"; false if it was not cleared. */
+    static boolean stubClearedMedia(TGHubHistoryStore.Saved item) {
+        final TLRPC.Message message = item.message;
         if (item.mediaCleared) {
             message.media = new TLRPC.TL_messageMediaEmpty();
             final String stub = TGHubStrings.mediaClearedStub();
@@ -854,11 +864,9 @@ public final class TGHubHistory {
                     entity.offset += shift;
                 }
             }
-            return;
+            return true;
         }
-        if (item.mediaPath != null) {
-            restoreMedia(account, message, new File(item.mediaPath));
-        }
+        return false;
     }
 
     // --- edits ---
@@ -1110,6 +1118,7 @@ public final class TGHubHistory {
     public static void wipe(int account) {
         states(account).clear();
         TGHubHistoryStore.getInstance(account).wipe();
+        TGHubDeletedPreview.forget(account);
         TGHubChatExceptions.forget(account); // the chat exceptions live in the same database
     }
 

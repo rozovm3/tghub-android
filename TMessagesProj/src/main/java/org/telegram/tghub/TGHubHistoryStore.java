@@ -34,7 +34,7 @@ public final class TGHubHistoryStore {
     public static final int KIND_GIF = 6;
     public static final int KIND_COUNT = 7;
 
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
     private static final TGHubHistoryStore[] instances = new TGHubHistoryStore[UserConfig.MAX_ACCOUNT_COUNT];
 
     public static TGHubHistoryStore getInstance(int account) {
@@ -95,7 +95,8 @@ public final class TGHubHistoryStore {
             final File dir = accountDir(account);
             dir.mkdirs();
             database = SQLiteDatabase.openOrCreateDatabase(new File(dir, "tghub.db"), null);
-            if (database.getVersion() < VERSION) {
+            final int version = database.getVersion();
+            if (version < VERSION) {
                 database.execSQL("CREATE TABLE IF NOT EXISTS deleted (dialog_id INTEGER, mid INTEGER, topic_id INTEGER, chat_type INTEGER, date INTEGER, saved_at INTEGER, burned INTEGER, is_deleted INTEGER, viewed INTEGER, media_cleared INTEGER, data BLOB, media_path TEXT, media_kind INTEGER, media_size INTEGER, text TEXT, PRIMARY KEY(dialog_id, mid))");
                 database.execSQL("CREATE INDEX IF NOT EXISTS deleted_saved_at ON deleted(chat_type, saved_at)");
                 database.execSQL("CREATE TABLE IF NOT EXISTS edits (id INTEGER PRIMARY KEY AUTOINCREMENT, dialog_id INTEGER, mid INTEGER, chat_type INTEGER, saved_at INTEGER, media_cleared INTEGER, data BLOB, media_path TEXT, media_kind INTEGER, media_size INTEGER, text TEXT)");
@@ -103,6 +104,8 @@ public final class TGHubHistoryStore {
                 database.execSQL("CREATE INDEX IF NOT EXISTS edits_saved_at ON edits(chat_type, saved_at)");
                 // version 2: per-chat exceptions (docs/spec/chat-exceptions.md), kept until logout like the rest
                 database.execSQL("CREATE TABLE IF NOT EXISTS exceptions (dialog_id INTEGER PRIMARY KEY, save INTEGER, read INTEGER, typing INTEGER)");
+                // version 3: copies the chat's row in the list no longer shows (TGHubDeletedPreview)
+                database.execSQL("ALTER TABLE deleted ADD COLUMN preview_hidden INTEGER");
                 database.setVersion(VERSION);
             }
         }
@@ -259,6 +262,45 @@ public final class TGHubHistoryStore {
         return result;
     }
 
+    /** The newest saved deleted messages of a chat that its row in the chat list may show, newest first. */
+    ArrayList<Saved> listForPreview(long dialogId, int limit) {
+        final ArrayList<Saved> result = new ArrayList<>();
+        try (Cursor cursor = db().rawQuery("SELECT " + DELETED_COLUMNS + " FROM deleted WHERE dialog_id = ? AND is_deleted = 1 AND preview_hidden IS NULL ORDER BY mid DESC LIMIT " + limit, new String[]{Long.toString(dialogId)})) {
+            while (cursor.moveToNext()) {
+                final Saved saved = readSaved(cursor, false);
+                if (saved.message != null) {
+                    saved.message.dialog_id = dialogId;
+                    result.add(saved);
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return result;
+    }
+
+    /** Chats that have saved deleted messages. */
+    ArrayList<Long> chatsWithDeleted() {
+        final ArrayList<Long> result = new ArrayList<>();
+        try (Cursor cursor = db().rawQuery("SELECT DISTINCT dialog_id FROM deleted", null)) {
+            while (cursor.moveToNext()) {
+                result.add(cursor.getLong(0));
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return result;
+    }
+
+    /** The user cleared the chat: its row does not show the copies there are now. */
+    void hidePreview(long dialogId) {
+        try {
+            db().execSQL("UPDATE deleted SET preview_hidden = 1 WHERE dialog_id = ?", new Object[]{dialogId});
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
     /** Whether this message is saved as deleted. */
     public boolean isSavedDeleted(long dialogId, int mid) {
         try (Cursor cursor = db().rawQuery("SELECT 1 FROM deleted WHERE dialog_id = ? AND mid = ? AND is_deleted = 1", new String[]{Long.toString(dialogId), Integer.toString(mid)})) {
@@ -386,6 +428,7 @@ public final class TGHubHistoryStore {
         } catch (Exception e) {
             FileLog.e(e);
         }
+        TGHubDeletedPreview.onRemoved(account, dialogId);
     }
 
     public void removeEdit(long rowId) {
@@ -408,6 +451,7 @@ public final class TGHubHistoryStore {
         } catch (Exception e) {
             FileLog.e(e);
         }
+        TGHubDeletedPreview.onRemoved(account, dialogId);
     }
 
     /** Retention: removes what was saved before {@code before} in chats of this type. */
@@ -423,6 +467,9 @@ public final class TGHubHistoryStore {
             count += db().delete("edits", where, args);
         } catch (Exception e) {
             FileLog.e(e);
+        }
+        if (count > 0) {
+            TGHubDeletedPreview.onRemoved(account, 0);
         }
         return count;
     }
@@ -499,6 +546,7 @@ public final class TGHubHistoryStore {
                 }
             }
         }
+        TGHubDeletedPreview.onRemoved(account, dialogId);
     }
 
     // --- per-chat exceptions ---

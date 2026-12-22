@@ -3,7 +3,9 @@ package org.telegram.tghub;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 
 /**
@@ -126,6 +128,7 @@ public final class TGHubGhostMode {
             values[option.ordinal()] = enabled;
         }
         preferences().edit().putBoolean(key(userId, option.key), enabled).apply();
+        notifyChanged();
         if (option == Option.ONLINE && enabled) {
             TGHubGhostOnline.sendOffline(account);
         }
@@ -150,6 +153,12 @@ public final class TGHubGhostMode {
             locked[option.ordinal()] = value;
         }
         preferences().edit().putBoolean(key(userId, KEY_LOCKED + option.key), value).apply();
+        notifyChanged();
+    }
+
+    /** Whether Ghost Mode counts as on may have changed: the ghost in the chat list's title follows. */
+    private void notifyChanged() {
+        AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.tghubGhostModeChanged));
     }
 
     /** Ghost Mode is on when every option that is not locked is on (and at least one option is). */

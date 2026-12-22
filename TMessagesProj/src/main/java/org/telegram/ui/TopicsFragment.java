@@ -2988,7 +2988,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                 }
                 TopicDialogCell dialogCell = (TopicDialogCell) holder.itemView;
 
-                TLRPC.Message tlMessage = topic.topMessage;
+                TLRPC.Message tlMessage = org.telegram.tghub.TGHubDeletedPreview.topicMessage(currentAccount, -chatId, topic); // TGHub: message history
                 int oldId = dialogCell.forumTopic == null ? 0 : dialogCell.forumTopic.id;
                 int newId = topic.id;
                 boolean animated = oldId == newId && dialogCell.position == position && animatedUpdateEnabled;

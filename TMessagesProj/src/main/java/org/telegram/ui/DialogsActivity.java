@@ -760,6 +760,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private Long statusDrawableGiftId;
     private Drawable logoDrawable;
+    private final org.telegram.tghub.TGHubGhostTitle.Touch tghubGhostTouch = new org.telegram.tghub.TGHubGhostTitle.Touch(this); // TGHub
     private AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable statusDrawable;
     private AnimatedStatusView animatedStatusView;
     public RightSlidingDialogContainer rightSlidingDialogContainer;
@@ -2831,6 +2832,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 .add(NotificationCenter.dialogsUnreadPollVotesCounterChanged)
                 .add(NotificationCenter.forceImportContactsStart)
                 .add(NotificationCenter.userEmojiStatusUpdated)
+                .add(NotificationCenter.tghubGhostModeChanged) // TGHub
                 .add(NotificationCenter.currentUserPremiumStatusChanged);
 
             observersGroup.addGlobal(NotificationCenter.didSetPasscode);
@@ -3037,6 +3039,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             public boolean dispatchTouchEvent(MotionEvent ev) {
                 if (fragmentSearchField != null && fragmentSearchField.getAlpha() > 0 && animatorSearchVisible.getValue()) {
                     return false;
+                }
+                if (tghubGhostTouch.onTouch(this, logoDrawable, ev)) { // TGHub: a tap on the ghost
+                    return true;
                 }
 
                 return super.dispatchTouchEvent(ev);
@@ -3438,7 +3443,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             } else {
                 statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
                 statusDrawable.center = true;
-                logoDrawable = org.telegram.tghub.TGHubWordmark.create(20.408922f, 0); // TGHub: no Telegram wordmark
+                logoDrawable = org.telegram.tghub.TGHubGhostTitle.create(currentAccount); // TGHub: no Telegram wordmark
                 logoDrawable.setBounds(0, dp(2), logoDrawable.getIntrinsicWidth(), dp(2) + logoDrawable.getIntrinsicHeight());
                 // a new drawable (also when the view is recreated after a theme switch made elsewhere): remember its tint, the
                 // theme hook only recolors when the color differs from the last one applied
@@ -10997,6 +11002,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             checkSuggestClearDatabase();
         } else if (id == NotificationCenter.userEmojiStatusUpdated) {
             updateStatus((TLRPC.User) args[0], true);
+        } else if (id == NotificationCenter.tghubGhostModeChanged) { // TGHub: the ghost in the title
+            org.telegram.tghub.TGHubGhostTitle.update(actionBar, logoDrawable, currentAccount);
+            if (dialogStoriesCell != null) {
+                dialogStoriesCell.updateGhost();
+            }
         } else if (id == NotificationCenter.currentUserPremiumStatusChanged) {
             updateStatus(UserConfig.getInstance(account).getCurrentUser(), true);
             updateStoriesPosting();
@@ -13635,6 +13645,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             });
         });
         io.addGap();
+        org.telegram.tghub.TGHubGhostQuickSwitch.addTo(io, currentAccount); // TGHub: Ghost Mode quick switch
         io.add(R.drawable.msg_contacts, getString(R.string.Contacts), () -> {
             presentFragment(new ContactsActivity(null));
         });
