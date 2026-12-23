@@ -3,7 +3,6 @@ package org.telegram.tghub;
 import android.view.View;
 
 import org.telegram.messenger.R;
-import org.telegram.ui.Cells.AppIconsSelectorCell;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
@@ -23,8 +22,8 @@ public class TGHubSettingsActivity extends UniversalFragment {
 
     private static final int ID_GHOST_MODE = 1;
     private static final int ID_MESSAGE_HISTORY = 2;
-
-    private AppIconsSelectorCell appIconsCell;
+    private static final int ID_APPEARANCE = 3;
+    private static final int ID_BEHAVIOR = 4;
 
     @Override
     protected CharSequence getTitle() {
@@ -45,14 +44,16 @@ public class TGHubSettingsActivity extends UniversalFragment {
         items.add(UItem.asButton(ID_GHOST_MODE, R.drawable.ghost, TGHubStrings.ghostMode(),
             ghostMode.enabledCount() + "/" + TGHubGhostMode.Option.values().length));
         items.add(UItem.asButton(ID_MESSAGE_HISTORY, R.drawable.msg_recent, TGHubStrings.messageHistory()));
-        items.add(UItem.asShadow(null));
+        items.add(UItem.asShadow(TGHubStrings.perAccountFooter()));
 
-        if (appIconsCell == null) {
-            appIconsCell = new AppIconsSelectorCell(getContext(), this, currentAccount);
+        items.add(UItem.asButton(ID_APPEARANCE, R.drawable.msg_theme, TGHubStrings.appearance()));
+        items.add(UItem.asButton(ID_BEHAVIOR, R.drawable.msg_settings, TGHubStrings.behavior()));
+        items.add(UItem.asShadow(TGHubStrings.wholeAppFooter()));
+
+        final CharSequence syncStatus = TGHubSyncCore.status();
+        if (!android.text.TextUtils.isEmpty(syncStatus)) {
+            items.add(UItem.asShadow(syncStatus));
         }
-        items.add(UItem.asHeader(TGHubStrings.appIcon()));
-        items.add(UItem.asCustom(appIconsCell));
-        items.add(UItem.asShadow(TGHubSyncCore.status()));
     }
 
     @Override
@@ -61,6 +62,10 @@ public class TGHubSettingsActivity extends UniversalFragment {
             presentFragment(new TGHubGhostModeActivity());
         } else if (item.id == ID_MESSAGE_HISTORY) {
             presentFragment(new TGHubHistoryActivity());
+        } else if (item.id == ID_APPEARANCE) {
+            presentFragment(new TGHubAppearanceActivity());
+        } else if (item.id == ID_BEHAVIOR) {
+            presentFragment(new TGHubBehaviorActivity());
         }
     }
 
