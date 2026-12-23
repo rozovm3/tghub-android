@@ -119,6 +119,14 @@ if (plugins.hasPlugin('com.android.application')) {
     }
 }
 
+// "In-app vibration": Telegram's haptic calls are pointed at TGHubHaptics (buildSrc, TGHubHapticsInstrumentation).
+if (plugins.hasPlugin('com.android.library')) {
+    androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+        variant.instrumentation.transformClassesWith(org.telegram.tghub.TGHubHapticsInstrumentation,
+            com.android.build.api.instrumentation.InstrumentationScope.PROJECT) {}
+    }
+}
+
 // The finished APK under a plain name in out/ at the repo root (git-ignored), after assemble:
 // TGHub-<version>.apk for release, TGHub-<version>-beta.apk for debug (application id suffix .beta).
 // Gradle's own app.apk stays where it is.
