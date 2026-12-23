@@ -4376,7 +4376,7 @@ public class NotificationsController extends BaseController implements Notificat
             boolean hasNewMessages = false;
             if (pushMessages.size() <= 1 || !allowSummary) {
                 boolean[] text = new boolean[1];
-                String message = lastMessage = getStringForMessage(lastMessageObject, false, text, null);
+                String message = lastMessage = org.telegram.tghub.TGHubZalgo.strip(getStringForMessage(lastMessageObject, false, text, null)); // TGHub: zalgo filter
                 silent = isSilentMessage(lastMessageObject) ? 1 : 0;
                 if (message == null) {
                     return;
@@ -4405,7 +4405,7 @@ public class NotificationsController extends BaseController implements Notificat
                 boolean[] text = new boolean[1];
                 for (int i = 0; i < count; i++) {
                     MessageObject messageObject = pushMessages.get(i);
-                    String message = getStringForMessage(messageObject, false, text, null);
+                    String message = org.telegram.tghub.TGHubZalgo.strip(getStringForMessage(messageObject, false, text, null)); // TGHub: zalgo filter
                     if (message == null || !messageObject.isStoryPush && messageObject.messageOwner.date <= dismissDate) {
                         continue;
                     }
@@ -5353,7 +5353,7 @@ public class NotificationsController extends BaseController implements Notificat
                         FileLog.d("showExtraNotifications: ["+dialogId+"] continue; topic id is not equal: topicId=" + topicId + " messageTopicId=" + messageTopicId + "; selfId=" + getUserConfig().getClientUserId());
                         continue;
                     }
-                    String message = getShortStringForMessage(messageObject, senderName, preview);
+                    String message = org.telegram.tghub.TGHubZalgo.strip(getShortStringForMessage(messageObject, senderName, preview)); // TGHub: zalgo filter
                     if (dialogId == UserObject.OAUTH) {
                         senderName[0] = LocaleController.getString(R.string.BotAuthNotificationTitle);
                     } else if (dialogId == UserObject.VERIFY && messageObject.getForwardedFromId() != null) {
@@ -5536,7 +5536,7 @@ public class NotificationsController extends BaseController implements Notificat
                                     }, 20_000);
 
                                     if (!TextUtils.isEmpty(messageObject.caption)) {
-                                        messagingStyle.addMessage(messageObject.caption, ((long) messageObject.messageOwner.date) * 1000, person);
+                                        messagingStyle.addMessage(org.telegram.tghub.TGHubZalgo.forLayout(messageObject.caption), ((long) messageObject.messageOwner.date) * 1000, person);
                                     }
                                     setPhoto = true;
                                 }

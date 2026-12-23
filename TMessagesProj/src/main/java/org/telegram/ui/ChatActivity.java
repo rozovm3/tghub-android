@@ -6574,6 +6574,7 @@ public class ChatActivity extends BaseFragment implements
                             canvas.translate(dp(24) * getSideMenuAlpha(), 0f);
                         }
                         imageReceiver.draw(canvas);
+                        org.telegram.tghub.TGHubBubbles.drawOnlineDot(canvas, child, imageReceiver, message, themeDelegate); // TGHub: "Show online indicator"
                         canvas.restore();
 
                         if (!replaceAnimation && child.getTranslationY() != 0) {
@@ -23391,6 +23392,9 @@ public class ChatActivity extends BaseFragment implements
                 updateTitle(true);
             }
             boolean updateSubtitle = false;
+            if ((updateMask & MessagesController.UPDATE_MASK_STATUS) != 0 && currentChat != null && chatListView != null) {
+                chatListView.invalidate(); // TGHub: "Show online indicator"
+            }
             if (!isThreadChat() && ((updateMask & MessagesController.UPDATE_MASK_CHAT_MEMBERS) != 0 || (updateMask & MessagesController.UPDATE_MASK_STATUS) != 0)) {
                 if (currentChat != null && avatarContainer != null) {
                     avatarContainer.updateOnlineCount();

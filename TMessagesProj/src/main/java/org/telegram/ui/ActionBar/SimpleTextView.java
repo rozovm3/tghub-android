@@ -384,7 +384,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
     }
 
     protected boolean createLayout(int width) {
-        CharSequence text = this.text;
+        CharSequence text = org.telegram.tghub.TGHubZalgo.forLayout(this.text); // TGHub: the "zalgo" filter
         replacingDrawableTextIndex = -1;
         rightDrawableHidden = false;
         if (text != null) {

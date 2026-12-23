@@ -2824,6 +2824,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
 
         try {
+            messageString = org.telegram.tghub.TGHubZalgo.forLayout(messageString); // TGHub: the "zalgo" filter
             CharSequence messageStringFinal;
             // Removing links and bold spans to get rid of underlining and boldness
             if (messageString instanceof Spannable) {

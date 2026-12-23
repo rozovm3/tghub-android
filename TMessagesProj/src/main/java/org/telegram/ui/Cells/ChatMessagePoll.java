@@ -122,6 +122,7 @@ class ChatMessagePoll {
     private boolean hideResults;
     private boolean hasResults;
     private boolean hasVoteRestrictions;
+    private boolean tghubEarly, tghubEarlyBefore; // TGHub: "Results before voting"
     private long lastCloseTime;
     private String closeTimeText;
     private int closeTimeWidth;
@@ -245,6 +246,9 @@ class ChatMessagePoll {
             PollUtils.VOTE_RESTRICTED_BY_COUNTRY_FLAG |
             PollUtils.VOTE_RESTRICTED_NOT_SUBSCRIBED_FLAG |
             PollUtils.VOTE_RESTRICTED_NOT_SUBSCRIBED_24H_FLAG);
+        final boolean tghubWasEarly = tghubEarly;
+        tghubEarly = org.telegram.tghub.TGHubPolls.showsEarly(messageObject, cell.pollVoted || cell.pollResultsPreview || cell.pollClosed || hasVoteRestrictions && (!hideResults || hasResults)); // TGHub: "Results before voting"
+        tghubEarlyBefore = !messageIdChanged && tghubWasEarly;
 
         if (cell.pollVoted) {
             messageObject.checkedVotes.clear();
@@ -516,7 +520,7 @@ class ChatMessagePoll {
                         TLRPC.PollAnswerVoters answer = media.results.results.get(b);
                         if (Arrays.equals(button.answer.option, answer.option)) {
                             if (button.pollButtonDrawable != null) {
-                                final boolean isCouterVisible = !cell.isBot && (cell.pollVoted || cell.pollResultsPreview || cell.pollClosed || (hasVoteRestrictions && (!hideResults || hasResults)));
+                                final boolean isCouterVisible = !cell.isBot && (tghubEarly || cell.pollVoted || cell.pollResultsPreview || cell.pollClosed || (hasVoteRestrictions && (!hideResults || hasResults)));
                                 button.pollButtonDrawable.setVotersVisible(isCouterVisible, prevButton != null && !messageIdChanged);
                                 button.pollButtonDrawable.setVotersCount(answer.voters, prevButton != null && !messageIdChanged);
                                 button.pollButtonDrawable.setRecentVoters(answer.recent_voters, prevButton != null && !messageIdChanged);
@@ -534,7 +538,7 @@ class ChatMessagePoll {
                             button.chosen = answer.chosen;
                             button.count = answer.voters;
                             button.correct = answer.correct;
-                            if ((cell.pollVoted || cell.pollClosed || cell.pollResultsPreview || (hasVoteRestrictions && (!hideResults || hasResults))) && media.results.total_voters > 0) {
+                            if ((tghubEarly || cell.pollVoted || cell.pollClosed || cell.pollResultsPreview || (hasVoteRestrictions && (!hideResults || hasResults))) && media.results.total_voters > 0) {
                                 float percent = MathUtils.clamp(answer.voters / (float) media.results.total_voters, 0, 1);
                                 button.decimal = 100 * percent;
                                 button.percent = (int) button.decimal;
@@ -1859,7 +1863,13 @@ class ChatMessagePoll {
                     float oldAlpha = Theme.chat_replyLinePaint.getAlpha() / 255.0f;
                     Theme.chat_replyLinePaint.setAlpha((int) ((255 - buttonAlpha) * oldAlpha));
                 }
-                canvas.drawLine(-dp(2), bh + dp(13), bwidth - dp(todoAllowed ? 71 : 58), bh + dp(13), Theme.chat_replyLinePaint);
+                if (!todo && (tghubEarly || animateAnswerAlpha && tghubEarlyBefore)) { // TGHub: "Results before voting"
+                    org.telegram.tghub.TGHubPolls.drawEarlyBar(canvas, button.percent, button.percentProgress, bh, cell.backgroundWidth - dp(76) - (withMediaInAnswers ? dp(37.33f) : 0), color1,
+                        cell.getThemedColor(cell.currentMessageObject.isOutOwner() ? Theme.key_chat_outAudioSeekbarFill : Theme.key_chat_inAudioSeekbarFill),
+                        animateAnswerAlpha && !isVotedButHiddenResults ? (255 - buttonAlpha) / 255f : 1f);
+                } else {
+                    canvas.drawLine(-dp(2), bh + dp(13), bwidth - dp(todoAllowed ? 71 : 58), bh + dp(13), Theme.chat_replyLinePaint);
+                }
                 if (todo && !todoAllowed) {
                     if (button.chosen) {
                         if (checkPath == null) {

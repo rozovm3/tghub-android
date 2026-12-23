@@ -342,6 +342,7 @@ public class AndroidUtilities {
 
     public static String removeDiacritics(String str) {
         if (str == null) return null;
+        str = org.telegram.tghub.TGHubZalgo.strip(str); // TGHub: the "zalgo" filter, more ranges
         if (REMOVE_MULTIPLE_DIACRITICS == null) return str;
         Matcher matcher = REMOVE_MULTIPLE_DIACRITICS.matcher(str);
         if (matcher == null) return str;

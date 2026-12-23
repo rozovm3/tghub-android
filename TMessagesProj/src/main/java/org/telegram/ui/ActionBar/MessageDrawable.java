@@ -359,6 +359,7 @@ public class MessageDrawable extends Drawable {
         } else {
             newRad = dp(SharedConfig.bubbleRadius);
         }
+        newRad = org.telegram.tghub.TGHubBubbles.cacheRadius(newRad); // TGHub: "Remove message tails"
         int idx;
         if (isTopNear && isBottomNear) {
             idx = 3;
@@ -444,8 +445,12 @@ public class MessageDrawable extends Drawable {
         return backgroundDrawable[idx2][idx];
     }
 
+    private int tghubTransitionRadius;
+
     public Drawable getTransitionDrawable(int color) {
-        if (transitionDrawable == null) {
+        if (transitionDrawable == null || tghubTransitionRadius != org.telegram.tghub.TGHubBubbles.cacheRadius(1)) { // TGHub: "Remove message tails"
+            tghubTransitionRadius = org.telegram.tghub.TGHubBubbles.cacheRadius(1);
+            transitionDrawableColor = 0;
             Bitmap bitmap = Bitmap.createBitmap(dp(50), dp(40), Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bitmap);
 
@@ -481,7 +486,7 @@ public class MessageDrawable extends Drawable {
         if (gradientShader == null && !isSelected && crossfadeFromDrawable == null) {
             return null;
         }
-        int newRad = dp(SharedConfig.bubbleRadius);
+        int newRad = org.telegram.tghub.TGHubBubbles.cacheRadius(dp(SharedConfig.bubbleRadius)); // TGHub: "Remove message tails"
         int idx;
         if (isTopNear && isBottomNear) {
             idx = 3;
@@ -710,12 +715,15 @@ public class MessageDrawable extends Drawable {
         if (rad > heightHalf) {
             rad = heightHalf;
         }
+        final boolean tghubNoTail = currentType == TYPE_TEXT && org.telegram.tghub.TGHubBubbles.noTails(); // TGHub: "Remove message tails"
         if (isOut) {
             // LEFT-BOTTOM <- RIGHT-BOTTOM
             if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
                 int radToUse = botButtonsBottom ? nearRad : rad;
                 if (currentType == TYPE_MEDIA) {
                     path.moveTo(bounds.right - dp(8) - radToUse, bounds.bottom - padding);
+                } else if (tghubNoTail) {
+                    org.telegram.tghub.TGHubBubbles.startWithoutTail(path, bounds, true, padding, radToUse);
                 } else {
                     path.moveTo(bounds.right - dp(2.6f), bounds.bottom - padding);
                 }
@@ -765,7 +773,9 @@ public class MessageDrawable extends Drawable {
                     path.lineTo(bounds.right - padding, top - topY + currentBackgroundHeight);
                 }
             } else {
-                if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
+                if (tghubNoTail && (drawFullBubble || customPaint || drawFullBottom)) {
+                    org.telegram.tghub.TGHubBubbles.finishWithoutTail(path, rect, bounds, true, padding, botButtonsBottom ? nearRad : rad);
+                } else if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
                     path.lineTo(bounds.right - dp(8), bounds.bottom - padding - smallRad - dp(3));
                     rect.set(bounds.right - dp(8), bounds.bottom - padding - smallRad * 2 - dp(9), bounds.right - dp(7) + smallRad * 2, bounds.bottom - padding - dp(1));
                     path.arcTo(rect, 180, -83, false);
@@ -779,6 +789,8 @@ public class MessageDrawable extends Drawable {
 
                 if (currentType == TYPE_MEDIA) {
                     path.moveTo(bounds.left + dp(8) + radToUse, bounds.bottom - padding);
+                } else if (tghubNoTail) {
+                    org.telegram.tghub.TGHubBubbles.startWithoutTail(path, bounds, false, padding, radToUse);
                 } else {
                     path.moveTo(bounds.left + dp(2.6f), bounds.bottom - padding);
                 }
@@ -822,7 +834,9 @@ public class MessageDrawable extends Drawable {
                     path.lineTo(bounds.left + padding, top - topY + currentBackgroundHeight);
                 }
             } else {
-                if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
+                if (tghubNoTail && (drawFullBubble || customPaint || drawFullBottom)) {
+                    org.telegram.tghub.TGHubBubbles.finishWithoutTail(path, rect, bounds, false, padding, botButtonsBottom ? nearRad : rad);
+                } else if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
                     path.lineTo(bounds.left + dp(8), bounds.bottom - padding - smallRad - dp(3));
                     rect.set(bounds.left + dp(7) - smallRad * 2, bounds.bottom - padding - smallRad * 2 - dp(9), bounds.left + dp(8), bounds.bottom - padding - dp(1));
                     path.arcTo(rect, 0, 83, false);
@@ -895,9 +909,12 @@ public class MessageDrawable extends Drawable {
         Rect lastRect = new Rect();
         boolean lastDrawFullTop;
         boolean lastDrawFullBottom;
+        boolean tghubLastNoTail;
 
         public boolean invalidatePath(Rect bounds, boolean drawFullBottom, boolean drawFullTop) {
-            boolean invalidate = lastRect.isEmpty() || lastRect.top != bounds.top || lastRect.bottom != bounds.bottom || lastRect.right != bounds.right || lastRect.left != bounds.left || lastDrawFullTop != drawFullTop || lastDrawFullBottom != drawFullBottom || !drawFullTop || !drawFullBottom;
+            final boolean tghubNoTail = org.telegram.tghub.TGHubBubbles.noTails(); // TGHub: "Remove message tails"
+            boolean invalidate = tghubLastNoTail != tghubNoTail || lastRect.isEmpty() || lastRect.top != bounds.top || lastRect.bottom != bounds.bottom || lastRect.right != bounds.right || lastRect.left != bounds.left || lastDrawFullTop != drawFullTop || lastDrawFullBottom != drawFullBottom || !drawFullTop || !drawFullBottom;
+            tghubLastNoTail = tghubNoTail;
             lastDrawFullTop = drawFullTop;
             lastDrawFullBottom = drawFullBottom;
             lastRect.set(bounds);

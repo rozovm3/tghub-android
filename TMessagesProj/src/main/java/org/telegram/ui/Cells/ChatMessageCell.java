@@ -1706,7 +1706,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     StaticLayout viewsLayout;
     private int viewsTextWidth;
-    private String currentViewsString;
+    private CharSequence currentViewsString; // TGHub: with the forward count
 
     StaticLayout repliesLayout;
     private int repliesTextWidth;
@@ -6492,6 +6492,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
                 drawSummarizeButton = false;
             }
+            drawSideButton = org.telegram.tghub.TGHubBubbles.sideButton(drawSideButton); // TGHub: "Hide side Share button"
             hasReplyQuote = false;
             isReplyQuote = false;
             isReplyTaskOrPollOption = false;
@@ -13244,6 +13245,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 avatarImage.setImageCoords(photoImage.getImageX() + dp(7), photoImage.getImageY() + dp(7), dp(26) * scale, dp(26) * scale);
                 avatarImage.setAlpha(avatarAlpha);
                 avatarImage.draw(canvas);
+                org.telegram.tghub.TGHubBubbles.drawOnlineDot(canvas, this, avatarImage, currentMessageObject, resourcesProvider); // TGHub: "Show online indicator"
                 avatarImage.setImageCoords(wasX, wasY, wasWidth, wasHeight);
                 avatarImage.setAlpha(wasAlpha);
                 avatarImage.setVisible(wasVisible, false);
@@ -15777,8 +15779,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
         final boolean isInWelcomeMessages = delegate != null && delegate.getChatMode() == ChatActivity.MODE_WELCOME_MESSAGES;
         if ((messageObject.messageOwner.flags & TLRPC.MESSAGE_FLAG_HAS_VIEWS) != 0 && !isInWelcomeMessages) {
-            currentViewsString = String.format("%s", LocaleController.formatShortNumber(Math.max(1, messageObject.messageOwner.views), null));
-            viewsTextWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentViewsString));
+            currentViewsString = org.telegram.tghub.TGHubBubbles.viewsAndForwards(messageObject, String.format("%s", LocaleController.formatShortNumber(Math.max(1, messageObject.messageOwner.views), null))); // TGHub: "Show forward count"
+            viewsTextWidth = (int) Math.ceil(Layout.getDesiredWidth(currentViewsString, Theme.chat_timePaint));
             float drawableWidth = Theme.chat_msgInViewsDrawable.getIntrinsicWidth() * (Theme.chat_timePaint.getTextSize() - dp(2)) / Theme.chat_msgInViewsDrawable.getIntrinsicHeight();
             timeWidth += viewsTextWidth + drawableWidth + dp(10);
         }
@@ -16856,7 +16858,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 try {
                     replyTextWidth = dp(4) + (needReplyImage ? dp(33) : 0);
                     if (stringFinalText != null) {
-                        SpannableStringBuilder sb = new SpannableStringBuilder(stringFinalText);
+                        SpannableStringBuilder sb = new SpannableStringBuilder(org.telegram.tghub.TGHubZalgo.forLayout(stringFinalText)); // TGHub: the "zalgo" filter
                         boolean changed = false;
                         for (TextStyleSpan span : sb.getSpans(0, sb.length(), TextStyleSpan.class)) {
                             if ((span.getTextStyleRun().flags & TextStyleSpan.FLAG_STYLE_MONO) != 0) {
@@ -19612,6 +19614,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
                 avatarImage.setAlpha(avatarAlpha);
                 avatarImage.draw(canvas);
+                org.telegram.tghub.TGHubBubbles.drawOnlineDot(canvas, this, avatarImage, currentMessageObject, resourcesProvider); // TGHub: "Show online indicator"
                 avatarImage.setImageCoords(wasX, wasY, wasWidth, wasHeight);
                 avatarImage.setAlpha(wasAlpha);
                 avatarImage.setVisible(wasVisible, false);
