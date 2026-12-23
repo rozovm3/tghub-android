@@ -153,7 +153,7 @@ public class FilterTabsView extends FrameLayout {
 
             final int counterResultWidth;
             if (c > 0) {
-                String counterText = String.format("%d", c);
+                String counterText = org.telegram.tghub.TGHubFormat.count(c, String.format("%d", c)); // TGHub: "Exact numbers"
                 int counterWidth = (int) Math.ceil(textCounterPaint.measureText(counterText));
                 int countWidth = Math.max(dp(TAB_COUNTER_HEIGHT - 10), counterWidth) + dp(10);
                 counterResultWidth = countWidth + dp(-2);
@@ -373,9 +373,9 @@ public class FilterTabsView extends FrameLayout {
 
             if (currentTab.counter > 0 || animateCounterRemove) {
                 if (animateCounterRemove) {
-                    counterText = String.format("%d", animateFromTabCount);
+                    counterText = org.telegram.tghub.TGHubFormat.count(animateFromTabCount, String.format("%d", animateFromTabCount));
                 } else {
-                    counterText = String.format("%d", currentTab.counter);
+                    counterText = org.telegram.tghub.TGHubFormat.count(currentTab.counter, String.format("%d", currentTab.counter)); // TGHub: "Exact numbers"
                 }
                 counterWidth = (int) Math.ceil(textCounterPaint.measureText(counterText));
                 countWidth = (int) Math.max(dp(TAB_COUNTER_HEIGHT - 10), counterWidth) + dp(10);
@@ -621,8 +621,8 @@ public class FilterTabsView extends FrameLayout {
                 animateFromCountWidth = lastCountWidth;
                 animateFromCounterWidth = lastCounterWidth;
                 if (animateFromTabCount > 0 && currentTab.counter > 0) {
-                    String oldStr = String.valueOf(animateFromTabCount);
-                    String newStr = String.valueOf(currentTab.counter);
+                    String oldStr = org.telegram.tghub.TGHubFormat.count(animateFromTabCount, String.valueOf(animateFromTabCount));
+                    String newStr = org.telegram.tghub.TGHubFormat.count(currentTab.counter, String.valueOf(currentTab.counter)); // TGHub: "Exact numbers"
 
                     if (oldStr.length() == newStr.length()) {
                         SpannableStringBuilder oldSpannableStr = new SpannableStringBuilder(oldStr);
@@ -654,7 +654,7 @@ public class FilterTabsView extends FrameLayout {
             int countWidth;
             String counterText = null;
             if (currentTab.counter > 0) {
-                counterText = String.format("%d", currentTab.counter);
+                counterText = org.telegram.tghub.TGHubFormat.count(currentTab.counter, String.format("%d", currentTab.counter)); // TGHub: "Exact numbers"
                 int counterWidth = (int) Math.ceil(textCounterPaint.measureText(counterText));
                 countWidth = Math.max(dp(TAB_COUNTER_HEIGHT - 10), counterWidth) + dp(10);
             } else {

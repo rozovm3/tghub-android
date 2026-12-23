@@ -5628,7 +5628,7 @@ public class MessageObject {
                     String date;
                     long time = ((long) messageOwner.date) * 1000;
                     if (LocaleController.getInstance().getFormatterDay() != null && LocaleController.getInstance().getFormatterYear() != null) {
-                        date = formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterYear().format(time), LocaleController.getInstance().getFormatterDay().format(time));
+                        date = formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterYear().format(time), LocaleController.getInstance().getFormatterDay(time).format(time));
                     } else {
                         date = "" + messageOwner.date;
                     }

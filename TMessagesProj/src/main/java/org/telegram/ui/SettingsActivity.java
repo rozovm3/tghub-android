@@ -1209,7 +1209,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             int counter = MessagesStorage.getInstance(account).getMainUnreadCount();
             counterView.setVisibility(counter > 0 ? View.VISIBLE : View.GONE);
-            counterView.setText(LocaleController.formatNumber(counter, ','));
+            counterView.setText(org.telegram.tghub.TGHubFormat.count(counter, LocaleController.formatNumber(counter, ','))); // TGHub: "Exact numbers"
         }
 
         @Override

@@ -474,7 +474,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         final int unreadCount = MessagesStorage.getInstance(currentAccount).getMainUnreadCount();
         if (unreadCount > 0) {
-            final String unreadCountFmt = LocaleController.formatNumber(unreadCount, ',');
+            final String unreadCountFmt = org.telegram.tghub.TGHubFormat.count(unreadCount, LocaleController.formatNumber(unreadCount, ',')); // TGHub: "Exact numbers"
             tabs[INDEX_CHATS].setCounter(unreadCountFmt, false, animated);
         } else {
             tabs[INDEX_CHATS].setCounter(null, false, animated);

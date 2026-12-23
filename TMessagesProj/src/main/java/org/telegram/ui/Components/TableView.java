@@ -363,7 +363,7 @@ public class TableView extends TableLayout implements Theme.Colorable {
     }
 
     public TableRow addRowDateTime(CharSequence title, int date) {
-        return addRow(title, LocaleController.formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterGiveawayCard().format(new Date(date * 1000L)), LocaleController.getInstance().getFormatterDay().format(new Date(date * 1000L))));
+        return addRow(title, LocaleController.formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterGiveawayCard().format(new Date(date * 1000L)), LocaleController.getInstance().getFormatterDay(date * 1000L).format(new Date(date * 1000L))));
     }
 
     public TableRow addRowLink(CharSequence title, CharSequence value, Runnable onClick) {

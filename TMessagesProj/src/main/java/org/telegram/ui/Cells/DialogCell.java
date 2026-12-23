@@ -2167,11 +2167,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         if (unreadCount > mentionCount) {
                             drawCount = true;
                             drawMention = false;
-                            countString = String.format("%d", unreadCount + mentionCount);
+                            countString = org.telegram.tghub.TGHubFormat.count(unreadCount + mentionCount, String.format("%d", unreadCount + mentionCount));
                         } else {
                             drawCount = false;
                             drawMention = true;
-                            mentionString = String.format("%d", unreadCount + mentionCount);
+                            mentionString = org.telegram.tghub.TGHubFormat.count(unreadCount + mentionCount, String.format("%d", unreadCount + mentionCount));
                         }
                     } else {
                         drawCount = false;
@@ -2185,7 +2185,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         showChecks = false;
                     } else if (unreadCount != 0) {
                         drawCount = true;
-                        countString = String.format("%d", unreadCount);
+                        countString = org.telegram.tghub.TGHubFormat.count(unreadCount, String.format("%d", unreadCount)); // TGHub: "Exact numbers"
                     } else if (markUnread) {
                         drawCount = true;
                         countString = "";
@@ -3710,8 +3710,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     countAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 }
                 if (drawCount && drawCount2 && countLayout != null) {
-                    String oldStr = String.format("%d", oldUnreadCount);
-                    String newStr = String.format("%d", unreadCount);
+                    String oldStr = org.telegram.tghub.TGHubFormat.count(oldUnreadCount, String.format("%d", oldUnreadCount));
+                    String newStr = org.telegram.tghub.TGHubFormat.count(unreadCount, String.format("%d", unreadCount)); // TGHub: "Exact numbers"
 
                     if (oldStr.length() == newStr.length()) {
                         SpannableStringBuilder oldSpannableStr = new SpannableStringBuilder(oldStr);

@@ -73,6 +73,7 @@ public class CounterView extends View {
         private final static int ANIMATION_TYPE_OUT = 1;
         private final static int ANIMATION_TYPE_REPLACE = 2;
         public boolean shortFormat;
+        public boolean tghubMoney; // TGHub: stars, not a count
         public float circleScale = 1f;
 
         int animationType = -1;
@@ -302,6 +303,9 @@ public class CounterView extends View {
         }
 
         private String getStringOfCCount(int count) {
+            if (!tghubMoney && org.telegram.tghub.TGHubFormat.exactNumbers()) { // TGHub: "Exact numbers"
+                return org.telegram.tghub.TGHubFormat.grouped(count);
+            }
             if (shortFormat) {
                 return AndroidUtilities.formatWholeNumber(count, 0);
             }

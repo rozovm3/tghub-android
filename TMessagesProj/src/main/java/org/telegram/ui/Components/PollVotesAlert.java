@@ -371,7 +371,7 @@ public class PollVotesAlert extends BottomSheet {
                 currentChat = null;
             }
 
-            timeTextView.setText(LocaleController.getInstance().getFormatterDay().format(date * 1000L));
+            timeTextView.setText(LocaleController.getInstance().getFormatterDay(date * 1000L).format(date * 1000L));
             dateTextView.setText(LocaleController.formatDate(date, true));
 
             needDivider = divider;

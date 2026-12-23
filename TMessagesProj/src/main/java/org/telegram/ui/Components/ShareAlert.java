@@ -1416,7 +1416,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                         ThemeBind.textColor(textView, Theme.key_share_icon, resourcesProvider);
                         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
                         textView.setGravity(Gravity.CENTER);
-                        textView.setText(LocaleController.formatNumber(messageObject.messageOwner.forwards, ','));
+                        textView.setText(org.telegram.tghub.TGHubFormat.count(messageObject.messageOwner.forwards, LocaleController.formatNumber(messageObject.messageOwner.forwards, ',')));
                         sharesLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, Gravity.CENTER_VERTICAL, 4, -1, 0, 0));
 
                         rightMargin = 8;
@@ -1483,7 +1483,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                         sharesCountLayout.addView(imageView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER_VERTICAL, 20, 0, 0, 0));
 
                         TextView textView = new TextView(context);
-                        textView.setText(String.format("%d", messageObject.messageOwner.forwards));
+                        textView.setText(org.telegram.tghub.TGHubFormat.count(messageObject.messageOwner.forwards, String.format("%d", messageObject.messageOwner.forwards)));
                         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
                         ThemeBind.textColor(textView, darkTheme ? Theme.key_voipgroup_listeningText : Theme.key_dialogTextBlue2, resourcesProvider);
                         textView.setGravity(Gravity.CENTER_VERTICAL);

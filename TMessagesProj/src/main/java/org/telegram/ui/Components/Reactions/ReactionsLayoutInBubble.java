@@ -939,6 +939,7 @@ public class ReactionsLayoutInBubble {
             }
 
             counterDrawable.setSize(dp(26), dp(100));
+            counterDrawable.tghubMoney = paid; // TGHub: stars are not a count
             counterDrawable.textPaint = textPaint;
             if (isTag) {
                 name = MessagesController.getInstance(currentAccount).getSavedTagName(reaction);
@@ -962,6 +963,10 @@ public class ReactionsLayoutInBubble {
             }
             counterDrawable.setType(CounterView.CounterDrawable.TYPE_CHAT_REACTIONS);
             counterDrawable.gravity = Gravity.LEFT;
+        }
+
+        private String tghubCount(String official) { // TGHub: "Exact numbers", stars as they are
+            return paid ? official : org.telegram.tghub.TGHubFormat.count(count, official);
         }
 
         private final RectF bounds = new RectF(), rect2 = new RectF();
@@ -1097,11 +1102,11 @@ public class ReactionsLayoutInBubble {
             if (scrimProgress > 0 && lastScrimProgressDirection != scrimProgressDirection) {
                 if (scrimProgressDirection) {
                     scrimPreviewCounterDrawable.setAnimationProperties(.6f, 0, 650, 1.6f, CubicBezierInterpolator.EASE_OUT_BACK);
-                    scrimPreviewCounterDrawable.setText(AndroidUtilities.formatWholeNumber(count, 0), false);
-                    scrimPreviewCounterDrawable.setText(LocaleController.formatNumber(count, ','), true);
+                    scrimPreviewCounterDrawable.setText(tghubCount(AndroidUtilities.formatWholeNumber(count, 0)), false);
+                    scrimPreviewCounterDrawable.setText(tghubCount(LocaleController.formatNumber(count, ',')), true);
                 } else {
                     scrimPreviewCounterDrawable.setAnimationProperties(.6f, 0, 320, 1.6f, CubicBezierInterpolator.EASE_OUT_QUINT);
-                    scrimPreviewCounterDrawable.setText(AndroidUtilities.formatWholeNumber(count, 0), true);
+                    scrimPreviewCounterDrawable.setText(tghubCount(AndroidUtilities.formatWholeNumber(count, 0)), true);
                 }
                 lastScrimProgressDirection = scrimProgressDirection;
             }

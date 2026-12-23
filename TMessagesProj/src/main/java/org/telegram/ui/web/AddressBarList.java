@@ -882,7 +882,7 @@ public class AddressBarList extends FrameLayout {
             }
             textView.setText(Emoji.replaceEmoji(textView.getText(), textView.getPaint().getFontMetricsInt(), false));
             subtextView.setText(Emoji.replaceEmoji(subtextView.getText(), subtextView.getPaint().getFontMetricsInt(), false));
-            timeView.setText(LocaleController.getInstance().getFormatterDay().format(entry.time));
+            timeView.setText(LocaleController.getInstance().getFormatterDay(entry.time).format(entry.time));
             checkBox.setChecked(false, false);
             textLayoutParams.rightMargin = dp(70);
             textLayout.setLayoutParams(textLayoutParams);

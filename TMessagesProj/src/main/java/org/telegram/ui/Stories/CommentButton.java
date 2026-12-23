@@ -118,7 +118,7 @@ public class CommentButton extends FrameLayout {
 
     private int lastCount;
     public void setCount(int count) {
-        countText.setText(count <= 0 ? "" : LocaleController.formatNumber(count, ','));
+        countText.setText(count <= 0 ? "" : org.telegram.tghub.TGHubFormat.count(count, LocaleController.formatNumber(count, ',')));
         if (lastCount != count) {
             animateBounce();
             lastCount = count;

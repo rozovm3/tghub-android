@@ -377,10 +377,10 @@ public class LimitPreviewView extends LinearLayout implements Theme.Colorable {
         SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder();
         spannableStringBuilder.append("d").setSpan(new ColoredImageSpan(icon), 0, 1, 0);
         spannableStringBuilder.append(" ").setSpan(new RelativeSizeSpan(0.8f), 1, 2, 0);
-        spannableStringBuilder.append(allowShort && currentValue > 1200 ? LocaleController.formatShortNumber(currentValue, null) : LocaleController.formatNumber(currentValue, ','));
+        spannableStringBuilder.append(allowShort && currentValue > 1200 ? LocaleController.formatRoundedNumber(currentValue, null) : LocaleController.formatNumber(currentValue, ','));
         final int startIndex = spannableStringBuilder.length();
         spannableStringBuilder.append(" / ");
-        spannableStringBuilder.append(allowShort && totalValue > 1200 ? LocaleController.formatShortNumber(totalValue, null) : LocaleController.formatNumber(totalValue, ','));
+        spannableStringBuilder.append(allowShort && totalValue > 1200 ? LocaleController.formatRoundedNumber(totalValue, null) : LocaleController.formatNumber(totalValue, ','));
         spannableStringBuilder.setSpan(new EllipsizeSpanAnimator.TextAlphaSpan(0xAA), startIndex, spannableStringBuilder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         spannableStringBuilder.setSpan(new RelativeSizeSpan(.65f), startIndex, spannableStringBuilder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         limitIcon.setText(spannableStringBuilder, animated);

@@ -5925,7 +5925,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                     stringBuilder.append("d  ");
                     ColoredImageSpan span = new ColoredImageSpan(R.drawable.filled_views);
                     stringBuilder.setSpan(span, stringBuilder.length() - 3, stringBuilder.length() - 2, 0);
-                    stringBuilder.append(AndroidUtilities.formatWholeNumber(storyItem.views.views_count, 0));
+                    stringBuilder.append(org.telegram.tghub.TGHubFormat.count(storyItem.views.views_count, AndroidUtilities.formatWholeNumber(storyItem.views.views_count, 0))); // TGHub: "Exact numbers"
                     selfStatusView.setText(stringBuilder);
                 } else {
                     selfStatusView.setText("");

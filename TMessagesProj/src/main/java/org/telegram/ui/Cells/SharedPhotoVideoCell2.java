@@ -340,7 +340,7 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
         this.imageReceiverFullSize.clearDecorators();
         if (isStory && messageObject.storyItem.views != null) {
             drawViews = messageObject.storyItem.views.views_count > 0;
-            viewsText.setText(AndroidUtilities.formatWholeNumber(messageObject.storyItem.views.views_count, 0), false);
+            viewsText.setText(org.telegram.tghub.TGHubFormat.count(messageObject.storyItem.views.views_count, AndroidUtilities.formatWholeNumber(messageObject.storyItem.views.views_count, 0)), false);
         } else {
             drawViews = false;
             viewsAlpha.set(0f, true);
@@ -916,7 +916,7 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
     public void updateViews() {
         if (isStory && currentMessageObject != null && currentMessageObject.storyItem != null && currentMessageObject.storyItem.views != null) {
             drawViews = currentMessageObject.storyItem.views.views_count > 0;
-            viewsText.setText(AndroidUtilities.formatWholeNumber(currentMessageObject.storyItem.views.views_count, 0), true);
+            viewsText.setText(org.telegram.tghub.TGHubFormat.count(currentMessageObject.storyItem.views.views_count, AndroidUtilities.formatWholeNumber(currentMessageObject.storyItem.views.views_count, 0)), true);
         } else {
             drawViews = false;
             viewsText.setText("", false);

@@ -215,7 +215,7 @@ public class UnreadCounterTextView extends View {
                 currentCounterString = null;
                 circleWidth = 0;
             } else {
-                currentCounterString = AndroidUtilities.formatWholeNumber(currentCounter, 0);
+                currentCounterString = org.telegram.tghub.TGHubFormat.count(currentCounter, AndroidUtilities.formatWholeNumber(currentCounter, 0)); // TGHub: "Exact numbers"
                 textWidth = (int) Math.ceil(textPaint.measureText(currentCounterString));
                 int newWidth = Math.max(AndroidUtilities.dp(20), AndroidUtilities.dp(12) + textWidth);
                 if (circleWidth != newWidth) {

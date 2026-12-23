@@ -70,7 +70,7 @@ public class StoryReactionWidgetView extends StoryMediaAreasView.AreaView {
                 if (ReactionsUtils.compare(storyViews.reactions.get(i).reaction, visibleReaction)) {
                     boolean animateText = animated && hasCounter;
                     hasCounter = storyViews.reactions.get(i).count > 0;
-                    animatedTextDrawable.setText(AndroidUtilities.formatWholeNumber(storyViews.reactions.get(i).count, 0), animateText);
+                    animatedTextDrawable.setText(org.telegram.tghub.TGHubFormat.count(storyViews.reactions.get(i).count, AndroidUtilities.formatWholeNumber(storyViews.reactions.get(i).count, 0)), animateText); // TGHub: "Exact numbers"
                     if (!animated) {
                         progressToCount.set(hasCounter ? 1f : 0, true);
                     }

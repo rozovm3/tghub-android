@@ -1330,7 +1330,7 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
                 counterText.setText(mentionString, animated);
             } else if (unread > 0) {
                 counterBackgroundColorKey = muted ? Theme.key_chats_unreadCounterMuted : Theme.key_chats_unreadCounter;
-                counterText.setText(LocaleController.formatNumber(unread, ','), animated);
+                counterText.setText(org.telegram.tghub.TGHubFormat.count(unread, LocaleController.formatNumber(unread, ',')), animated); // TGHub: "Exact numbers"
             } else {
                 counterBackgroundColorKey = Theme.key_chats_unreadCounterMuted;
                 counterText.setText("", animated);
@@ -2059,7 +2059,7 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
                 counterText.setText(mentionString, animated);
             } else if (unread > 0) {
                 counterBackgroundColorKey = muted ? Theme.key_chats_unreadCounterMuted : Theme.key_chats_unreadCounter;
-                counterText.setText(LocaleController.formatNumber(unread, ','), animated);
+                counterText.setText(org.telegram.tghub.TGHubFormat.count(unread, LocaleController.formatNumber(unread, ',')), animated); // TGHub: "Exact numbers"
             } else {
                 counterBackgroundColorKey = Theme.key_chats_unreadCounterMuted;
                 counterText.setText("", animated);

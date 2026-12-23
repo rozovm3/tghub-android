@@ -480,14 +480,14 @@ public abstract class SelfStoriesPreviewView extends View {
             spannableStringBuilder.append("d");
             spannableStringBuilder.setSpan(new ColoredImageSpan(R.drawable.msg_views), spannableStringBuilder.length() - 1, spannableStringBuilder.length(), 0);
             spannableStringBuilder.append(" ").append(
-                    AndroidUtilities.formatWholeNumber(count, 0)
+                    org.telegram.tghub.TGHubFormat.count(count, AndroidUtilities.formatWholeNumber(count, 0)) // TGHub: "Exact numbers"
             );
             if (storyViews != null && storyViews.reactions_count > 0) {
                 spannableStringBuilder.append(twoLines ? "\n" : "  ");
                 spannableStringBuilder.append("d");
                 spannableStringBuilder.setSpan(new ColoredImageSpan(R.drawable.mini_like_filled), spannableStringBuilder.length() - 1, spannableStringBuilder.length(), 0);
                 spannableStringBuilder.append(" ").append(
-                        AndroidUtilities.formatWholeNumber(storyViews.reactions_count, 0)
+                        org.telegram.tghub.TGHubFormat.count(storyViews.reactions_count, AndroidUtilities.formatWholeNumber(storyViews.reactions_count, 0))
                 );
             }
         }

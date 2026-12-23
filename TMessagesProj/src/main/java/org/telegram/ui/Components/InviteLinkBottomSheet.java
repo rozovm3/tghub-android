@@ -1453,7 +1453,7 @@ public class InviteLinkBottomSheet extends BottomSheet {
 
         tableView.addRow(
             getString(R.string.StarsParticipantSubscriptionStart),
-            LocaleController.formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterGiveawayCard().format(new Date(importer.date * 1000L)), LocaleController.getInstance().getFormatterDay().format(new Date(importer.date * 1000L)))
+            LocaleController.formatString(R.string.formatDateAtTime, LocaleController.getInstance().getFormatterGiveawayCard().format(new Date(importer.date * 1000L)), LocaleController.getInstance().getFormatterDay(importer.date * 1000L).format(new Date(importer.date * 1000L)))
         );
         final int now = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
         if (participant != null) {

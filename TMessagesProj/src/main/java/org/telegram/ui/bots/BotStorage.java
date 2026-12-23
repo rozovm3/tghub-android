@@ -533,7 +533,7 @@ public class BotStorage {
                 addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL, 62, 9, 8, 0));
 
                 textView = TextHelper.makeTextView(context, 14, Theme.key_windowBackgroundWhiteGrayText, false);
-                textView.setText(LocaleController.formatString(R.string.BotRestoreStorageCreatedAt, LocaleController.formatString(R.string.formatDateAtTime, LocaleController.formatSmallDateChat(storage.created_at / 1000L), LocaleController.getInstance().getFormatterDay().format(new Date(storage.created_at / 1000L)))));
+                textView.setText(LocaleController.formatString(R.string.BotRestoreStorageCreatedAt, LocaleController.formatString(R.string.formatDateAtTime, LocaleController.formatSmallDateChat(storage.created_at / 1000L), LocaleController.getInstance().getFormatterDay(storage.created_at / 1000L).format(new Date(storage.created_at / 1000L)))));
                 addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL, 62, 32, 8, 0));
 
                 setWillNotDraw(!(this.needDivider = divider));
