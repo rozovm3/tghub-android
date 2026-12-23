@@ -75,6 +75,7 @@ public class ChatMessageTransitionParams {
 
     float animateFromTimeXViews;
     float lastTimeXViews;
+    float tghubAnimateFromTimeXForwards, tghubLastTimeXForwards; // TGHub: "Show forward count"; 0 is "was not there"
 
     public int lastCommentsCount;
     public int lastTotalCommentWidth;
@@ -797,6 +798,7 @@ public class ChatMessageTransitionParams {
             animateTimeWidth = lastTimeWidth;
             animateFromTimeX = lastTimeX;
             animateFromTimeXViews = lastTimeXViews;
+            tghubAnimateFromTimeXForwards = tghubLastTimeXForwards; // TGHub
             animateFromTimeXReplies = lastTimeXReplies;
             animateFromTimeXPinned = lastTimeXPinned;
         }

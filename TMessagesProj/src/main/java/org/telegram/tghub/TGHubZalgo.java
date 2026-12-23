@@ -4,6 +4,8 @@ import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextUtils;
 
+import org.telegram.messenger.MessageObject;
+
 /**
  * The "zalgo" filter: at most two combining marks in a row, as the official code allows in names. Only what is drawn
  * changes. In a laid out text a surplus mark is not cut but replaced by an invisible one of the same length, so every
@@ -30,6 +32,20 @@ public final class TGHubZalgo {
             || c >= '\uFE20' && c <= '\uFE2F');
     }
 
+    /** Lies on a text the filter leaves alone; pieces cut from the text keep it. */
+    private static final class Untouched {
+    }
+
+    /** Hooks where a message's text and caption are laid out: a sponsored message is drawn as it came. */
+    public static CharSequence source(MessageObject message, CharSequence text) {
+        if (message == null || text == null || !message.isSponsored() || !isOn() || firstSurplus(text) < 0) {
+            return text;
+        }
+        final SpannableString spannable = new SpannableString(text);
+        spannable.setSpan(new Untouched(), 0, spannable.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return spannable;
+    }
+
     /** The index of the first surplus mark, or -1. */
     private static int firstSurplus(CharSequence text) {
         int run = 0;
@@ -49,7 +65,7 @@ public final class TGHubZalgo {
             return text;
         }
         final int first = firstSurplus(text);
-        if (first < 0) {
+        if (first < 0 || text instanceof Spanned && ((Spanned) text).getSpans(0, text.length(), Untouched.class).length > 0) {
             return text;
         }
         final char[] chars = new char[text.length()];

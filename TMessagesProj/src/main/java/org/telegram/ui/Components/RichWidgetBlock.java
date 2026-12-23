@@ -158,9 +158,13 @@ public final class RichWidgetBlock extends RichMessageLayout.RichBlock
         int width = (int) Math.ceil(paint.measureText(time));
         // A channel post's views, as measureTime adds them.
         if ((object.messageOwner.flags & org.telegram.tgnet.TLRPC.MESSAGE_FLAG_HAS_VIEWS) != 0 && Theme.chat_msgInViewsDrawable != null) {
-            CharSequence views = org.telegram.tghub.TGHubBubbles.viewsAndForwards(object, LocaleController.formatShortNumber(Math.max(1, object.messageOwner.views), null)); // TGHub: "Show forward count"
+            String views = LocaleController.formatShortNumber(Math.max(1, object.messageOwner.views), null);
             Drawable icon = Theme.chat_msgInViewsDrawable;
-            width += (int) Math.ceil(paint.measureText(views, 0, views.length())) + icon.getIntrinsicWidth() * (paint.getTextSize() - dp(2)) / icon.getIntrinsicHeight() + dp(10);
+            width += (int) Math.ceil(paint.measureText(views)) + icon.getIntrinsicWidth() * (paint.getTextSize() - dp(2)) / icon.getIntrinsicHeight() + dp(10);
+        }
+        final CharSequence tghubForwards = org.telegram.tghub.TGHubBubbles.forwardsText(org.telegram.tghub.TGHubBubbles.forwards(object)); // TGHub: "Show forward count"
+        if (tghubForwards != null) {
+            width += org.telegram.tghub.TGHubBubbles.forwardsWidth(tghubForwards, new android.text.TextPaint(paint)) + dp(10);
         }
         message.setSafeArea(cssCeil(timeBand()), cssCeil(timeCorner(width, object.isOutOwner())), false);
     }

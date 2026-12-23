@@ -1706,7 +1706,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     StaticLayout viewsLayout;
     private int viewsTextWidth;
-    private CharSequence currentViewsString; // TGHub: with the forward count
+    private String currentViewsString;
+    private StaticLayout tghubForwardsLayout; // TGHub: "Show forward count", left of the views
+    private CharSequence tghubForwardsString;
+    private int tghubForwardsWidth, tghubForwardsCount;
 
     StaticLayout repliesLayout;
     private int repliesTextWidth;
@@ -5715,6 +5718,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             return true;
         }
         if (lastViewsCount != currentMessageObject.messageOwner.views) {
+            return true;
+        }
+        if (tghubForwardsCount != org.telegram.tghub.TGHubBubbles.forwards(currentMessageObject)) { // TGHub
             return true;
         }
         if (lastRepliesCount != getRepliesCount()) {
@@ -12396,6 +12402,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             } else {
                 viewsLayout = null;
             }
+            tghubForwardsLayout = tghubForwardsString == null ? null : new StaticLayout(tghubForwardsString, Theme.chat_timePaint, tghubForwardsWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false); // TGHub
 
             if (currentRepliesString != null && !currentMessageObject.scheduled) {
                 repliesLayout = new StaticLayout(currentRepliesString, Theme.chat_timePaint, repliesTextWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
@@ -15779,10 +15786,16 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
         final boolean isInWelcomeMessages = delegate != null && delegate.getChatMode() == ChatActivity.MODE_WELCOME_MESSAGES;
         if ((messageObject.messageOwner.flags & TLRPC.MESSAGE_FLAG_HAS_VIEWS) != 0 && !isInWelcomeMessages) {
-            currentViewsString = org.telegram.tghub.TGHubBubbles.viewsAndForwards(messageObject, String.format("%s", LocaleController.formatShortNumber(Math.max(1, messageObject.messageOwner.views), null))); // TGHub: "Show forward count"
-            viewsTextWidth = (int) Math.ceil(Layout.getDesiredWidth(currentViewsString, Theme.chat_timePaint));
+            currentViewsString = String.format("%s", LocaleController.formatShortNumber(Math.max(1, messageObject.messageOwner.views), null));
+            viewsTextWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentViewsString));
             float drawableWidth = Theme.chat_msgInViewsDrawable.getIntrinsicWidth() * (Theme.chat_timePaint.getTextSize() - dp(2)) / Theme.chat_msgInViewsDrawable.getIntrinsicHeight();
             timeWidth += viewsTextWidth + drawableWidth + dp(10);
+        }
+        tghubForwardsCount = isInWelcomeMessages ? 0 : org.telegram.tghub.TGHubBubbles.forwards(messageObject); // TGHub: "Show forward count"
+        tghubForwardsString = org.telegram.tghub.TGHubBubbles.forwardsText(tghubForwardsCount);
+        if (tghubForwardsString != null) {
+            tghubForwardsWidth = org.telegram.tghub.TGHubBubbles.forwardsWidth(tghubForwardsString, Theme.chat_timePaint);
+            timeWidth += tghubForwardsWidth + dp(10);
         }
         if (messageObject.type == MessageObject.TYPE_EXTENDED_MEDIA_PREVIEW) {
             String str = formatString(R.string.PaymentCheckoutPay, LocaleController.getInstance().formatCurrencyString(messageObject.messageOwner.media.total_amount, messageObject.messageOwner.media.currency).toUpperCase(Locale.ROOT));
@@ -16156,7 +16169,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 currentNameString = "";
             }
             int additionalWidth = dp(currentMessageObject.isSponsored() ? -24 : 0);
-            CharSequence nameStringFinal = AndroidUtilities.removeDiacritics(currentNameString.replace('\n', ' ').replace('\u200F', ' '));
+            CharSequence nameStringFinal = currentNameString.replace('\n', ' ').replace('\u200F', ' ');
+            nameStringFinal = currentMessageObject.isSponsored() ? AndroidUtilities.tghubOfficialDiacritics(nameStringFinal.toString()) : AndroidUtilities.removeDiacritics(nameStringFinal.toString()); // TGHub: an ad's name is not filtered
             try {
                 nameStringFinal = Emoji.replaceEmoji(nameStringFinal, Theme.chat_namePaint.getFontMetricsInt(), false);
             } catch (Exception ignore) {}
@@ -21926,7 +21940,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 reactionsLayoutInBubble.draw(canvas, transitionParams.animateChangeProgress, null);
             }
 
-            if (ChatObject.isChannel(currentChat) && !currentChat.megagroup || (currentMessageObject.messageOwner.flags & TLRPC.MESSAGE_FLAG_HAS_VIEWS) != 0 || repliesLayout != null || isPinned) {
+            if (ChatObject.isChannel(currentChat) && !currentChat.megagroup || (currentMessageObject.messageOwner.flags & TLRPC.MESSAGE_FLAG_HAS_VIEWS) != 0 || tghubForwardsLayout != null /* TGHub */ || repliesLayout != null || isPinned) {
                 additionalX += this.timeWidth - timeLayout.getLineWidth(0);
                 if (reactionsLayoutInBubble.isSmall && !reactionsLayoutInBubble.isEmpty) {
                     additionalX -= reactionsLayoutInBubble.width;
@@ -21999,7 +22013,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 reactionsLayoutInBubble.setScrimProgress(0, false);
                 reactionsLayoutInBubble.draw(canvas, transitionParams.animateChangeProgress, null);
             }
-            if (ChatObject.isChannel(currentChat) && !currentChat.megagroup || (currentMessageObject.messageOwner.flags & TLRPC.MESSAGE_FLAG_HAS_VIEWS) != 0 || (repliesLayout != null || transitionParams.animateReplies) || (isPinned || transitionParams.animatePinned)) {
+            if (ChatObject.isChannel(currentChat) && !currentChat.megagroup || (currentMessageObject.messageOwner.flags & TLRPC.MESSAGE_FLAG_HAS_VIEWS) != 0 || tghubForwardsLayout != null /* TGHub */ || (repliesLayout != null || transitionParams.animateReplies) || (isPinned || transitionParams.animatePinned)) {
                 additionalX += timeWidth - timeLayout.getLineWidth(0);
                 if (reactionsLayoutInBubble.isSmall && !reactionsLayoutInBubble.isEmpty) {
                     additionalX -= reactionsLayoutInBubble.width;
@@ -22439,6 +22453,31 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 Theme.chat_timePaint.setAlpha(timeAlpha);
             }
             transitionParams.lastTimeXReplies = repliesX;
+        }
+        if (tghubForwardsLayout != null) { // TGHub: "Show forward count", placed and moved as the views are
+            float forwardsX = (transitionParams.shouldAnimateTimeX ? this.timeX : timeX) + offsetX;
+            if (!(isRoundVideo && transitionParams.animateDrawBackground) && transitionParams.shouldAnimateTimeX && transitionParams.tghubAnimateFromTimeXForwards != 0) {
+                forwardsX = lerp(transitionParams.tghubAnimateFromTimeXForwards, forwardsX, transitionParams.animateChangeProgress);
+            }
+            if (currentMessagesGroup != null && currentMessagesGroup.transitionParams.backgroundChangeBounds) {
+                forwardsX += currentMessagesGroup.transitionParams.offsetRight;
+            }
+            if (transitionParams.animateBackgroundBoundsInner) {
+                forwardsX += animationOffsetX;
+            }
+            canvas.save();
+            if (useScale) {
+                canvas.scale(scale, scale, forwardsX + tghubForwardsWidth / 2f, timeY + tghubForwardsLayout.getHeight() / 2f);
+                Theme.chat_timePaint.setAlpha((int) (timeAlpha * progress));
+            }
+            canvas.translate(forwardsX, timeY);
+            tghubForwardsLayout.draw(canvas);
+            canvas.restore();
+            Theme.chat_timePaint.setAlpha(timeAlpha);
+            offsetX += tghubForwardsWidth + dp(10);
+            transitionParams.tghubLastTimeXForwards = forwardsX;
+        } else {
+            transitionParams.tghubLastTimeXForwards = 0;
         }
         if (viewsLayout != null) {
             float viewsX = (transitionParams.shouldAnimateTimeX ? this.timeX : timeX) + offsetX;

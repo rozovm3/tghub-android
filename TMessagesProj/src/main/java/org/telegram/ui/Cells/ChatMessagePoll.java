@@ -523,7 +523,7 @@ class ChatMessagePoll {
                                 final boolean isCouterVisible = !cell.isBot && (tghubEarly || cell.pollVoted || cell.pollResultsPreview || cell.pollClosed || (hasVoteRestrictions && (!hideResults || hasResults)));
                                 button.pollButtonDrawable.setVotersVisible(isCouterVisible, prevButton != null && !messageIdChanged);
                                 button.pollButtonDrawable.setVotersCount(answer.voters, prevButton != null && !messageIdChanged);
-                                button.pollButtonDrawable.setRecentVoters(answer.recent_voters, prevButton != null && !messageIdChanged);
+                                button.pollButtonDrawable.setRecentVoters(tghubEarly ? null : answer.recent_voters /* TGHub: no photos before voting */, prevButton != null && !messageIdChanged);
 
                                 final float votersCountWidth = button.pollButtonDrawable.getVotersCountTargetWidth();
                                 button.moveTitleByCounter = isTitleRtl && titleLinesCount == 1 && (titleLastLineAvail - dp(10)) > votersCountWidth;

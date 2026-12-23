@@ -9070,7 +9070,7 @@ public class MessageObject {
             paint = Theme.chat_msgTextPaint;
         }
 
-        CharSequence text = messageText;
+        CharSequence text = org.telegram.tghub.TGHubZalgo.source(this, messageText); // TGHub: an ad's text is not filtered
         try {
             textLayoutOriginalWidth = maxWidth;
             textLayout = makeStaticLayout(text, paint, maxWidth, 1f, totalAnimatedEmojiCount >= 4 ? -1 : 0, emojiOnlyCount > 0);
@@ -9522,6 +9522,7 @@ public class MessageObject {
 
         public TextLayoutBlocks(MessageObject messageObject, @NonNull CharSequence text, TextPaint textPaint, int width) {
             this.text = text;
+            text = org.telegram.tghub.TGHubZalgo.source(messageObject, text); // TGHub: an ad's text is not filtered
             textWidth = 0;
             boolean noforwards = messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.noforwards;
             if (messageObject != null && !noforwards) {

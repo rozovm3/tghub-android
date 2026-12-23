@@ -6,8 +6,10 @@ import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.TextPaint;
 import android.text.style.ReplacementSpan;
 import android.view.View;
 
@@ -16,6 +18,7 @@ import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
@@ -78,17 +81,26 @@ public final class TGHubBubbles {
 
     // --- the forward count ---
 
-    /** Hook in {@code ChatMessageCell.measureTime}: the views and, after them, the arrow with the number of forwards. */
-    public static CharSequence viewsAndForwards(MessageObject message, String views) {
-        final int forwards = message != null && message.messageOwner != null ? message.messageOwner.forwards : 0;
-        if (forwards <= 0 || message.isSponsored() || !TGHubInterface.is(TGHubInterface.Option.FORWARD_COUNT)) {
-            return views;
+    /** Hooks in {@code ChatMessageCell}: the number to show left of the views, 0 for none. */
+    public static int forwards(MessageObject message) {
+        if (message == null || message.messageOwner == null || message.messageOwner.forwards <= 0 || message.isSponsored()) {
+            return 0;
         }
-        final SpannableStringBuilder text = new SpannableStringBuilder(views).append("  ");
-        final int icon = text.length();
-        text.append("f ");
-        text.setSpan(new ForwardsIcon(), icon, icon + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return TGHubInterface.is(TGHubInterface.Option.FORWARD_COUNT) ? message.messageOwner.forwards : 0;
+    }
+
+    /** The arrow with the number, or null. */
+    public static CharSequence forwardsText(int forwards) {
+        if (forwards <= 0) {
+            return null;
+        }
+        final SpannableStringBuilder text = new SpannableStringBuilder("f ");
+        text.setSpan(new ForwardsIcon(), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return text.append(LocaleController.formatShortNumber(forwards, null));
+    }
+
+    public static int forwardsWidth(CharSequence text, TextPaint paint) {
+        return (int) Math.ceil(Layout.getDesiredWidth(text, paint));
     }
 
     /** The arrow, as large and of the same color as the time's text. */
@@ -142,6 +154,9 @@ public final class TGHubBubbles {
         final long sender = message.getFromChatId();
         if (sender <= 0 || message.forceAvatar || message.customAvatarDrawable != null) {
             return;
+        }
+        if (ChatObject.isChannelAndNotMegaGroup(MessagesController.getInstance(message.currentAccount).getChat(-message.getDialogId()))) {
+            return; // a channel whose posts are signed by their authors
         }
         // Statuses arrive in the shared user object.
         if (!isOnline(message.currentAccount, MessagesController.getInstance(message.currentAccount).getUser(sender))) {
