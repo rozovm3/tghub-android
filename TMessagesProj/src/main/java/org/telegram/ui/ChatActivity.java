@@ -33622,6 +33622,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 scrimPopupWindowItems = new ActionBarMenuSubItem[items.size()];
+                final boolean tghubGrouped = org.telegram.tghub.TGHubMessageMenu.isGrouped(selectedObject, options); // TGHub: "Group message menu"
                 scrimPopupRedItem = null;
                 for (int a = 0, N = items.size(); a < N; a++) {
                     final Integer option = options.get(a);
@@ -33676,7 +33677,9 @@ public class ChatActivity extends BaseFragment implements
                     if (option == OPTION_REMOVE_ADS) {
                         popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
                     }
-                    popupLayout.addView(cell);
+                    if (!org.telegram.tghub.TGHubMessageMenu.inRow(tghubGrouped, option)) { // TGHub
+                        popupLayout.addView(cell);
+                    }
                     final int i = a;
                     cell.setOnClickListener(v1 -> {
                         if (selectedObject == null || i >= options.size()) {
@@ -33849,6 +33852,9 @@ public class ChatActivity extends BaseFragment implements
                             cell.setVisibility(View.GONE);
                         }
                     }
+                }
+                if (tghubGrouped) { // TGHub: "Group message menu"
+                    org.telegram.tghub.TGHubMessageMenu.addRow(popupLayout, scrimPopupWindowItems, options, icons, items, themeDelegate, this::processSelectedOption);
                 }
                 if (selectedObject != null && selectedObject.messageOwner != null && selectedObject.messageOwner.video_processing_pending) {
                     popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
@@ -35146,6 +35152,19 @@ public class ChatActivity extends BaseFragment implements
             case org.telegram.tghub.TGHubHistoryUi.OPTION_DELETE_FOR_ME:
             case org.telegram.tghub.TGHubHistoryUi.OPTION_MARK_VIEWED: { // TGHub: message history
                 org.telegram.tghub.TGHubHistoryUi.onOption(this, option, selectedObject, selectedObjectGroup);
+                break;
+            }
+            case org.telegram.tghub.TGHubMessageMenu.OPTION_COPY_PHOTO:
+            case org.telegram.tghub.TGHubMessageMenu.OPTION_SAVE:
+            case org.telegram.tghub.TGHubMessageMenu.OPTION_REPEAT:
+            case org.telegram.tghub.TGHubMessageMenu.OPTION_CLEAR:
+            case org.telegram.tghub.TGHubMessageMenu.OPTION_DETAILS: { // TGHub: "Menu items"
+                if (getMessagesController().isFrozen() && (option == org.telegram.tghub.TGHubMessageMenu.OPTION_SAVE || option == org.telegram.tghub.TGHubMessageMenu.OPTION_REPEAT)) {
+                    AccountFrozenAlert.show(currentAccount);
+                    break;
+                }
+                org.telegram.tghub.TGHubMessageMenu.onOption(this, option, selectedObject, selectedObjectGroup, messages ->
+                    AlertsCreator.ensurePaidMessageConfirmation(currentAccount, getDialogId(), messages.size(), payStars -> forwardMessages(messages, true, false, true, 0, payStars)));
                 break;
             }
             case OPTION_RETRY: {
@@ -48051,6 +48070,7 @@ public class ChatActivity extends BaseFragment implements
         if (chatMode == MODE_DEFAULT) {
             org.telegram.tghub.TGHubHistoryUi.fillMenu(primaryMessage, icons, items, options); // TGHub: message history
         }
+        org.telegram.tghub.TGHubMessageMenu.fill(this, message, groupedMessages, noforwardsOrPaidMedia, allowChatActions, icons, items, options); // TGHub: "Menu items"
     }
 
     private boolean showWelcomeMessageRevertOption(MessageObject messageObject) {

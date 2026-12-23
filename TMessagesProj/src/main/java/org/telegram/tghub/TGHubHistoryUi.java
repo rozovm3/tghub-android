@@ -85,7 +85,7 @@ public final class TGHubHistoryUi {
                 }
             }
         }
-        if (TGHubHistory.hasEdits(message)) {
+        if (TGHubHistory.hasEdits(message) && TGHubInterface.is(TGHubInterface.Option.MENU_EDIT_HISTORY)) {
             options.add(OPTION_EDIT_HISTORY);
             items.add(TGHubStrings.editHistory());
             icons.add(R.drawable.msg_recent);
