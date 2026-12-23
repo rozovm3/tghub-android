@@ -146,7 +146,7 @@ public final class TGHubStrings {
     // --- message history (docs/spec/message-history.md) ---
 
     public static String messageHistory() {
-        return pick("Сохранение сообщений", "Saving messages");
+        return pick("Сохранение сообщений", "Message saving");
     }
 
     public static String saveDeleted() {
@@ -506,7 +506,7 @@ public final class TGHubStrings {
 
     public static String messagesFooter() {
         return pick("Индикатор онлайна — точка на аватарах в группах. Метки «изменено» и «удалено» настраиваются в «Сохранении сообщений».",
-                "The online indicator is a dot on avatars in groups. The \u201cedited\u201d and \u201cdeleted\u201d marks are set in Message Saving.");
+                "The online indicator is a dot on avatars in groups. The \u201cedited\u201d and \u201cdeleted\u201d marks are set in \u201cMessage saving\u201d.");
     }
 
     public static String earlyPollResults() {

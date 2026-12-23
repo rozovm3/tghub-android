@@ -127,12 +127,16 @@ public final class TGHubFormat {
                 return;
             }
             refreshScheduled = true;
-            AndroidUtilities.runOnUIThread(() -> {
-                refreshScheduled = false;
-                if (!ApplicationLoader.mainInterfacePaused) {
-                    NotificationCenter.getInstance(UserConfig.selectedAccount).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_STATUS);
-                }
-            }, 60_000);
+            AndroidUtilities.runOnUIThread(TGHubFormat::refresh, 60_000);
         });
+    }
+
+    private static void refresh() {
+        if (ApplicationLoader.mainInterfacePaused) { // the texts are still there when the app is opened again
+            AndroidUtilities.runOnUIThread(TGHubFormat::refresh, 60_000);
+            return;
+        }
+        refreshScheduled = false;
+        NotificationCenter.getInstance(UserConfig.selectedAccount).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_STATUS);
     }
 }

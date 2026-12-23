@@ -14474,7 +14474,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();
                         String value;
                         if (org.telegram.tghub.TGHubOwnPhone.isHidden()) { // TGHub: "Hide phone number"
-                            value = org.telegram.tghub.TGHubOwnPhone.substitute(user);
+                            value = org.telegram.tghub.TGHubStrings.phoneHidden();
                         } else if (user != null && user.phone != null && user.phone.length() != 0) {
                             value = PhoneFormat.getInstance().format("+" + user.phone);
                         } else {

@@ -8,7 +8,7 @@ import org.telegram.messenger.UserConfig;
 
 /**
  * The account's TGHub data goes with the account: on logout ({@code MessagesController.performLogout}, where Telegram
- * wipes the account's own data) the TGHub settings, the "Saving messages" settings and the v1.1 marks of its user are
+ * wipes the account's own data) the TGHub settings, the "Message saving" settings and the v1.1 marks of its user are
  * erased; the message history and the chat exceptions go with {@code tghub.db} ({@link TGHubHistory#wipe}).
  */
 public final class TGHubAccount {
