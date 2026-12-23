@@ -8010,7 +8010,9 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         ThemeBind.textColor(phoneView, Theme.key_dialogTextGray3, resourcesProvider);
         phoneView.setSingleLine();
         phoneView.setEllipsize(TextUtils.TruncateAt.END);
-        if (self != null && !TextUtils.isEmpty(self.phone)) {
+        if (self != null && org.telegram.tghub.TGHubOwnPhone.isHidden()) { // TGHub: "Hide phone number"
+            phoneView.setText(org.telegram.tghub.TGHubOwnPhone.substitute(self));
+        } else if (self != null && !TextUtils.isEmpty(self.phone)) {
             phoneView.setText(PhoneFormat.getInstance().format("+" + self.phone));
         } else if (self != null && UserObject.getPublicUsername(self) != null) {
             phoneView.setText("@" + UserObject.getPublicUsername(self));

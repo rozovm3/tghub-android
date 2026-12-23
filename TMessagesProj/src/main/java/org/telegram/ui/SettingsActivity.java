@@ -528,11 +528,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         avatarView.setForUserOrChat(user, avatarDrawable);
         titleView.setText(UserObject.getUserName(user));
         final StringBuilder sb = new StringBuilder();
-        if (user != null) {
+        final boolean tghubHidden = user != null && org.telegram.tghub.TGHubOwnPhone.isHidden(); // TGHub: "Hide phone number"
+        if (tghubHidden) {
+            sb.append(org.telegram.tghub.TGHubOwnPhone.substitute(user));
+        } else if (user != null) {
             sb.append(PhoneFormat.getInstance().format("+" + user.phone));
         }
         final String username = UserObject.getPublicUsername(user);
-        if (username != null) {
+        if (username != null && !tghubHidden) {
             sb.append(" • @").append(username);
         }
         subtitleView.setText(sb);
@@ -753,7 +756,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         } else if (suggestions.contains("VALIDATE_PHONE_NUMBER") && getUserConfig().getCurrentUser() != null) {
             items.add(SuggestionCell.Factory.of(
-                formatString(R.string.CheckPhoneNumber, PhoneFormat.getInstance().format("+" + getUserConfig().getCurrentUser().phone)),
+                formatString(R.string.CheckPhoneNumber, org.telegram.tghub.TGHubOwnPhone.forCheck(getUserConfig().getCurrentUser().phone)),
                 replaceSingleTag(getString(R.string.CheckPhoneNumberInfo), () -> {
                     Browser.openUrl(getContext(), getString(R.string.CheckPhoneNumberLearnMoreUrl));
                 }),
