@@ -1,6 +1,7 @@
 package org.telegram.tghub;
 
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
 
 import java.util.Locale;
 
@@ -36,7 +37,7 @@ public final class TGHubStrings {
     }
 
     public static String tghubInfo() {
-        return pick("Режим призрака, иконка приложения", "Ghost Mode, app icon");
+        return pick("Режим призрака, внешний вид, поведение", "Ghost Mode, appearance, behavior");
     }
 
     public static String ghostMode() {
@@ -439,5 +440,305 @@ public final class TGHubStrings {
 
     public static String clearDeletedShort() {
         return pick("Очистить удалённые", "Clear deleted");
+    }
+
+    // --- interface settings (docs/spec/interface.md, "Тексты") ---
+
+    public static String perAccountFooter() {
+        return pick("Свои у каждого аккаунта.", "Separate for each account.");
+    }
+
+    public static String wholeAppFooter() {
+        return pick("Общие для всех аккаунтов.", "Shared by all accounts.");
+    }
+
+    public static String appearance() {
+        return pick("Внешний вид", "Appearance");
+    }
+
+    public static String behavior() {
+        return pick("Поведение", "Behavior");
+    }
+
+    public static String sectionMessages() {
+        return pick("Сообщения", "Messages");
+    }
+
+    public static String sectionTimeAndNumbers() {
+        return pick("Время и числа", "Time and numbers");
+    }
+
+    public static String sectionProfile() {
+        return pick("Профиль", "Profile");
+    }
+
+    public static String sectionMessageMenu() {
+        return pick("Меню сообщения", "Message menu");
+    }
+
+    public static String archive() {
+        return pick("Архив", "Archive");
+    }
+
+    public static String sectionNotifications() {
+        return pick("Уведомления и вибрация", "Notifications and vibration");
+    }
+
+    public static String sectionTranslation() {
+        return pick("Перевод", "Translation");
+    }
+
+    public static String noTails() {
+        return pick("Убрать хвост у сообщений", "Remove message tails");
+    }
+
+    public static String hideShareButton() {
+        return pick("Скрыть боковую кнопку «Поделиться»", "Hide side Share button");
+    }
+
+    public static String forwardCount() {
+        return pick("Показывать число пересылок", "Show forward count");
+    }
+
+    public static String onlineDot() {
+        return pick("Показывать индикатор онлайна", "Show online indicator");
+    }
+
+    public static String messagesFooter() {
+        return pick("Индикатор онлайна — точка на аватарах в группах. Метки «изменено» и «удалено» настраиваются в «Сохранении сообщений».",
+                "The online indicator is a dot on avatars in groups. The \u201cedited\u201d and \u201cdeleted\u201d marks are set in Message Saving.");
+    }
+
+    public static String earlyPollResults() {
+        return pick("Итоги до голосования", "Results before voting");
+    }
+
+    public static String earlyPollResultsInfo() {
+        return pick("Голоса у каждого варианта опроса, пока вы не проголосовали", "Votes for each poll option before you vote");
+    }
+
+    public static String zalgoFilter() {
+        return pick("Фильтр «zalgo»", "\u201cZalgo\u201d filter");
+    }
+
+    public static String zalgoFilterInfo() {
+        return pick("Убирает значки, которые наползают на соседние строки", "Removes marks that spill over other lines");
+    }
+
+    public static String seconds() {
+        return pick("Время с секундами", "Time with seconds");
+    }
+
+    public static String secondsInfo() {
+        return "12:34 → 12:34:56";
+    }
+
+    public static String exactNumbers() {
+        return pick("Числа без округления", "Exact numbers");
+    }
+
+    public static String exactNumbersInfo() {
+        return pick("1,2K → 1 234", "1.2K → 1,234");
+    }
+
+    public static String relativeLastSeen() {
+        return pick("Относительное время онлайна", "Relative last seen");
+    }
+
+    public static String relativeLastSeenInfo(boolean on) {
+        return on
+            ? pick("был(а) 5 минут назад", "last seen 5 minutes ago")
+            : pick("был(а) в 12:34:56", "last seen at 12:34:56");
+    }
+
+    public static String showIdAndDc() {
+        return pick("Показывать ID и DC", "Show ID and DC");
+    }
+
+    public static String idMode(int mode) {
+        switch (mode) {
+            case TGHubInterface.ID_HIDDEN:
+                return pick("Не показывать", "Don't show");
+            case TGHubInterface.ID_BOT_API:
+                return "Bot API";
+            case TGHubInterface.ID_TELEGRAM_API:
+            default:
+                return "Telegram API";
+        }
+    }
+
+    public static String hidePhone() {
+        return pick("Скрыть номер телефона", "Hide phone number");
+    }
+
+    public static String phoneHidden() {
+        return pick("Номер скрыт", "Number hidden");
+    }
+
+    public static String profileFooter() {
+        return pick("Bot API добавляет минус для групп и −100 для супергрупп и каналов. Номер скрывается только на этом устройстве. Кто его видит, задаётся в разделе «Конфиденциальность».",
+                "Bot API adds a minus sign for groups and −100 for supergroups and channels. The number is hidden on this device only. Who can see it is set in Privacy.");
+    }
+
+    public static String menuItems() {
+        return pick("Пункты меню", "Menu items");
+    }
+
+    public static String menuItem(TGHubInterface.Option option) {
+        switch (option) {
+            case MENU_COPY_PHOTO:
+                return pick("Копировать фото", "Copy Photo");
+            case MENU_SAVE:
+                return pick("Сохранить в Избранное", "Save to Saved Messages");
+            case MENU_REPEAT:
+                return pick("Повторить", "Repeat");
+            case MENU_CLEAR:
+                return pick("Очистить", "Clear");
+            case MENU_EDIT_HISTORY:
+                return editHistory();
+            case MENU_REPORT:
+                return pick("Пожаловаться", "Report");
+            case MENU_DETAILS:
+            default:
+                return pick("Подробности", "Details");
+        }
+    }
+
+    public static String groupMenu() {
+        return pick("Группировать меню сообщения", "Group message menu");
+    }
+
+    public static String messageMenuFooter() {
+        return pick("Группировка собирает основные действия в ряд значков внизу меню.", "Grouping puts the main actions in a row of icons at the bottom of the menu.");
+    }
+
+    public static String hideArchive() {
+        return pick("Скрыть архив из списка чатов", "Hide archive from chat list");
+    }
+
+    public static String archiveOnPull() {
+        return pick("Открывать архив при вытягивании", "Open archive on pull");
+    }
+
+    public static String noUnarchiveSwipe() {
+        return pick("Отключить жест «Вернуть»", "Disable \u201cUnarchive\u201d swipe");
+    }
+
+    public static String archiveFooter() {
+        return pick("Скрытый архив открывается из меню ⋮ списка чатов. Свайп влево не будет возвращать чаты из архива.",
+                "A hidden archive opens from the ⋮ menu of the chat list. Swiping left will not unarchive chats.");
+    }
+
+    public static String instantNotifications() {
+        return pick("Уведомления без задержки", "Notifications without delay");
+    }
+
+    public static String instantNotificationsInfo() {
+        return pick("Могут прийти, даже если вы читаете чат на другом устройстве", "May arrive even if you are reading the chat on another device");
+    }
+
+    public static String vibration() {
+        return pick("Вибрация в приложении", "In-app vibration");
+    }
+
+    public static String translateTo() {
+        return pick("Целевой язык", "Translate to");
+    }
+
+    public static String appLanguage() {
+        return pick("Язык приложения", "App language");
+    }
+
+    public static String translationSettings() {
+        return pick("Настройки перевода", "Translation settings");
+    }
+
+    public static String photoCopied() {
+        return pick("Фото скопировано", "Photo copied");
+    }
+
+    // The details window
+
+    public static String messageId() {
+        return pick("ID сообщения", "Message ID");
+    }
+
+    public static String sent() {
+        return pick("Отправлено", "Sent");
+    }
+
+    public static String edited() {
+        return pick("Изменено", "Edited");
+    }
+
+    public static String forwardedOriginalDate() {
+        return pick("Переслано, исходная дата", "Forwarded, original date");
+    }
+
+    public static String senderId() {
+        return pick("ID отправителя", "Sender ID");
+    }
+
+    public static String chatId() {
+        return pick("ID чата", "Chat ID");
+    }
+
+    public static String views() {
+        return pick("Просмотры", "Views");
+    }
+
+    public static String forwards() {
+        return pick("Пересылки", "Forwards");
+    }
+
+    public static String file() {
+        return pick("Файл", "File");
+    }
+
+    public static String fileSize() {
+        return pick("Размер", "Size");
+    }
+
+    public static String fileDc() {
+        return pick("DC файла", "File DC");
+    }
+
+    // Last seen: Russian and English of our own, another language of the official words
+
+    private static boolean isRussianOrEnglish() {
+        final Locale locale = LocaleController.getInstance().getCurrentLocale();
+        return isRussian() || locale == null || "en".equalsIgnoreCase(locale.getLanguage());
+    }
+
+    private static String russianPlural(int count, String one, String few, String many) {
+        final int tens = count % 100;
+        final int units = count % 10;
+        if (units == 1 && tens != 11) {
+            return one;
+        }
+        return units >= 2 && units <= 4 && (tens < 12 || tens > 14) ? few : many;
+    }
+
+    public static String lastSeenJustNow() {
+        if (!isRussianOrEnglish()) {
+            return LocaleController.formatString(R.string.LastSeenFormatted, LocaleController.getString(R.string.LessMinuteAgo));
+        }
+        return pick("был(а) только что", "last seen just now");
+    }
+
+    public static String lastSeenMinutesAgo(int minutes) {
+        if (!isRussianOrEnglish()) {
+            return LocaleController.formatString(R.string.LastSeenFormatted, LocaleController.formatPluralString("MinutesAgo", minutes));
+        }
+        return pick("был(а) " + minutes + " " + russianPlural(minutes, "минуту", "минуты", "минут") + " назад",
+                "last seen " + minutes + (minutes == 1 ? " minute ago" : " minutes ago"));
+    }
+
+    public static String lastSeenHoursAgo(int hours) {
+        if (!isRussianOrEnglish()) {
+            return LocaleController.formatString(R.string.LastSeenFormatted, LocaleController.formatPluralString("HoursAgo", hours));
+        }
+        return pick("был(а) " + hours + " " + russianPlural(hours, "час", "часа", "часов") + " назад",
+                "last seen " + hours + (hours == 1 ? " hour ago" : " hours ago"));
     }
 }
