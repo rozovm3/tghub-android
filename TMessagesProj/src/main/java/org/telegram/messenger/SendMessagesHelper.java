@@ -2247,6 +2247,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (messages == null || messages.isEmpty()) {
             return 0;
         }
+        final ArrayList<MessageObject> tghubLeft = org.telegram.tghub.TGHubHistory.withoutDeleted(messages);
+        if (tghubLeft.size() != messages.size()) { // TGHub: message history, an album's deleted parts kept here are not on the server
+            return sendMessage(tghubLeft, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
+        }
         { // TGHub: Ghost Mode, "Send without sound" and "Use scheduled messages" for forwarded messages
             final boolean tghubNotify = org.telegram.tghub.TGHubGhostActions.forwardNotify(currentAccount, peer, notify);
             final int tghubScheduleDate = org.telegram.tghub.TGHubGhostActions.forwardScheduleDate(currentAccount, peer, scheduleDate, payStars);

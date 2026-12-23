@@ -17,11 +17,13 @@ import androidx.core.content.FileProvider;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
@@ -133,24 +135,90 @@ public final class TGHubMessageMenu {
         if (is(TGHubInterface.Option.MENU_SAVE) && canForward && message.getDialogId() != UserConfig.getInstance(message.currentAccount).getClientUserId()) {
             insert(place(options, ChatActivity.OPTION_FORWARD), OPTION_SAVE, R.drawable.msg_saved, TGHubInterface.Option.MENU_SAVE, icons, items, options);
         }
-        final int[] last = {ChatActivity.OPTION_REPORT_CHAT, ChatActivity.OPTION_DELETE, TGHubHistoryUi.OPTION_EDIT_HISTORY, TGHubHistoryUi.OPTION_DELETE_FOR_ME};
-        if (is(TGHubInterface.Option.MENU_REPEAT) && mode == ChatActivity.MODE_DEFAULT && canForward && canWrite
+        // Together, in the spec's order, before "Report" and "Delete": each is put right before these.
+        final int[] last = {ChatActivity.OPTION_REPORT_CHAT, ChatActivity.OPTION_DELETE, TGHubHistoryUi.OPTION_DELETE_FOR_ME};
+        if (is(TGHubInterface.Option.MENU_REPEAT) && mode == ChatActivity.MODE_DEFAULT && canForward && canWrite && canWriteInTopic(chat, message)
             && (chat.getCurrentChat() == null || SendMessagesHelper.canSendMessageToChat(chat.getCurrentChat(), message) == 0)) {
             insert(place(options, 0, last), OPTION_REPEAT, R.drawable.msg_retry, TGHubInterface.Option.MENU_REPEAT, icons, items, options);
         }
-        if (is(TGHubInterface.Option.MENU_CLEAR) && !TGHubHistory.isDeleted(message) && !TGHubHistory.closesForwarding(message)
+        if (is(TGHubInterface.Option.MENU_CLEAR) && !isKept(message)
             && !message.isSending() && !message.isEditing() && !downloadedFiles(message, group).isEmpty()) {
             insert(place(options, 0, last), OPTION_CLEAR, R.drawable.msg_clear, TGHubInterface.Option.MENU_CLEAR, icons, items, options);
         }
-        if (is(TGHubInterface.Option.MENU_DETAILS) && message.getId() > 0 || is(TGHubInterface.Option.MENU_DETAILS) && secret) {
-            insert(place(options, TGHubHistoryUi.OPTION_EDIT_HISTORY, ChatActivity.OPTION_DELETE, TGHubHistoryUi.OPTION_DELETE_FOR_ME),
-                OPTION_DETAILS, R.drawable.msg_info, TGHubInterface.Option.MENU_DETAILS, icons, items, options);
+        final int history = options.indexOf(TGHubHistoryUi.OPTION_EDIT_HISTORY);
+        if (history >= 0) { // the message history adds it at the end
+            final CharSequence title = items.remove(history);
+            final Integer icon = icons.remove(history);
+            options.remove(history);
+            final int index = place(options, 0, last);
+            options.add(index, TGHubHistoryUi.OPTION_EDIT_HISTORY);
+            items.add(index, title);
+            icons.add(index, icon);
         }
+        if (is(TGHubInterface.Option.MENU_DETAILS) && (message.getId() > 0 || secret)) {
+            insert(place(options, 0, last), OPTION_DETAILS, R.drawable.msg_info, TGHubInterface.Option.MENU_DETAILS, icons, items, options);
+        }
+    }
+
+    // --- the message's own topic ---
+
+    /** The topic of a message in a forum, which may be opened as one list; 0 when there is none. */
+    private static long topicOf(ChatActivity chat, MessageObject message) {
+        return ChatObject.isForum(chat.getCurrentChat()) || UserObject.isBotForum(chat.getCurrentUser()) ? Math.max(0, message.getTopicId()) : 0;
+    }
+
+    private static boolean canWriteInTopic(ChatActivity chat, MessageObject message) {
+        final long topicId = ChatObject.isForum(chat.getCurrentChat()) ? topicOf(chat, message) : 0;
+        final TLRPC.TL_forumTopic topic = topicId == 0 ? null : MessagesController.getInstance(message.currentAccount).getTopicsController().findTopic(-message.getDialogId(), topicId);
+        return topic == null || !topic.closed || ChatObject.canManageTopic(message.currentAccount, chat.getCurrentChat(), topic);
+    }
+
+    /** Where "Repeat" sends: the opened topic or comments, else the message's own topic; null for a chat without them and for "General". */
+    public static MessageObject repeatThread(ChatActivity chat, MessageObject message) {
+        final long topicId = topicOf(chat, message);
+        if (chat.getThreadMessage() != null || topicId == 0 || topicId == 1 && chat.getCurrentChat() != null) {
+            return chat.getThreadMessage();
+        }
+        final TLRPC.TL_forumTopic topic = MessagesController.getInstance(message.currentAccount).getTopicsController().findTopic(-message.getDialogId(), topicId);
+        TLRPC.Message start = topic != null ? topic.topicStartMessage : null;
+        if (start == null) { // only the topic's number matters for sending
+            start = new TLRPC.TL_message();
+            start.message = "";
+            start.id = (int) topicId;
+            start.peer_id = message.messageOwner.peer_id;
+            start.action = new TLRPC.TL_messageActionTopicCreate();
+            start.action.title = "";
+        }
+        final MessageObject thread = new MessageObject(message.currentAccount, start, false, false);
+        thread.isTopicMainMessage = true;
+        return thread;
+    }
+
+    /** The same for a channel's direct messages, opened by its admin as one list: the person written to. */
+    public static long repeatMonoForumPeer(ChatActivity chat, MessageObject message) {
+        final long opened = chat.getSendMonoForumPeerId();
+        if (opened == 0 && ChatObject.isMonoForum(chat.getCurrentChat()) && ChatObject.canManageMonoForum(message.currentAccount, chat.getCurrentChat())) {
+            return message.getMonoForumTopicId();
+        }
+        return opened;
+    }
+
+    /** Deleted or disappeared for others and kept here: the file cannot be downloaded again, the server does not forward it. In an album, part by part. */
+    private static boolean isKept(MessageObject message) {
+        return TGHubHistory.isDeleted(message) || TGHubHistory.closesForwarding(message);
     }
 
     /** Hook in {@code ChatActivity.processSelectedOption}; `repeat` sends messages to this chat once more, through its own checks. */
     public static void onOption(ChatActivity chat, int option, MessageObject message, MessageObject.GroupedMessages group, Repeat repeat) {
-        final ArrayList<MessageObject> messages = new ArrayList<>(group != null ? group.messages : Collections.singletonList(message));
+        final ArrayList<MessageObject> messages = new ArrayList<>();
+        for (MessageObject object : group != null ? group.messages : Collections.singletonList(message)) {
+            if (!isKept(object)) {
+                messages.add(object);
+            }
+        }
+        if (messages.isEmpty() && (option == OPTION_SAVE || option == OPTION_REPEAT || option == OPTION_CLEAR)) {
+            return;
+        }
         switch (option) {
             case OPTION_COPY_PHOTO:
                 copyPhoto(chat, message);
@@ -181,7 +249,7 @@ public final class TGHubMessageMenu {
     // --- "Копировать фото" ---
 
     private static File photoFile(MessageObject message) {
-        if (message.type != MessageObject.TYPE_PHOTO || message.needDrawBluredPreview()) {
+        if (message.type != MessageObject.TYPE_PHOTO || message.needDrawBluredPreview() || isKept(message)) {
             return null;
         }
         if (!TextUtils.isEmpty(message.messageOwner.attachPath)) {
@@ -236,17 +304,22 @@ public final class TGHubMessageMenu {
         final LinkedHashSet<File> files = new LinkedHashSet<>();
         for (MessageObject object : messages) {
             final TLRPC.Message owner = object.messageOwner;
-            if (owner == null) {
+            final TLRPC.MessageMedia media = owner == null ? null : MessageObject.getMedia(owner);
+            if (media == null || media instanceof TLRPC.TL_messageMediaWebPage || object.isAnyKindOfSticker() || isKept(object)) {
                 continue;
             }
             final FileLoader loader = FileLoader.getInstance(object.currentAccount);
             files.add(loader.getPathToMessage(owner));
             files.add(loader.getPathToMessage(owner, true, true));
             if (!TextUtils.isEmpty(owner.attachPath)) {
-                files.add(new File(owner.attachPath));
+                final File sent = new File(owner.attachPath);
+                if (sent.getParentFile() != null && sent.getParentFile().equals(FileLoader.checkDirectory(FileLoader.MEDIA_DIR_CACHE))) {
+                    files.add(sent); // a copy the app made for sending
+                } else {
+                    files.remove(sent); // the sent original, even if it lies among the downloads
+                }
             }
-            final TLRPC.MessageMedia media = MessageObject.getMedia(owner);
-            if (media != null && media.alt_documents != null) { // the video's other qualities
+            if (media.alt_documents != null) { // the video's other qualities
                 for (TLRPC.Document document : media.alt_documents) {
                     files.add(loader.getPathToAttach(document));
                 }
@@ -299,9 +372,10 @@ public final class TGHubMessageMenu {
         return -1;
     }
 
-    /** Hook before the menu's items are made. */
+    /** Hook before the menu's items are made. Never for a kept deleted message: most of the row would be dead. */
     public static boolean isGrouped(MessageObject message, ArrayList<Integer> options) {
-        if (message == null || message.isSponsored() || options.size() <= LONG_MENU || options.contains(ChatActivity.OPTION_WELCOME_REVERT) || !is(TGHubInterface.Option.GROUP_MENU)) {
+        if (message == null || message.isSponsored() || options.size() <= LONG_MENU || options.contains(ChatActivity.OPTION_WELCOME_REVERT)
+            || options.contains(TGHubHistoryUi.OPTION_DELETE_FOR_ME) || TGHubHistory.isDeleted(message) || !is(TGHubInterface.Option.GROUP_MENU)) {
             return false;
         }
         for (int option : ROW_OPTIONS) {

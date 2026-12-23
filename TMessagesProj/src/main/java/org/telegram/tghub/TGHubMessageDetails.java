@@ -14,7 +14,6 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -76,8 +75,8 @@ public final class TGHubMessageDetails {
         }
     }
 
-    private void file(TLObject attach, String name, long size, int dc) {
-        row(TGHubStrings.file(), TextUtils.isEmpty(name) ? FileLoader.getAttachFileName(attach) : name);
+    private void file(String name, long size, int dc) {
+        row(TGHubStrings.file(), name);
         row(TGHubStrings.fileSize(), size > 0 ? AndroidUtilities.formatFileSize(size) : null);
         row(TGHubStrings.fileDc(), dc > 0 ? "DC " + dc : null);
     }
@@ -95,12 +94,14 @@ public final class TGHubMessageDetails {
         details.row(TGHubStrings.edited(), owner.edit_hide ? null : date(owner.edit_date));
         details.row(TGHubStrings.forwardedOriginalDate(), owner.fwd_from != null ? date(owner.fwd_from.date) : null);
 
-        // A private chat's messages may come without the sender; a channel's post has none.
+        // A private chat's messages may come without the sender, and the official code then puts the chat's peer there.
         final boolean secret = chat.isSecretChat();
         final TLRPC.User user = chat.getCurrentUser();
         String sender = TGHubPeerId.of(owner.from_id);
-        if (sender == null && user != null) {
-            sender = Long.toString(message.isOut() ? UserConfig.getInstance(message.currentAccount).getClientUserId() : user.id);
+        if (user != null && message.isOut()) {
+            sender = Long.toString(UserConfig.getInstance(message.currentAccount).getClientUserId());
+        } else if (user != null && sender == null) {
+            sender = Long.toString(user.id);
         }
         details.row(TGHubStrings.senderId(), sender);
         details.row(TGHubStrings.chatId(), secret || message.getDialogId() > 0 ? user != null ? Long.toString(user.id) : null : TGHubPeerId.of(owner.peer_id));
@@ -108,15 +109,13 @@ public final class TGHubMessageDetails {
         details.count(TGHubStrings.views(), owner.views);
         details.count(TGHubStrings.forwards(), owner.forwards);
 
-        final TLRPC.Document document = message.getDocument();
-        if (document != null) {
-            details.file(document, FileLoader.getDocumentFileName(document), document.size, document.dc_id);
-        } else {
-            final TLRPC.MessageMedia media = MessageObject.getMedia(owner);
-            final TLRPC.Photo photo = media == null ? null : media.photo != null ? media.photo : media.webpage != null ? media.webpage.photo : null;
-            final TLRPC.PhotoSize size = photo == null ? null : FileLoader.getClosestPhotoSizeWithSize(photo.sizes, AndroidUtilities.getPhotoSize(true), false, null, true);
+        final TLRPC.MessageMedia media = MessageObject.getMedia(owner); // not a link preview's file
+        if (media != null && media.document != null) {
+            details.file(FileLoader.getDocumentFileName(media.document), media.document.size, media.document.dc_id);
+        } else if (media != null && media.photo != null) {
+            final TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(media.photo.sizes, AndroidUtilities.getPhotoSize(true), false, null, true);
             if (size != null) {
-                details.file(size, null, size.size, photo.dc_id);
+                details.file(null, size.size, media.photo.dc_id);
             }
         }
 

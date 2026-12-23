@@ -116,6 +116,20 @@ public final class TGHubHistory {
         return state != null && state.deleted.contains(message.getId());
     }
 
+    /** The messages the server still has: the same list when none of them is a kept deleted one. */
+    public static ArrayList<MessageObject> withoutDeleted(ArrayList<MessageObject> messages) {
+        ArrayList<MessageObject> left = messages;
+        for (MessageObject message : messages) {
+            if (isDeleted(message)) {
+                if (left == messages) {
+                    left = new ArrayList<>(messages);
+                }
+                left.remove(message);
+            }
+        }
+        return left;
+    }
+
     /** Whether this message is a self-destructing medium kept after it would have disappeared. */
     public static boolean isBurned(MessageObject message) {
         if (message == null || message.getId() == 0) {

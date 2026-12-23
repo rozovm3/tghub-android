@@ -15182,6 +15182,10 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void forwardMessages(ArrayList<MessageObject> arrayList, boolean fromMyName, boolean hideCaption, boolean notify, int scheduleDate, long payStars) {
+        forwardMessages(arrayList, fromMyName, hideCaption, notify, scheduleDate, payStars, getThreadMessage(), getSendMonoForumPeerId());
+    }
+
+    private void forwardMessages(ArrayList<MessageObject> arrayList, boolean fromMyName, boolean hideCaption, boolean notify, int scheduleDate, long payStars, MessageObject tghubThread, long tghubMonoForumPeerId) { // TGHub: "Repeat" sends to the message's own topic
         if (arrayList == null || arrayList.isEmpty()) {
             return;
         }
@@ -15194,7 +15198,7 @@ public class ChatActivity extends BaseFragment implements
                 chatAdapter.checkRemoveBotForumRowsStartThreadRow(true);
             }
         }
-        int result = getSendMessagesHelper().sendMessage(arrayList, dialog_id, fromMyName, hideCaption, notify, scheduleDate, 0, getThreadMessage(), -1, payStars, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+        int result = getSendMessagesHelper().sendMessage(arrayList, dialog_id, fromMyName, hideCaption, notify, scheduleDate, 0, tghubThread, -1, payStars, tghubMonoForumPeerId, getSendMessageSuggestionParams());
         AlertsCreator.showSendMediaAlert(result, this, themeDelegate);
         if (result != 0) {
             AndroidUtilities.runOnUIThread(() -> {
@@ -35164,7 +35168,8 @@ public class ChatActivity extends BaseFragment implements
                     break;
                 }
                 org.telegram.tghub.TGHubMessageMenu.onOption(this, option, selectedObject, selectedObjectGroup, messages ->
-                    AlertsCreator.ensurePaidMessageConfirmation(currentAccount, getDialogId(), messages.size(), payStars -> forwardMessages(messages, true, false, true, 0, payStars)));
+                    AlertsCreator.ensurePaidMessageConfirmation(currentAccount, getDialogId(), messages.size(), payStars ->
+                        forwardMessages(messages, true, false, true, 0, payStars, org.telegram.tghub.TGHubMessageMenu.repeatThread(this, messages.get(0)), org.telegram.tghub.TGHubMessageMenu.repeatMonoForumPeer(this, messages.get(0)))));
                 break;
             }
             case OPTION_RETRY: {
