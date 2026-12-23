@@ -7802,7 +7802,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean hasHiddenArchive() {
-        return SharedConfig.archiveHidden && dialogs_dict.get(DialogObject.makeFolderDialogId(1)) != null;
+        return SharedConfig.archiveHidden && !org.telegram.tghub.TGHubArchive.isHidden() /* TGHub */ && dialogs_dict.get(DialogObject.makeFolderDialogId(1)) != null;
     }
 
 

@@ -3464,7 +3464,7 @@ public class NotificationsController extends BaseController implements Notificat
             }
             notificationDelayWakelock.acquire(10000);
             notificationsQueue.cancelRunnable(notificationDelayRunnable);
-            notificationsQueue.postRunnable(notificationDelayRunnable, (onlineReason ? 3 * 1000 : 1000));
+            notificationsQueue.postRunnable(notificationDelayRunnable, org.telegram.tghub.TGHubInterface.is(org.telegram.tghub.TGHubInterface.Option.INSTANT_NOTIFICATIONS) ? 0 : (onlineReason ? 3 * 1000 : 1000)); // TGHub: "Notifications without delay"
         } catch (Exception e) {
             FileLog.e(e);
             showOrUpdateNotification(notifyCheck);
