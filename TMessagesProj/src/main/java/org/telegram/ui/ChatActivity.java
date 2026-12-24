@@ -38460,6 +38460,7 @@ public class ChatActivity extends BaseFragment implements
         if (messageObject == null || !messageObject.isSponsored()) {
             return;
         }
+        org.telegram.tghub.TGHubSync.onAd(messageObject.sponsoredUrl, messageObject.getEntities()); // TGHub: no link of an ad is one of Sync
         TLRPC.TL_messages_clickSponsoredMessage req = new TLRPC.TL_messages_clickSponsoredMessage();
         req.random_id = messageObject.sponsoredId;
         req.media = media;
@@ -38469,6 +38470,9 @@ public class ChatActivity extends BaseFragment implements
 
     private void didPressMessageUrl(CharacterStyle url, boolean longPress, MessageObject messageObject, ChatMessageCell cell) {
         if (url == null || getParentActivity() == null) {
+            return;
+        }
+        if (url instanceof URLSpan && (messageObject == null || !messageObject.isSponsored()) && org.telegram.tghub.TGHubSync.onLink(currentAccount, ((URLSpan) url).getURL())) { // TGHub: Sync
             return;
         }
         boolean noforwards = isPeerNoForwards() || (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.noforwards);

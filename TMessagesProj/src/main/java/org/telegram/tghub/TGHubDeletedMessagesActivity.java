@@ -5,13 +5,11 @@ import android.view.View;
 import android.widget.EditText;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
-import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
@@ -146,23 +144,16 @@ public class TGHubDeletedMessagesActivity extends UniversalFragment {
             return false;
         }
         final int mid = saved.get(index).mid;
-        final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(TGHubStrings.deleteForMe());
-        builder.setMessage(TGHubStrings.deleteForMeConfirm());
-        builder.setPositiveButton(TGHubStrings.delete(), (dialog, which) -> {
+        TGHubSyncUi.confirmErase(this, TGHubStrings.deleteForMe(), TGHubStrings.deleteForMeConfirm(), everywhere -> {
             final ArrayList<Integer> ids = new ArrayList<>();
             ids.add(mid);
             if (chat != null) {
-                TGHubHistoryUi.removeFromChat(chat, dialogId, ids);
+                TGHubHistoryUi.removeFromChat(chat, dialogId, ids, everywhere);
             } else {
-                TGHubHistory.removeForMe(currentAccount, dialogId, ids);
+                TGHubHistory.removeForMe(currentAccount, dialogId, ids, everywhere);
             }
             MessagesStorage.getInstance(currentAccount).getStorageQueue().postRunnable(() -> AndroidUtilities.runOnUIThread(this::load));
         });
-        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-        final AlertDialog dialog = builder.create();
-        showDialog(dialog);
-        dialog.redPositive();
         return true;
     }
 
@@ -170,24 +161,9 @@ public class TGHubDeletedMessagesActivity extends UniversalFragment {
         if (getParentActivity() == null || saved == null) {
             return;
         }
-        final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(TGHubStrings.clearDeletedInChat());
-        builder.setMessage(TGHubStrings.clearDeletedInChatConfirm());
-        builder.setPositiveButton(TGHubStrings.delete(), (dialog, which) -> {
-            final ArrayList<Integer> ids = new ArrayList<>();
-            for (TGHubHistoryStore.Saved item : saved) {
-                ids.add(item.mid);
-            }
-            if (chat != null) {
-                TGHubHistoryUi.removeFromChat(chat, dialogId, ids);
-            } else {
-                TGHubHistory.removeForMe(currentAccount, dialogId, ids);
-            }
+        TGHubSyncUi.confirmErase(this, TGHubStrings.clearDeletedInChat(), TGHubStrings.clearDeletedInChatConfirm(), everywhere -> {
+            TGHubHistoryUi.clearDeleted(currentAccount, chat, dialogId, everywhere);
             MessagesStorage.getInstance(currentAccount).getStorageQueue().postRunnable(() -> AndroidUtilities.runOnUIThread(this::load));
         });
-        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-        final AlertDialog dialog = builder.create();
-        showDialog(dialog);
-        dialog.redPositive();
     }
 }

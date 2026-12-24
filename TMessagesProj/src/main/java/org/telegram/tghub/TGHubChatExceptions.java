@@ -62,6 +62,7 @@ public final class TGHubChatExceptions {
         }
         final Map<Long, int[]> map = map(account);
         final int[] current = map.get(dialogId);
+        TGHubSync.onException(account, dialogId, kind, current == null ? DEFAULT : current[kind], value);
         final int[] values = current == null ? new int[3] : current.clone();
         values[kind] = value;
         if (values[0] == DEFAULT && values[1] == DEFAULT && values[2] == DEFAULT) {
@@ -86,6 +87,10 @@ public final class TGHubChatExceptions {
             }
         }
         return false;
+    }
+
+    static Map<Long, int[]> all(int account) {
+        return new java.util.HashMap<>(map(account));
     }
 
     /** Read from the database again (storage queue, when it opens) or forgotten (logout). */

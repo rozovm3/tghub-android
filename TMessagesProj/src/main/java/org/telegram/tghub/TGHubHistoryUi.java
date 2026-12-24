@@ -124,7 +124,11 @@ public final class TGHubHistoryUi {
             } else {
                 ids.add(message.getId());
             }
-            removeFromChat(chat, message.getDialogId(), ids);
+            if (TGHubSync.getInstance(chat.getCurrentAccount()).isMember()) {
+                TGHubSyncUi.confirmErase(chat, TGHubStrings.deleteForMe(), TGHubStrings.deleteForMeConfirm(), everywhere -> removeFromChat(chat, message.getDialogId(), ids, everywhere));
+            } else {
+                removeFromChat(chat, message.getDialogId(), ids, false);
+            }
             return true;
         }
         if (option == OPTION_MARK_VIEWED) {
@@ -176,29 +180,34 @@ public final class TGHubHistoryUi {
             return;
         }
         final int account = chat.getCurrentAccount();
-        final org.telegram.ui.ActionBar.AlertDialog.Builder builder = new org.telegram.ui.ActionBar.AlertDialog.Builder(chat.getParentActivity(), chat.getResourceProvider());
-        builder.setTitle(TGHubStrings.clearDeletedInChat());
-        builder.setMessage(TGHubStrings.clearDeletedInChatConfirm());
-        builder.setPositiveButton(TGHubStrings.delete(), (dialog, which) -> org.telegram.messenger.MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+        TGHubSyncUi.confirmErase(chat, TGHubStrings.clearDeletedInChat(), TGHubStrings.clearDeletedInChatConfirm(), everywhere -> clearDeleted(account, chat, dialogId, everywhere));
+    }
+
+    /** {@code chat}: the open one, or null. */
+    static void clearDeleted(int account, ChatActivity chat, long dialogId, boolean everywhere) {
+        org.telegram.messenger.MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
             final ArrayList<Integer> ids = new ArrayList<>();
             for (TGHubHistoryStore.Saved saved : TGHubHistoryStore.getInstance(account).listDeleted(dialogId, null)) {
                 ids.add(saved.mid);
             }
-            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> removeFromChat(chat, dialogId, ids));
-        }));
-        builder.setNegativeButton(org.telegram.messenger.LocaleController.getString(R.string.Cancel), null);
-        final org.telegram.ui.ActionBar.AlertDialog dialog = builder.create();
-        chat.showDialog(dialog);
-        dialog.redPositive();
+            TGHubHistoryStore.getInstance(account).clearDeleted(dialogId, everywhere);
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                if (chat != null) {
+                    removeFromChat(chat, dialogId, ids, false);
+                } else {
+                    TGHubHistory.removeForMe(account, dialogId, ids, false);
+                }
+            });
+        });
     }
 
     /** "Удалить у себя": gone from the saved ones and from the open chat; nothing goes to the server. */
-    public static void removeFromChat(ChatActivity chat, long dialogId, ArrayList<Integer> ids) {
+    public static void removeFromChat(ChatActivity chat, long dialogId, ArrayList<Integer> ids, boolean everywhere) {
         if (ids.isEmpty()) {
             return;
         }
         final int account = chat.getCurrentAccount();
-        TGHubHistory.removeForMe(account, dialogId, ids);
+        TGHubHistory.removeForMe(account, dialogId, ids, everywhere);
         final TLRPC.Chat currentChat = chat.getCurrentChat();
         final long channelId = ChatObject.isChannel(currentChat) ? currentChat.id : 0;
         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.messagesDeleted, ids, channelId, false);

@@ -165,6 +165,7 @@ public class NewsAds {
 
         public void markClicked(Ad ad, boolean media) {
             if (ad == null) return;
+            org.telegram.tghub.TGHubSync.onAd(ad.url, ad.message.entities); // TGHub: no link of an ad is one of Sync
             TLRPC.TL_messages_clickSponsoredMessage req = new TLRPC.TL_messages_clickSponsoredMessage();
             req.random_id = ad.message.random_id;
             req.media = media;

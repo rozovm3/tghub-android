@@ -22,7 +22,7 @@ gram-wallet = { path = "../gram-wallet" }
 mtproto-ffi = { path = "../mtproto-engine/crates/mtproto-ffi" }
 twidget_client = { path = "../twidget/client" }
 # TGHub: the TGHub Sync client core, public and MIT (https://github.com/rozovm3/tghub-sync-core).
-tghub-sync-ffi = { git = "https://github.com/rozovm3/tghub-sync-core", rev = "39822f34d6608a2a0c634a972b4a7c39953aee40" }
+tghub-sync-ffi = { git = "https://github.com/rozovm3/tghub-sync-core", rev = "ae4b3e4d4ae37ce22a95740051f590a56611da2f" }
 
 [profile.release]
 opt-level = 3

@@ -24,6 +24,7 @@ public class TGHubSettingsActivity extends UniversalFragment {
     private static final int ID_MESSAGE_HISTORY = 2;
     private static final int ID_APPEARANCE = 3;
     private static final int ID_BEHAVIOR = 4;
+    private static final int ID_SYNC = 5;
 
     @Override
     protected CharSequence getTitle() {
@@ -44,16 +45,12 @@ public class TGHubSettingsActivity extends UniversalFragment {
         items.add(UItem.asButton(ID_GHOST_MODE, R.drawable.ghost, TGHubStrings.ghostMode(),
             ghostMode.enabledCount() + "/" + TGHubGhostMode.Option.values().length));
         items.add(UItem.asButton(ID_MESSAGE_HISTORY, R.drawable.msg_recent, TGHubStrings.messageHistory()));
+        items.add(UItem.asButton(ID_SYNC, R.drawable.msg_retry, TGHubStrings.sync()));
         items.add(UItem.asShadow(TGHubStrings.perAccountFooter()));
 
         items.add(UItem.asButton(ID_APPEARANCE, R.drawable.msg_theme, TGHubStrings.appearance()));
         items.add(UItem.asButton(ID_BEHAVIOR, R.drawable.msg_settings, TGHubStrings.behavior()));
         items.add(UItem.asShadow(TGHubStrings.wholeAppFooter()));
-
-        final CharSequence syncStatus = TGHubSyncCore.status();
-        if (!android.text.TextUtils.isEmpty(syncStatus)) {
-            items.add(UItem.asShadow(syncStatus));
-        }
     }
 
     @Override
@@ -62,6 +59,8 @@ public class TGHubSettingsActivity extends UniversalFragment {
             presentFragment(new TGHubGhostModeActivity());
         } else if (item.id == ID_MESSAGE_HISTORY) {
             presentFragment(new TGHubHistoryActivity());
+        } else if (item.id == ID_SYNC) {
+            presentFragment(new TGHubSyncActivity());
         } else if (item.id == ID_APPEARANCE) {
             presentFragment(new TGHubAppearanceActivity());
         } else if (item.id == ID_BEHAVIOR) {

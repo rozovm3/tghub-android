@@ -165,7 +165,7 @@ public class TGHubHistoryActivity extends UniversalFragment {
                 items.add(UItem.asButton(ID_RETENTION_TYPE + type, chatTypeTitle(type), TGHubStrings.retention(TGHubHistorySettings.retentionDays(account, type))).setPad(1));
             }
         }
-        items.add(UItem.asShadow(TGHubStrings.keepSavedFooter()));
+        items.add(UItem.asShadow(TGHubStrings.keepSavedFooter() + (TGHubSync.getInstance(account).agePaused() ? "\n\n" + TGHubStrings.syncAgePaused() + " (TGHub → Sync)." : "")));
 
         items.add(UItem.asButton(ID_STORAGE, R.drawable.msg_filled_storageusage, TGHubStrings.storageUsage()));
         items.add(UItem.asShadow(TGHubStrings.storageUsageInfo()));
@@ -178,6 +178,15 @@ public class TGHubHistoryActivity extends UniversalFragment {
             }
         }
         return false;
+    }
+
+    /** The terms of all types of chats, one below another. */
+    static String retentionList(int account) {
+        final StringBuilder all = new StringBuilder();
+        for (int type = TGHubHistorySettings.CHAT_PRIVATE; type <= TGHubHistorySettings.CHAT_CHANNEL; type++) {
+            all.append(all.length() == 0 ? "" : "\n").append(chatTypeTitle(type)).append(": ").append(TGHubStrings.retention(TGHubHistorySettings.retentionDays(account, type)));
+        }
+        return all.toString();
     }
 
     private String retentionSummary() {

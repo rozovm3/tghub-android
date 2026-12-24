@@ -6911,6 +6911,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     public void onUserInteraction() {
         super.onUserInteraction();
+        org.telegram.tghub.TGHubGhostMode.onUserInteraction(); // TGHub: Ghost Mode turned off by another device acts from now on
         voipLaunchedInBackground = false;
     }
 

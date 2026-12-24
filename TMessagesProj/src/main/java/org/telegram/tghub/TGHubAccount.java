@@ -14,7 +14,7 @@ import org.telegram.messenger.UserConfig;
 public final class TGHubAccount {
 
     /** The preferences kept per user, keyed "{@code <userId>_<name>}". */
-    private static final String[] PREFERENCES = {"tghub_ghost", "tghub_history", "tghub_seen"};
+    private static final String[] PREFERENCES = {"tghub_ghost", "tghub_history", "tghub_seen", "tghub_sync"};
 
     private TGHubAccount() {
     }
@@ -25,6 +25,7 @@ public final class TGHubAccount {
         if (userId == 0) {
             return;
         }
+        TGHubAccountOrder.forget(userId);
         final String prefix = userId + "_";
         for (String name : PREFERENCES) {
             final SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE);

@@ -7,13 +7,11 @@ import org.telegram.ui.Components.CacheChart;
 import org.telegram.ui.Components.ViewPagerFixed;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
@@ -220,24 +218,17 @@ public class TGHubHistoryStorageActivity extends UniversalFragment {
         if (!any) {
             return;
         }
-        final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(TGHubStrings.clearSelected());
-        builder.setMessage(TGHubStrings.clearSelectedConfirm());
-        builder.setPositiveButton(TGHubStrings.delete(), (dialog, which) -> {
+        TGHubSyncUi.confirmErase(this, TGHubStrings.clearSelected(), TGHubStrings.clearSelectedConfirm(), everywhere -> {
             final int account = currentAccount;
             final boolean[] kinds = selected.clone();
             MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
-                TGHubHistoryStore.getInstance(account).clear(dialogId, kinds);
+                TGHubHistoryStore.getInstance(account).clear(dialogId, kinds, everywhere);
                 if (kinds[TGHubHistoryStore.KIND_TEXT]) {
                     TGHubHistory.forget(account);
                 }
                 load();
             });
         });
-        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-        final AlertDialog dialog = builder.create();
-        showDialog(dialog);
-        dialog.redPositive();
     }
 
     @Override

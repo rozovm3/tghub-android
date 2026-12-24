@@ -45,6 +45,7 @@ public final class TGHubGhostMode {
     private static final String KEY_SCHEDULED = "scheduled";
     private static final String KEY_SILENT = "silent";
     private static final String KEY_SUGGEST_STORIES = "suggestStories";
+    private static final String KEY_SHOW_IN_TITLE = "showInTitle";
     private static final String KEY_LOCKED = "locked_";
 
     private static final TGHubGhostMode[] instances = new TGHubGhostMode[UserConfig.MAX_ACCOUNT_COUNT];
@@ -70,6 +71,12 @@ public final class TGHubGhostMode {
     private boolean useScheduledMessages;
     private int sendWithoutSound = SILENT_NEVER;
     private boolean suggestForStories;
+    private boolean showInTitle = true;
+    /** Turned off by another device: until the user does something here nothing that was held back goes out. */
+    private final boolean[] held = new boolean[Option.values().length];
+    private static volatile boolean anyHeld;
+    /** A press that brings Ghost Mode back must not be the action that lets things out. */
+    private static final long RELEASE_AFTER = 1000;
 
     private TGHubGhostMode(int account) {
         this.account = account;
@@ -97,6 +104,8 @@ public final class TGHubGhostMode {
             useScheduledMessages = user && preferences.getBoolean(key(userId, KEY_SCHEDULED), false);
             sendWithoutSound = user ? preferences.getInt(key(userId, KEY_SILENT), SILENT_NEVER) : SILENT_NEVER;
             suggestForStories = user && preferences.getBoolean(key(userId, KEY_SUGGEST_STORIES), false);
+            showInTitle = !user || preferences.getBoolean(key(userId, KEY_SHOW_IN_TITLE), true);
+            java.util.Arrays.fill(held, false);
             loadedUserId = userId;
         }
         return userId;
@@ -118,23 +127,115 @@ public final class TGHubGhostMode {
         return count;
     }
 
+    /** The user turns it on, for all devices of TGHub Sync, or off, for this one. */
     public void setEnabled(Option option, boolean enabled) {
+        setEnabled(option, enabled, false);
+    }
+
+    /** {@code everywhere}: off on the user's other devices too, if TGHub Sync is connected. On always goes to all. */
+    public void setEnabled(Option option, boolean enabled, boolean everywhere) {
+        if (UserConfig.getInstance(account).getClientUserId() == 0) {
+            return;
+        }
+        final boolean changed = put(option, enabled, false);
+        // Also if it is on here already: it may be off on another device alone
+        TGHubSync.onGhostHere(account, option.ordinal(), enabled, enabled || everywhere);
+        if (changed && option == Option.ONLINE && enabled) {
+            TGHubGhostOnline.sendOffline(account);
+        }
+    }
+
+    /** Returns whether it was different. {@code quietly}: what is turned off holds until the user does something. */
+    private boolean put(Option option, boolean enabled, boolean quietly) {
         long userId;
         synchronized (this) {
             userId = load();
             if (userId == 0 || values[option.ordinal()] == enabled) {
-                return;
+                return false;
             }
             values[option.ordinal()] = enabled;
+            held[option.ordinal()] = quietly && !enabled;
+            if (held[option.ordinal()]) {
+                anyHeld = true;
+            }
         }
         preferences().edit().putBoolean(key(userId, option.key), enabled).apply();
         notifyChanged();
-        if (option == Option.ONLINE && enabled) {
-            TGHubGhostOnline.sendOffline(account);
-        }
         if (option == Option.READ_MESSAGES) {
             TGHubSeen.refresh(account); // v1.1: the counters show by the new state
         }
+        return true;
+    }
+
+    // --- TGHub Sync: nothing of this sends anything to Telegram ---
+
+    /** Another device has turned it on, or off. */
+    void setFromSync(Option option, boolean enabled) {
+        put(option, enabled, true);
+    }
+
+    /** The user keeps what another device has turned off: on this device only. */
+    void keepOn(java.util.List<Integer> items) {
+        for (int item : items) {
+            final Option option = Option.values()[item];
+            final boolean released;
+            synchronized (this) {
+                released = !held[item];
+            }
+            if (put(option, true, false)) {
+                TGHubSync.onGhostHere(account, item, true, false);
+                if (released && option == Option.ONLINE) {
+                    TGHubGhostOnline.sendOffline(account); // the user has been shown online meanwhile
+                }
+            }
+        }
+    }
+
+    /** Whether this is held back: it is on, or was turned off by another device and the user has done nothing since. */
+    private synchronized boolean holds(Option option) {
+        load();
+        return values[option.ordinal()] || held[option.ordinal()];
+    }
+
+    /** Hook in {@code LaunchActivity}: the user touches the screen or presses a key. */
+    public static void onUserInteraction() {
+        if (!anyHeld) {
+            return;
+        }
+        anyHeld = false;
+        for (TGHubGhostMode instance : instances) {
+            if (instance != null) {
+                instance.release();
+            }
+        }
+    }
+
+    private void release() {
+        final boolean[] now;
+        synchronized (this) {
+            boolean any = false;
+            for (boolean value : held) {
+                any |= value;
+            }
+            if (!any) {
+                return;
+            }
+            now = held.clone();
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            boolean read = false;
+            synchronized (this) {
+                for (int i = 0; i < now.length; i++) {
+                    if (now[i] && held[i]) {
+                        held[i] = false;
+                        read |= i == Option.READ_MESSAGES.ordinal();
+                    }
+                }
+            }
+            if (read) {
+                TGHubSeen.refresh(account);
+            }
+        }, RELEASE_AFTER);
     }
 
     /** A locked option keeps its value when the Ghost Mode switch or the quick switch is used. */
@@ -175,10 +276,10 @@ public final class TGHubGhostMode {
     }
 
     /** What the "Ghost Mode" switch does: every option that is not locked takes the value. */
-    public void setGhostMode(boolean enabled) {
+    public void setGhostMode(boolean enabled, boolean everywhere) {
         for (Option option : Option.values()) {
-            if (!isLocked(option)) {
-                setEnabled(option, enabled);
+            if (!isLocked(option) && (enabled || isEnabled(option))) {
+                setEnabled(option, enabled, everywhere);
             }
         }
     }
@@ -216,6 +317,7 @@ public final class TGHubGhostMode {
             sendWithoutSound = value;
         }
         preferences().edit().putInt(key(userId, KEY_SILENT), value).apply();
+        TGHubSync.onGhost(account, TGHubSync.SILENT, value);
     }
 
     public synchronized boolean suggestForStories() {
@@ -225,6 +327,25 @@ public final class TGHubGhostMode {
 
     public void setSuggestForStories(boolean value) {
         putBoolean(KEY_SUGGEST_STORIES, value);
+    }
+
+    /** Whether the ghost stands beside "TGHub" while Ghost Mode is on. Only the look of this device: not for TGHub Sync. */
+    public synchronized boolean showInTitle() {
+        load();
+        return showInTitle;
+    }
+
+    public void setShowInTitle(boolean value) {
+        long userId;
+        synchronized (this) {
+            userId = load();
+            if (userId == 0) {
+                return;
+            }
+            showInTitle = value;
+        }
+        preferences().edit().putBoolean(key(userId, KEY_SHOW_IN_TITLE), value).apply();
+        notifyChanged();
     }
 
     private void putBoolean(String name, boolean value) {
@@ -247,22 +368,23 @@ public final class TGHubGhostMode {
             }
         }
         preferences().edit().putBoolean(key(userId, name), value).apply();
+        TGHubSync.onGhost(account, name.equals(KEY_READ_AFTER_ACTION) ? TGHubSync.READ_AFTER_ACTION : name.equals(KEY_SCHEDULED) ? TGHubSync.SCHEDULED : TGHubSync.SUGGEST_STORIES, value ? 1 : 0);
     }
 
     public boolean dontReadMessages() {
-        return isEnabled(Option.READ_MESSAGES);
+        return holds(Option.READ_MESSAGES);
     }
 
     public boolean dontReadStories() {
-        return isEnabled(Option.READ_STORIES);
+        return holds(Option.READ_STORIES);
     }
 
     public boolean dontSendOnline() {
-        return isEnabled(Option.ONLINE);
+        return holds(Option.ONLINE);
     }
 
     public boolean dontSendTyping() {
-        return isEnabled(Option.TYPING);
+        return holds(Option.TYPING);
     }
 
     /** "Go offline automatically": acts only together with "Don't send online". */

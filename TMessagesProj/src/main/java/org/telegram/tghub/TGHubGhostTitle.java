@@ -15,7 +15,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.SimpleTextView;
 
 /**
- * TGHub: the ghost beside "TGHub" in the chat list's title while Ghost Mode is on; a tap on it opens the Ghost Mode
+ * TGHub: the ghost beside "TGHub" in the chat list's title while Ghost Mode is on, unless the user hides it; a tap on it opens the Ghost Mode
  * settings. The title is drawn in two places: the action bar's title and, with stories on top of the list, the stories'
  * own header. In both the ghost is a part of {@link TGHubWordmark}, so the emoji status after it moves aside.
  */
@@ -27,27 +27,28 @@ public final class TGHubGhostTitle {
     private TGHubGhostTitle() {
     }
 
-    private static boolean isActive(int account) {
-        return TGHubGhostMode.getInstance(account).isGhostModeActive();
+    private static boolean isShown(int account) {
+        final TGHubGhostMode ghostMode = TGHubGhostMode.getInstance(account);
+        return ghostMode.showInTitle() && ghostMode.isGhostModeActive();
     }
 
     /** The action bar's wordmark, placed as Telegram places its own. */
     public static TGHubWordmark create(int account) {
         final TGHubWordmark wordmark = TGHubWordmark.create(HEIGHT_DP, 0);
-        wordmark.setGhost(isActive(account));
+        wordmark.setGhost(isShown(account));
         return wordmark;
     }
 
     /** The stories header's wordmark. */
     public static TGHubWordmark createForStories(int account) {
         final TGHubWordmark wordmark = TGHubWordmark.create(HEIGHT_DP, STORIES_BOX_WIDTH_DP);
-        wordmark.setGhost(isActive(account));
+        wordmark.setGhost(isShown(account));
         return wordmark;
     }
 
     /** After Ghost Mode was switched: the action bar's title is laid out again when the ghost comes or goes. */
     public static void update(ActionBar actionBar, Drawable wordmark, int account) {
-        if (!(wordmark instanceof TGHubWordmark) || !((TGHubWordmark) wordmark).setGhost(isActive(account))) {
+        if (!(wordmark instanceof TGHubWordmark) || !((TGHubWordmark) wordmark).setGhost(isShown(account))) {
             return;
         }
         final int top = wordmark.getBounds().top;

@@ -21,6 +21,7 @@ public class TGHubGhostModeActivity extends UniversalFragment {
     private static final int ID_READ_AFTER_ACTION = 2;
     private static final int ID_SCHEDULED = 3;
     private static final int ID_SUGGEST_STORIES = 4;
+    private static final int ID_SHOW_IN_TITLE = 5;
     private static final int ID_OPTION = 100; // + Option.ordinal()
     private static final int ID_SILENT = 200; // + TGHubGhostMode.SILENT_*
 
@@ -69,7 +70,14 @@ public class TGHubGhostModeActivity extends UniversalFragment {
             .setChecked(ghostMode.isGhostModeActive())
             .setCollapsed(!expanded)
             .setClickCallback(v -> {
-                ghostMode.setGhostMode(!ghostMode.isGhostModeActive());
+                if (ghostMode.isGhostModeActive()) {
+                    TGHubSyncUi.askGhostOff(this, currentAccount, TGHubStrings.turnGhostModeOffQuestion(), everywhere -> {
+                        ghostMode.setGhostMode(false, everywhere);
+                        listView.adapter.update(true);
+                    });
+                } else {
+                    ghostMode.setGhostMode(true, true);
+                }
                 listView.adapter.update(true);
             }));
         if (expanded) {
@@ -97,6 +105,9 @@ public class TGHubGhostModeActivity extends UniversalFragment {
 
         items.add(UItem.asCheck(ID_SUGGEST_STORIES, TGHubStrings.suggestGhostModeForStories()).setChecked(ghostMode.suggestForStories()));
         items.add(UItem.asShadow(TGHubStrings.suggestGhostModeForStoriesFooter()));
+
+        items.add(UItem.asCheck(ID_SHOW_IN_TITLE, TGHubStrings.showGhostInTitle()).setChecked(ghostMode.showInTitle()));
+        items.add(UItem.asShadow(TGHubStrings.showGhostInTitleFooter()));
     }
 
     @Override
@@ -106,7 +117,14 @@ public class TGHubGhostModeActivity extends UniversalFragment {
         if (item.id == ID_GHOST_MODE) {
             expanded = !expanded;
         } else if (option != null) {
-            ghostMode.setEnabled(option, !ghostMode.isEnabled(option));
+            if (ghostMode.isEnabled(option)) {
+                TGHubSyncUi.askGhostOff(this, currentAccount, TGHubStrings.turnGhostOptionOffQuestion(title(option)), everywhere -> {
+                    ghostMode.setEnabled(option, false, everywhere);
+                    listView.adapter.update(true);
+                });
+            } else {
+                ghostMode.setEnabled(option, true);
+            }
         } else if (item.id == ID_READ_AFTER_ACTION) {
             final boolean value = !ghostMode.readAfterAction();
             ghostMode.setReadAfterAction(value);
@@ -122,6 +140,8 @@ public class TGHubGhostModeActivity extends UniversalFragment {
             }
         } else if (item.id == ID_SUGGEST_STORIES) {
             ghostMode.setSuggestForStories(!ghostMode.suggestForStories());
+        } else if (item.id == ID_SHOW_IN_TITLE) {
+            ghostMode.setShowInTitle(!ghostMode.showInTitle());
         } else if (item.id >= ID_SILENT && item.id <= ID_SILENT + TGHubGhostMode.SILENT_ALWAYS) {
             ghostMode.setSendWithoutSound(item.id - ID_SILENT);
         } else {

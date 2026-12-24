@@ -66,7 +66,6 @@ import org.telegram.ui.bots.BotWebViewSheet;
 import org.telegram.ui.web.BotWebViewContainer;
 
 import java.util.ArrayList;
-import java.util.Collections;
 
 public class OAuthSheet {
 
@@ -158,16 +157,7 @@ public class OAuthSheet {
                 accountNumbers.add(a);
             }
         }
-        Collections.sort(accountNumbers, (o1, o2) -> {
-            long l1 = UserConfig.getInstance(o1).loginTime;
-            long l2 = UserConfig.getInstance(o2).loginTime;
-            if (l1 > l2) {
-                return 1;
-            } else if (l1 < l2) {
-                return -1;
-            }
-            return 0;
-        });
+        org.telegram.tghub.TGHubAccountOrder.sort(accountNumbers); // TGHub: the user's own order
 
         final boolean bot = request.peer != null;
         final boolean is_app = r.is_app;

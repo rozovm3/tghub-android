@@ -9,6 +9,7 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ItemOptions;
+import org.telegram.ui.LaunchActivity;
 
 /**
  * TGHub: "Turn Ghost Mode on/off", a quick switch outside the settings (AyuGram keeps one in its side
@@ -24,7 +25,13 @@ public final class TGHubGhostQuickSwitch {
     public static void addTo(ItemOptions options, int account) {
         final TGHubGhostMode ghostMode = TGHubGhostMode.getInstance(account);
         final boolean active = ghostMode.isGhostModeActive();
-        options.add(R.drawable.tghub_ghost, active ? TGHubStrings.turnGhostModeOff() : TGHubStrings.turnGhostModeOn(), () -> ghostMode.setGhostMode(!active));
+        options.add(R.drawable.tghub_ghost, active ? TGHubStrings.turnGhostModeOff() : TGHubStrings.turnGhostModeOn(), () -> {
+            if (active) {
+                TGHubSyncUi.askGhostOff(LaunchActivity.getSafeLastFragment(), account, TGHubStrings.turnGhostModeOffQuestion(), everywhere -> ghostMode.setGhostMode(false, everywhere));
+            } else {
+                ghostMode.setGhostMode(true, true);
+            }
+        });
     }
 
     /** The Settings tab's long-press menu, with the look of the other tabs' menus. */

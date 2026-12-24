@@ -8227,7 +8227,11 @@ public class MessageObject {
             entities.add(entityItalic);
             return addEntitiesToText(text, entities, isOutOwner(), true, photoViewer, useManualParse);
         } else {
-            return addEntitiesToText(text, getEntities(), isOutOwner(), true, photoViewer, useManualParse);
+            final boolean added = addEntitiesToText(text, getEntities(), isOutOwner(), true, photoViewer, useManualParse);
+            if (!isSponsored()) {
+                org.telegram.tghub.TGHubSyncUi.markLink(text); // TGHub: the server knows no links of Sync
+            }
+            return added;
         }
     }
 

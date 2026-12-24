@@ -195,6 +195,7 @@ public final class TGHubDeletedPreview {
      * copies stay saved, but those there are now are not shown in the list any more. UI thread.
      */
     public static void onOwnClear(int account, long dialogId) {
+        TGHubSync.onOwnClear(account, dialogId);
         final State state = state(account);
         state.chats.remove(dialogId);
         state.topics.remove(dialogId);
@@ -202,6 +203,11 @@ public final class TGHubDeletedPreview {
             TGHubHistoryStore.getInstance(account).hidePreview(dialogId);
             read(account, Collections.singletonList(dialogId), true); // a copy saved in between
         });
+    }
+
+    /** TGHub Sync has changed what is saved of this chat (storage queue). */
+    static void onSynced(int account, long dialogId) {
+        read(account, Collections.singletonList(dialogId), true);
     }
 
     /** The account logged out, its copies are gone (storage queue). */

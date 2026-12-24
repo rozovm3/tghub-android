@@ -5,6 +5,7 @@ import android.text.TextUtils;
 import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
@@ -53,12 +54,15 @@ public final class TGHubHistory {
         final Set<Integer> deleted;
         final Set<Integer> burned;
         final Set<Integer> viewed;
+        /** Of these, the ones marked on another device: it has told the sender, this one never does. */
+        final Set<Integer> viewedElsewhere;
         final Set<Integer> edited;
 
         ChatState(HashSet<Integer>[] deletedIds, HashSet<Integer> editedIds) {
             deleted = synced(deletedIds[0]);
             burned = synced(deletedIds[1]);
             viewed = synced(deletedIds[2]);
+            viewedElsewhere = synced(deletedIds[3]);
             edited = synced(editedIds);
         }
 
@@ -203,6 +207,7 @@ public final class TGHubHistory {
     private static final HashSet<String> keepNext = new HashSet<>();
     private static final HashSet<String> ownDeleting = new HashSet<>();
     private static final HashSet<String> serverDeleting = new HashSet<>();
+    private static final HashSet<String> timerDeleting = new HashSet<>();
 
     /**
      * Hook where Telegram tells the open chats of a deletion that came from the server or a push
@@ -247,25 +252,36 @@ public final class TGHubHistory {
         }
         final ArrayList<Integer> kept = new ArrayList<>();
         final ArrayList<Integer> savedCopies = new ArrayList<>();
+        final ArrayList<Integer> erased = new ArrayList<>();
         final ChatState current = peek(account, dialogId);
+        boolean timer = false;
         for (Integer id : ids) {
             final String key = key(account, dialogId, id);
             ownDeleting.add(key);
+            timer |= timerDeleting.remove(key);
             if (keepNext.remove(key)) {
                 kept.add(id);
-            } else if (current != null && current.deleted.contains(id)) {
-                savedCopies.add(id); // a saved deleted message deleted from the selection: gone from the saved ones too
+            } else {
+                if (current != null && current.deleted.contains(id)) {
+                    savedCopies.add(id); // a saved deleted message deleted from the selection: gone from the saved ones too
+                } else {
+                    erased.add(id);
+                }
             }
         }
         if (!savedCopies.isEmpty()) {
-            removeForMe(account, dialogId, savedCopies);
+            removeForMe(account, dialogId, savedCopies, false); // only on this device: nobody has been asked about the others
         }
+        if (!timer && !erased.isEmpty()) {
+            TGHubSync.onOwnDeletion(account, dialogId, erased); // before Telegram's own deletion: the dates are still there
+        }
+        final int reason = timer ? REASON_AUTO : REASON_OWN_KEPT;
         if (!kept.isEmpty()) {
             final ChatState state = peek(account, dialogId);
             if (state != null) {
                 state.deleted.addAll(kept);
             }
-            MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> captureInStorage(account, dialogId, kept, REASON_OWN_KEPT));
+            MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> captureInStorage(account, dialogId, kept, reason));
         }
         AndroidUtilities.runOnUIThread(() -> {
             for (Integer id : ids) {
@@ -350,7 +366,7 @@ public final class TGHubHistory {
         final HashMap<Long, ArrayList<Integer>> saved = new HashMap<>();
         final ArrayList<TLRPC.Message> withMedia = new ArrayList<>();
         for (TLRPC.Message message : messages) {
-            if (saveDeleted(account, message.dialog_id, message, now, false)) {
+            if (saveDeleted(account, message.dialog_id, message, now, false, reason == REASON_OWN_KEPT)) {
                 ArrayList<Integer> list = saved.get(message.dialog_id);
                 if (list == null) {
                     saved.put(message.dialog_id, list = new ArrayList<>());
@@ -380,7 +396,7 @@ public final class TGHubHistory {
     }
 
     /** Saves one deleted message and a copy of its media. */
-    private static boolean saveDeleted(int account, long dialogId, TLRPC.Message original, int now, boolean burned) {
+    private static boolean saveDeleted(int account, long dialogId, TLRPC.Message original, int now, boolean burned, boolean kept) {
         final TLRPC.Message message = copyForSaving(account, original);
         if (message == null) {
             return false;
@@ -397,7 +413,7 @@ public final class TGHubHistory {
             }
         }
         final int chatType = TGHubHistorySettings.chatType(account, dialogId);
-        final boolean added = TGHubHistoryStore.getInstance(account).insertDeleted(dialogId, 0, chatType, now, burned, !burned, message, mediaPath, kind, mediaSize);
+        final boolean added = TGHubHistoryStore.getInstance(account).insertDeleted(dialogId, 0, chatType, now, burned, !burned, kept, message, mediaPath, kind, mediaSize);
         if (!added && mediaPath != null) {
             new File(mediaPath).delete();
         }
@@ -462,7 +478,7 @@ public final class TGHubHistory {
             MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
                 if (!TGHubHistoryStore.getInstance(account).isSavedDeleted(dialogId, original.id)) {
                     original.dialog_id = dialogId;
-                    saveDeleted(account, dialogId, original, ConnectionsManager.getInstance(account).getCurrentTime(), false);
+                    saveDeleted(account, dialogId, original, ConnectionsManager.getInstance(account).getCurrentTime(), false, false);
                     TGHubDeletedPreview.onSaved(account, java.util.Collections.singletonList(dialogId), true);
                 }
             });
@@ -477,7 +493,13 @@ public final class TGHubHistory {
      * deleted locally: they stay with the mark, as deleted ones (spec, "Чаты с таймером автоудаления"). UI thread.
      */
     public static void onAutoDeletion(int account, long dialogId, ArrayList<Integer> ids) {
-        if (ids == null || ids.isEmpty() || DialogObject.isEncryptedDialog(dialogId) || !TGHubHistorySettings.keepsDeleted(account, dialogId)) {
+        if (ids == null || ids.isEmpty() || DialogObject.isEncryptedDialog(dialogId)) {
+            return;
+        }
+        for (Integer id : ids) {
+            timerDeleting.add(key(account, dialogId, id)); // not by the user: other devices keep theirs
+        }
+        if (!TGHubHistorySettings.keepsDeleted(account, dialogId)) {
             return;
         }
         final ArrayList<Integer> positive = new ArrayList<>();
@@ -505,7 +527,7 @@ public final class TGHubHistory {
             return false; // kept where deleted messages are saved (chat type, bots, the chat's exception); "Сохранять медиа" does not matter
         }
         final ChatState state = peek(account, dialogId);
-        if (state != null && state.viewed.contains(message.getId())) {
+        if (state != null && state.viewed.contains(message.getId()) && !state.viewedElsewhere.contains(message.getId())) {
             return false; // "Отметить просмотренным" was sent: the medium goes as in Telegram on the sender's side
         }
         if (state == null || !state.burned.contains(message.getId())) {
@@ -515,7 +537,7 @@ public final class TGHubHistory {
             final TLRPC.Message original = message.messageOwner;
             MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
                 original.dialog_id = dialogId;
-                saveDeleted(account, dialogId, original, ConnectionsManager.getInstance(account).getCurrentTime(), true);
+                saveDeleted(account, dialogId, original, ConnectionsManager.getInstance(account).getCurrentTime(), true, false);
                 AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_MESSAGE_TEXT));
             });
         }
@@ -666,7 +688,7 @@ public final class TGHubHistory {
                 final int kind = mediaKind(message);
                 final boolean isBurned = timer && kind != TGHubHistoryStore.KIND_TEXT;
                 // No copy of the medium: the message keeps its own file in Telegram's storage
-                TGHubHistoryStore.getInstance(account).insertDeleted(dialogId, 0, chatType, now, isBurned, true, message, null, kind, 0);
+                TGHubHistoryStore.getInstance(account).insertDeleted(dialogId, 0, chatType, now, isBurned, true, false, message, null, kind, 0);
                 if (isBurned && !message.out) {
                     TGHubHistoryStore.getInstance(account).setViewed(dialogId, message.id); // its timer started when the sender was told
                 }
@@ -731,6 +753,7 @@ public final class TGHubHistory {
         final ChatState state = peek(account, dialogId);
         if (state != null) {
             state.viewed.add(mid);
+            state.viewedElsewhere.remove(mid);
         }
         final int ttl = message.messageOwner.ttl == 0x7FFFFFFF ? 0 : message.messageOwner.ttl;
         MessagesController.getInstance(account).markMessageAsRead2(dialogId, mid, null, Math.max(ttl, 0), 0, false);
@@ -861,8 +884,19 @@ public final class TGHubHistory {
         message.dialog_id = item.dialogId;
         message.unread = false;
         message.media_unread = false;
-        if (!stubClearedMedia(item) && item.mediaPath != null) {
+        if (stubClearedMedia(item)) {
+            return;
+        }
+        if (item.mediaPath != null) {
             restoreMedia(account, message, new File(item.mediaPath));
+        } else if (mediaKind(message) != TGHubHistoryStore.KIND_TEXT && (item.received || sourceFile(account, message) == null)) {
+            final TGHubSync.Absent absent = TGHubSync.absent(account, item);
+            if (absent != null) {
+                final TLRPC.TL_messageEntityTextUrl link = new TLRPC.TL_messageEntityTextUrl();
+                link.length = absent.text.length();
+                link.url = absent.address;
+                putStub(message, absent.text, absent.address == null ? null : link);
+            }
         }
     }
 
@@ -870,19 +904,25 @@ public final class TGHubHistory {
     static boolean stubClearedMedia(TGHubHistoryStore.Saved item) {
         final TLRPC.Message message = item.message;
         if (item.mediaCleared) {
-            message.media = new TLRPC.TL_messageMediaEmpty();
-            final String stub = TGHubStrings.mediaClearedStub();
-            final boolean hadText = !TextUtils.isEmpty(message.message);
-            message.message = hadText ? stub + "\n" + message.message : stub;
-            if (message.entities != null) {
-                final int shift = stub.length() + (hadText ? 1 : 0);
-                for (TLRPC.MessageEntity entity : message.entities) {
-                    entity.offset += shift;
-                }
-            }
+            putStub(message, TGHubStrings.mediaClearedStub(), null);
             return true;
         }
         return false;
+    }
+
+    /** A line in place of the message's medium, above its text. */
+    private static void putStub(TLRPC.Message message, String stub, TLRPC.MessageEntity link) {
+        message.media = new TLRPC.TL_messageMediaEmpty();
+        final boolean hadText = !TextUtils.isEmpty(message.message);
+        message.message = hadText ? stub + "\n" + message.message : stub;
+        final int shift = stub.length() + (hadText ? 1 : 0);
+        for (TLRPC.MessageEntity entity : message.entities) {
+            entity.offset += shift;
+        }
+        if (link != null) {
+            message.entities.add(0, link);
+            message.flags |= 128;
+        }
     }
 
     // --- edits ---
@@ -1133,8 +1173,11 @@ public final class TGHubHistory {
 
     // --- removing ---
 
-    /** "Удалить у себя" on a saved deleted message: gone from the saved ones, nothing goes to the server. */
-    public static void removeForMe(int account, long dialogId, ArrayList<Integer> ids) {
+    /**
+     * "Удалить у себя" on a saved deleted message: gone from the saved ones, nothing goes to Telegram. {@code
+     * everywhere}: from those of the user's other devices too, if TGHub Sync is connected.
+     */
+    public static void removeForMe(int account, long dialogId, ArrayList<Integer> ids, boolean everywhere) {
         final ChatState state = peek(account, dialogId);
         if (state != null) {
             state.deleted.removeAll(ids);
@@ -1143,7 +1186,7 @@ public final class TGHubHistory {
         }
         MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
             for (Integer id : ids) {
-                TGHubHistoryStore.getInstance(account).removeDeleted(dialogId, id);
+                TGHubHistoryStore.getInstance(account).removeDeleted(dialogId, id, everywhere);
             }
         });
     }
@@ -1153,8 +1196,51 @@ public final class TGHubHistory {
         states(account).clear();
     }
 
+    /**
+     * TGHub Sync has changed what is saved of this chat; {@code gone} are not shown any more: they leave the open chat,
+     * if they were in it as saved copies. What has come appears when the chat is opened next.
+     */
+    static void onSynced(int account, long dialogId, ArrayList<Integer> gone) {
+        MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+            final ChatState before = states(account).remove(dialogId);
+            if (before != null) {
+                state(account, dialogId); // the open chat asks for it without the database
+                gone.retainAll(before.deleted);
+            } else {
+                gone.clear();
+            }
+            TGHubDeletedPreview.onSynced(account, dialogId);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!gone.isEmpty()) {
+                    final TLRPC.Chat chat = dialogId < 0 ? MessagesController.getInstance(account).getChat(-dialogId) : null;
+                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.messagesDeleted, gone, ChatObject.isChannel(chat) ? chat.id : 0L, false);
+                }
+                if (before != null) {
+                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_MESSAGE_TEXT);
+                }
+            });
+        });
+    }
+
+    /** The file of a saved deleted message has come, or its loading has begun or failed: the open chat shows it anew. */
+    static void redraw(int account, long dialogId, int mid) {
+        MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+            final TGHubHistoryStore.Saved item = TGHubHistoryStore.getInstance(account).getDeleted(dialogId, mid);
+            if (item == null || item.message == null || peek(account, dialogId) == null) {
+                return;
+            }
+            prepareForShowing(account, item);
+            AndroidUtilities.runOnUIThread(() -> {
+                final ArrayList<MessageObject> objects = new ArrayList<>();
+                objects.add(new MessageObject(account, item.message, true, true));
+                NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.replaceMessagesObjects, dialogId, objects);
+            });
+        });
+    }
+
     /** The account logs out or a new one logs in to its slot ({@code MessagesStorage.cleanup}, storage queue). */
     public static void wipe(int account) {
+        TGHubSync.onWipe(account); // its engine writes into the same database
         states(account).clear();
         TGHubHistoryStore.getInstance(account).wipe();
         TGHubDeletedPreview.forget(account);
@@ -1170,6 +1256,7 @@ public final class TGHubHistory {
         TGHubChatExceptions.preload(account);
         TGHubSeen.preload(account);
         checkRetention(account);
+        TGHubSync.onStorageOpened(account);
     }
 
     /** The retention was changed on the settings screen: checked at once (storage queue). */

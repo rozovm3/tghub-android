@@ -2,9 +2,10 @@ package org.telegram.tghub;
 
 import android.content.Context;
 import android.text.TextUtils;
+import android.text.style.CharacterStyle;
+import android.text.style.URLSpan;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.FrameLayout;
 
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -13,6 +14,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesStorage;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -34,7 +36,7 @@ import java.util.ArrayList;
  * opens; a long press copies a version's text or deletes a saved version. When the last saved version goes, the
  * screen closes and the message menu no longer offers the item.
  */
-public class TGHubEditHistoryActivity extends BaseFragment {
+public class TGHubEditHistoryActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
     private static final int TYPE_DATE = 0;
     private static final int TYPE_MESSAGE = 1;
@@ -67,6 +69,9 @@ public class TGHubEditHistoryActivity extends BaseFragment {
     private final ArrayList<Row> rows = new ArrayList<>();
     private RecyclerListView listView;
     private Adapter adapter;
+    /** A file was asked for from Sync. */
+    private boolean loading;
+    private final Runnable reload = this::load;
 
     /** @param current the message as the chat shows it now, the last version; null when it is not known */
     public TGHubEditHistoryActivity(long dialogId, int mid, MessageObject current) {
@@ -78,7 +83,24 @@ public class TGHubEditHistoryActivity extends BaseFragment {
     @Override
     public boolean onFragmentCreate() {
         load();
+        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.tghubSyncChanged);
         return super.onFragmentCreate();
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.tghubSyncChanged);
+        AndroidUtilities.cancelRunOnUIThread(reload);
+        super.onFragmentDestroy();
+    }
+
+    /** The file of a version may have come from another device. */
+    @Override
+    public void didReceivedNotification(int id, int account, Object... args) {
+        if (loading) {
+            AndroidUtilities.cancelRunOnUIThread(reload);
+            AndroidUtilities.runOnUIThread(reload, 300);
+        }
     }
 
     private void load() {
@@ -193,20 +215,12 @@ public class TGHubEditHistoryActivity extends BaseFragment {
     }
 
     private void confirmDelete(TGHubHistoryStore.Saved saved) {
-        final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
-        builder.setTitle(TGHubStrings.editHistory());
-        builder.setMessage(TGHubStrings.deleteVersionConfirm());
-        builder.setPositiveButton(TGHubStrings.delete(), (dialog, which) -> {
-            final int account = currentAccount;
+        final int account = currentAccount;
+        TGHubSyncUi.confirmErase(this, TGHubStrings.editHistory(), TGHubStrings.deleteVersionConfirm(), everywhere ->
             MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
-                TGHubHistoryStore.getInstance(account).removeEdit(saved.rowId);
+                TGHubHistoryStore.getInstance(account).eraseEdit(saved.rowId, everywhere);
                 load();
-            });
-        });
-        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-        final AlertDialog dialog = builder.create();
-        showDialog(dialog);
-        dialog.redPositive();
+            }));
     }
 
     /** A version's photo or video opens in the viewer, other media where Telegram opens them. */
@@ -263,6 +277,13 @@ public class TGHubEditHistoryActivity extends BaseFragment {
                     @Override
                     public void didPressImage(ChatMessageCell cell, float x, float y, boolean fullPreview) {
                         openMedia(cell.getMessageObject());
+                    }
+
+                    @Override
+                    public void didPressUrl(ChatMessageCell cell, CharacterStyle url, boolean longPress) {
+                        if (!longPress && url instanceof URLSpan && TGHubSync.onLink(currentAccount, ((URLSpan) url).getURL())) {
+                            loading = true;
+                        }
                     }
                 });
                 cell.setFullyDraw(true);

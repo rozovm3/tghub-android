@@ -58,6 +58,22 @@ public final class TGHubHistorySettings {
     private static void putBoolean(int account, String name, boolean value) {
         if (UserConfig.getInstance(account).getClientUserId() != 0) {
             preferences().edit().putBoolean(key(account, name), value).apply();
+            TGHubSync.onSaving(account, name, value ? 1 : 0, value);
+        }
+    }
+
+    // --- by the names they are kept under, for TGHub Sync ---
+
+    static boolean byName(int account, String name) {
+        return getBoolean(account, name, !name.equals("media_" + MEDIA_PUBLIC_GROUP) && !name.equals("media_" + MEDIA_PUBLIC_CHANNEL));
+    }
+
+    /** Null: the default again. */
+    static void putByName(int account, String name, Boolean value) {
+        if (value != null) {
+            putBoolean(account, name, value);
+        } else if (UserConfig.getInstance(account).getClientUserId() != 0) {
+            preferences().edit().remove(key(account, name)).apply();
         }
     }
 
@@ -194,7 +210,9 @@ public final class TGHubHistorySettings {
 
     public static void setRetentionDays(int account, int chatType, int days) {
         if (UserConfig.getInstance(account).getClientUserId() != 0) {
+            final int before = retentionDays(account, chatType);
             preferences().edit().putInt(key(account, "retention_" + chatType), days).apply();
+            TGHubSync.onSaving(account, "retention_" + chatType, days, before != 0 && (days == 0 || days > before));
         }
     }
 

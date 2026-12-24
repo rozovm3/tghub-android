@@ -522,6 +522,31 @@ public final class TGHubSeen {
         });
     }
 
+    // --- TGHub Sync ---
+
+    /** The account's marks by their keys, as they are now. */
+    static Map<String, Integer> all(int account) {
+        return new java.util.HashMap<>(marks(account));
+    }
+
+    /**
+     * The mark all devices agree on, where reads are held in the chat; {@code known} is the one they agreed on before.
+     * It may be a lower one: what a stolen device had marked does not count any more. A mark of this device that the
+     * others do not know yet stays. Display only, as every mark.
+     */
+    static void fromSync(int account, long dialogId, long topicId, int known, int id) {
+        AndroidUtilities.runOnUIThread(() -> {
+            final String key = key(dialogId, topicId);
+            final Integer own = marks(account).get(key);
+            if (!active(account, dialogId) || own != null && (own == id || own > known && own > id) || own == null && id <= 0) {
+                return;
+            }
+            final TLRPC.Dialog dialog = topicId == 0 ? MessagesController.getInstance(account).dialogs_dict.get(dialogId) : null;
+            setMark(account, key, id, dialog != null ? dialog.unread_count : 0);
+            requestCount(account, key);
+        });
+    }
+
     // --- the marks ---
 
     private static String key(long dialogId, long topicId) {

@@ -88,7 +88,6 @@ import org.telegram.ui.Wallet.WalletActivity;
 
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Collections;
 
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
@@ -686,16 +685,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 accountNumbers.add(a);
             }
         }
-        Collections.sort(accountNumbers, (o1, o2) -> {
-            long l1 = UserConfig.getInstance(o1).loginTime;
-            long l2 = UserConfig.getInstance(o2).loginTime;
-            if (l1 > l2) {
-                return 1;
-            } else if (l1 < l2) {
-                return -1;
-            }
-            return 0;
-        });
+        org.telegram.tghub.TGHubAccountOrder.sort(accountNumbers); // TGHub: the user's own order
 
         ItemOptions o = ItemOptions.makeOptions(this, button);
         org.telegram.tghub.TGHubGhostQuickSwitch.addTo(o, currentAccount); // TGHub: Ghost Mode quick switch

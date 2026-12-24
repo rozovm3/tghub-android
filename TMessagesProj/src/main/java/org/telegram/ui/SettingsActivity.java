@@ -142,7 +142,6 @@ import org.telegram.ui.bots.SetupEmojiStatusSheet;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Locale;
 import java.util.Set;
 
@@ -324,6 +323,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         listView.adapter.setApplyBackground(false);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
+        listView.listenReorder(this::onAccountsReordered); // TGHub: hold an account and drag it
+        listView.allowReorder(true);
         BaseFragmentSimpleGlass.setListViewParams(listView, 0, 0, dp(12), additionNavigationBarHeight);
         listView.setClipToPadding(false);
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -715,6 +716,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
     }
 
+    private void onAccountsReordered(int section, ArrayList<UItem> items) { // TGHub
+        final ArrayList<Integer> accounts = new ArrayList<>();
+        for (UItem item : items) {
+            accounts.add(item.intValue);
+        }
+        org.telegram.tghub.TGHubAccountOrder.onDragged(accounts);
+    }
+
     private ArrayList<Integer> accountNumbers = new ArrayList<>();
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         if (searchItem.isSearchFieldVisible2()) {
@@ -731,16 +740,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 accountNumbers.add(a);
             }
         }
-        Collections.sort(accountNumbers, (o1, o2) -> {
-            long l1 = UserConfig.getInstance(o1).loginTime;
-            long l2 = UserConfig.getInstance(o2).loginTime;
-            if (l1 > l2) {
-                return 1;
-            } else if (l1 < l2) {
-                return -1;
-            }
-            return 0;
-        });
+        org.telegram.tghub.TGHubAccountOrder.sort(accountNumbers); // TGHub: the user's own order
 
         final Set<String> suggestions = getMessagesController().pendingSuggestions;
         if (suggestions.contains("PREMIUM_GRACE")) {
@@ -784,9 +784,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         if (accountNumbers.size() > 0) {
             items.add(UItem.asHeader(getString(R.string.SettingsAccounts)));
+            adapter.reorderSectionStart(); // TGHub
             for (int i = 0; i < accountNumbers.size(); ++i) {
-                items.add(AccountCell.Factory.of(i, accountNumbers.get(i)));
+                items.add(AccountCell.Factory.of(accountNumbers.get(i), accountNumbers.get(i))); // TGHub: the row belongs to the account, not to its place
             }
+            adapter.reorderSectionEnd(); // TGHub
             items.add(UItem.asShadow(null));
         }
 
@@ -1151,6 +1153,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         @Override
         public void updateColors() {
+            if (getBackground() instanceof org.telegram.ui.iv.RichEditor.DraggingDrawable) { // TGHub
+                ((org.telegram.ui.iv.RichEditor.DraggingDrawable) getBackground()).setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+            }
             textView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
             Theme.setDrawableColor(counterView.getBackground(), Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
             counterView.invalidate();
@@ -1228,7 +1233,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             @Override
             public AccountCell createView(Context context, RecyclerListView listView, int currentAccount, int classGuid, Theme.ResourcesProvider resourcesProvider) {
-                return new AccountCell(context, resourcesProvider);
+                final AccountCell cell = new AccountCell(context, resourcesProvider);
+                cell.setBackground(new org.telegram.ui.iv.RichEditor.DraggingDrawable(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider))); // TGHub: seen only while it is dragged
+                return cell;
             }
 
             @Override
