@@ -11044,7 +11044,7 @@ public class MessagesStorage extends BaseController {
         return result[0] != null ? result : null;
     }
 
-    private void updateWidgets(long did) {
+    public void updateWidgets(long did) { // TGHub: public, for TGHubSeen
         ArrayList<Long> dids = new ArrayList<>();
         dids.add(did);
         updateWidgets(dids);

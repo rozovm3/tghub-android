@@ -8695,7 +8695,7 @@ public class ChatActivity extends BaseFragment implements
                 if (ChatObject.isChannel(currentChat) && !currentChat.megagroup && chatInfo != null && chatInfo.linked_chat_id != 0) {
                     TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(-chatInfo.linked_chat_id);
                     if (dialog != null) {
-                        setCounter(dialog.unread_count);
+                        setCounter(org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog)); // TGHub: Ghost Mode v1.1
                         return;
                     }
                 }

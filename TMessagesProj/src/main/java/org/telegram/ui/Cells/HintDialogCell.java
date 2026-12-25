@@ -162,9 +162,10 @@ public class HintDialogCell extends FrameLayout implements Theme.Colorable {
             return;
         }
         TLRPC.Dialog dialog = MessagesController.getInstance(currentAccount).dialogs_dict.get(dialogId);
-        if (dialog != null && dialog.unread_count != 0) {
-            if (lastUnreadCount != dialog.unread_count) {
-                lastUnreadCount = dialog.unread_count;
+        final int unreadCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog); // TGHub: Ghost Mode v1.1
+        if (unreadCount != 0) {
+            if (lastUnreadCount != unreadCount) {
+                lastUnreadCount = unreadCount;
                 counterView.setCount(lastUnreadCount, wasDraw);
             }
         } else {

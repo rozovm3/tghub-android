@@ -122,6 +122,42 @@ public final class TGHubSeen {
         return Math.min(realUnread, shown.unread);
     }
 
+    /**
+     * The unread count to show for a chat outside its row in the chats list (search, widgets, the next channel, a
+     * community): Telegram's own, and where reads are held what the row shows.
+     */
+    public static int unread(int account, TLRPC.Dialog dialog) {
+        if (dialog == null) {
+            return 0;
+        }
+        if (dialog.unread_count <= 0 || !active(account, dialog.id)) {
+            return dialog.unread_count;
+        }
+        final MessagesController controller = MessagesController.getInstance(account);
+        final TLRPC.Chat chat = dialog.id < 0 ? controller.getChat(-dialog.id) : null;
+        if (chat != null && (chat.forum || chat.monoforum && ChatObject.canManageMonoForum(account, chat))) {
+            if (controller.getTopicsController().getTopics(chat.id) != null) {
+                return controller.getTopicsController().getForumUnreadCount(chat.id)[0];
+            }
+            // The topics are not loaded yet: less what was seen in them, by the real counts then
+            int unread = dialog.unread_count;
+            final String prefix = dialog.id + "_";
+            for (String key : marks(account).keySet()) {
+                if (key.startsWith(prefix)) {
+                    final Integer baseline = baselines[account].get(key);
+                    unread -= baseline != null ? baseline : 0;
+                }
+            }
+            return Math.max(0, unread);
+        }
+        return unread(account, dialog.id, 0, dialog.unread_count);
+    }
+
+    /** {@link #unread} of a forum topic, or of a user's chat in a channel's direct messages. */
+    public static int unread(int account, long dialogId, TLRPC.TL_forumTopic topic) {
+        return topic == null ? 0 : unread(account, dialogId, topicId(account, dialogId, topic), topic.unread_count);
+    }
+
     /** Whether all of the chat's unread is what the user has seen. */
     public static boolean hidesAll(int account, long dialogId, long topicId, int realUnread) {
         return realUnread > 0 && unread(account, dialogId, topicId, realUnread) == 0;
@@ -193,16 +229,17 @@ public final class TGHubSeen {
         if (topicId == 0 && chat != null && (chat.forum || chat.monoforum && ChatObject.canManageMonoForum(account, chat))) {
             return; // a forum's unread is its topics', a channel's direct messages' (its admins) are their chats'
         }
+        raise(account, key(dialogId, topicId), maxVisibleId, realUnread(account, dialogId, topicId), true);
+    }
+
+    private static int realUnread(int account, long dialogId, long topicId) {
         final MessagesController controller = MessagesController.getInstance(account);
-        int realUnread = 0;
         if (topicId == 0) {
             final TLRPC.Dialog dialog = controller.dialogs_dict.get(dialogId);
-            realUnread = dialog != null ? dialog.unread_count : 0;
-        } else {
-            final TLRPC.TL_forumTopic topic = controller.getTopicsController().findTopic(-dialogId, topicId);
-            realUnread = topic != null ? topic.unread_count : 0;
+            return dialog != null ? dialog.unread_count : 0;
         }
-        raise(account, key(dialogId, topicId), maxVisibleId, realUnread, true);
+        final TLRPC.TL_forumTopic topic = controller.getTopicsController().findTopic(-dialogId, topicId);
+        return topic != null ? topic.unread_count : 0;
     }
 
     /** {@link #onViewed} for a secret chat, which reads by date: {@code maxSeenDate} is the newest unread one shown. */
@@ -277,6 +314,7 @@ public final class TGHubSeen {
             final Counts after = counts[account].get(key);
             if (after == null ? before != null : !after.same(before)) {
                 changed(account);
+                MessagesStorage.getInstance(account).updateWidgets(dialogOf(key));
             }
         });
     }
@@ -290,7 +328,7 @@ public final class TGHubSeen {
         }
         final int mark = markValue;
         final int split = key.indexOf('_');
-        final long dialogId = Long.parseLong(split < 0 ? key : key.substring(0, split));
+        final long dialogId = dialogOf(key);
         final long topicId = split < 0 ? 0 : Long.parseLong(key.substring(split + 1));
         final SQLiteDatabase database = MessagesStorage.getInstance(account).getDatabase();
         if (database == null) {
@@ -544,8 +582,7 @@ public final class TGHubSeen {
             if (!active(account, dialogId) || own != null && (own == id || own > known && own > id) || own == null && id <= 0) {
                 return;
             }
-            final TLRPC.Dialog dialog = topicId == 0 ? MessagesController.getInstance(account).dialogs_dict.get(dialogId) : null;
-            setMark(account, key, id, dialog != null ? dialog.unread_count : 0);
+            setMark(account, key, id, realUnread(account, dialogId, topicId));
             requestCount(account, key);
             if (!told[account]) { // the lists, tabs and the open chat follow at once, once for all marks of a batch
                 told[account] = true;
@@ -561,6 +598,12 @@ public final class TGHubSeen {
 
     private static String key(long dialogId, long topicId) {
         return topicId == 0 ? Long.toString(dialogId) : dialogId + "_" + topicId;
+    }
+
+    /** The chat of such a key; 0 for a comments thread's. */
+    private static long dialogOf(String key) {
+        final int split = key.indexOf('_');
+        return key.startsWith("c") ? 0 : Long.parseLong(split < 0 ? key : key.substring(0, split));
     }
 
     private static String commentsKey(long postDialogId, int postId) {

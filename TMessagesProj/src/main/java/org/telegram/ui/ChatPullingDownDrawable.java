@@ -150,7 +150,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
         MessagesController.getInstance(currentAccount).ensureMessagesLoaded(-chat.id, 0, null);
 
         TLRPC.Dialog dialog = MessagesController.getInstance(currentAccount).getDialog(-chat.id);
-        final int count = dialog == null ? 0 : dialog.unread_count;
+        final int count = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog); // TGHub: Ghost Mode v1.1
         counterDrawable.setCount(count, false);
         visibleCounterDrawable = count > 0;
 
@@ -176,7 +176,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
             avatarDrawable.setInfo(currentAccount, nextChat);
             imageReceiver.setImage(ImageLocation.getForChat(nextChat, ImageLocation.TYPE_SMALL), "50_50", avatarDrawable, null, UserConfig.getInstance(0).getCurrentUser(), 0);
             MessagesController.getInstance(currentAccount).ensureMessagesLoaded(dialog.id, 0, null);
-            final int count = dialog.unread_count;
+            final int count = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog); // TGHub: Ghost Mode v1.1
             counterDrawable.setCount(count, false);
             visibleCounterDrawable = count > 0;
         } else {
@@ -227,7 +227,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
                 forumIcon = ForumUtilities.createTopicDrawable(topic, false);
                 imageReceiver.setImageBitmap(forumIcon);
             }
-            final int count = topic.unread_count;
+            final int count = org.telegram.tghub.TGHubSeen.unread(currentAccount, currentDialog, topic); // TGHub: Ghost Mode v1.1
             counterDrawable.setCount(count, false);
             visibleCounterDrawable = count > 0;
         } else {
@@ -664,7 +664,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
         if (nextDialogId != 0) {
             TLRPC.Dialog dialog = MessagesController.getInstance(currentAccount).dialogs_dict.get(nextDialogId);
             if (dialog != null) {
-                final int count = dialog.unread_count;
+                final int count = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog); // TGHub: Ghost Mode v1.1
                 counterDrawable.setCount(count, true);
                 visibleCounterDrawable = count > 0;
                 if (parentView != null) {
@@ -702,7 +702,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
         for (int i = 0; i < dialogs.size(); i++) {
             TLRPC.Dialog dialog = dialogs.get(i);
             TLRPC.Chat chat = messagesController.getChat(-dialog.id);
-            if (chat != null && dialog.id != currentDialogId && dialog.unread_count > 0 && DialogObject.isChannel(dialog) && !chat.megagroup && !messagesController.isPromoDialog(dialog.id, false)) {
+            if (chat != null && dialog.id != currentDialogId && org.telegram.tghub.TGHubSeen.unread(UserConfig.selectedAccount, dialog) > 0 /* TGHub: Ghost Mode v1.1 */ && DialogObject.isChannel(dialog) && !chat.megagroup && !messagesController.isPromoDialog(dialog.id, false)) {
                 String reason = messagesController.getRestrictionReason(chat.restriction_reason);
                 if (reason == null) {
                     return dialog;
@@ -749,7 +749,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
         if (topics != null && topics.size() > 1) {
             for (int i = 0; i < topics.size(); i++) {
                 TLRPC.TL_forumTopic topic = topics.get(i);
-                if (topic.id != topicId && !topic.hidden && topic.unread_count > 0 && (nextUnreadTopic == null || topic.topMessage != null && nextUnreadTopic.topMessage != null && topic.topMessage.date > nextUnreadTopic.topMessage.date)) {
+                if (topic.id != topicId && !topic.hidden && org.telegram.tghub.TGHubSeen.unread(currentAccount, -currentDialogId, topic) > 0 /* TGHub: Ghost Mode v1.1 */ && (nextUnreadTopic == null || topic.topMessage != null && nextUnreadTopic.topMessage != null && topic.topMessage.date > nextUnreadTopic.topMessage.date)) {
                     nextUnreadTopic = topic;
                 }
             }

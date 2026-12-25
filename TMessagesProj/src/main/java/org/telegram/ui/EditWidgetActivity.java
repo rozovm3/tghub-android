@@ -483,8 +483,9 @@ public class EditWidgetActivity extends BaseFragment {
                         }
                         ((TextView) cells[a].findViewById(R.id.shortcut_widget_item_message)).setText("");
                     }
-                    if (dialog.unread_count > 0) {
-                        ((TextView) cells[a].findViewById(R.id.shortcut_widget_item_badge)).setText(String.format("%d", dialog.unread_count));
+                    final int unreadCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog); // TGHub: Ghost Mode v1.1
+                    if (unreadCount > 0) {
+                        ((TextView) cells[a].findViewById(R.id.shortcut_widget_item_badge)).setText(String.format("%d", unreadCount));
                         cells[a].findViewById(R.id.shortcut_widget_item_badge).setVisibility(VISIBLE);
                         if (getMessagesController().isDialogMuted(dialog.id, 0)) {
                             cells[a].findViewById(R.id.shortcut_widget_item_badge).setBackgroundResource(R.drawable.widget_counter_muted);
@@ -604,12 +605,13 @@ public class EditWidgetActivity extends BaseFragment {
                             FileLog.e(e);
                         }
 
-                        if (dialog.unread_count > 0) {
+                        final int unreadCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog); // TGHub: Ghost Mode v1.1
+                        if (unreadCount > 0) {
                             String count;
-                            if (dialog.unread_count > 99) {
+                            if (unreadCount > 99) {
                                 count = String.format("%d+", 99);
                             } else {
-                                count = String.format("%d", dialog.unread_count);
+                                count = String.format("%d", unreadCount);
                             }
                             ((TextView) cells[position].findViewById(a == 0 ? R.id.contacts_widget_item_badge1 : R.id.contacts_widget_item_badge2)).setText(count);
                             cells[position].findViewById(a == 0 ? R.id.contacts_widget_item_badge_bg1 : R.id.contacts_widget_item_badge_bg2).setVisibility(VISIBLE);

@@ -1394,7 +1394,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                 final ArrayList<MessageObject> last = org.telegram.tghub.TGHubDeletedPreview.messages(currentAccount, dialogId); // TGHub: message history
                 top = last != null && !last.isEmpty() ? last.get(0).messageOwner : null;
                 final TLRPC.Dialog dialog = controller.dialogs_dict.get(dialogId);
-                if (dialog != null) unread = dialog.unread_count;
+                if (dialog != null) unread = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog); // TGHub: Ghost Mode v1.1
                 muted = controller.isDialogMuted(dialogId, 0);
                 pinned = false;
             } else {

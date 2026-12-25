@@ -1552,7 +1552,7 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
         private boolean imageColorApplied, imageColorStatic;
         private int imageColor;
 
-        public void setMf(TLRPC.TL_forumTopic dialog, boolean selected) {
+        public void setMf(long chatDialogId, TLRPC.TL_forumTopic dialog, boolean selected) { // TGHub: chatDialogId
             setLayout(true);
             this.isAdd = false;
             this.staticImage = false;
@@ -1576,9 +1576,9 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
             setSelected(selected);
             setCounter(
                 false, // MessagesController.getInstance(currentAccount).isDialogMuted(dialogId, dialog.dialogId),
-                dialog.unread_count,
+                org.telegram.tghub.TGHubSeen.unread(currentAccount, chatDialogId, dialog), // TGHub: Ghost Mode v1.1
                 false,
-                dialog.unread_reactions_count > 0,
+                org.telegram.tghub.TGHubSeen.reactions(currentAccount, chatDialogId, dialogId, dialog.unread_count, dialog.unread_reactions_count) > 0,
                 animated
             );
             setPinned(false, animated);
@@ -1647,7 +1647,7 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
                     }
                 } else if (item.object instanceof TLRPC.TL_forumTopic) {
                     if (!item.withUsername) {
-                        cell.setMf((TLRPC.TL_forumTopic) item.object, item.checked);
+                        cell.setMf(item.dialogId, (TLRPC.TL_forumTopic) item.object, item.checked);
                     } else {
                         cell.set(item.dialogId, (TLRPC.TL_forumTopic) item.object, item.checked);
                     }
@@ -1928,7 +1928,7 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
             updateTextColor();
             setCounter(
                 MessagesController.getInstance(currentAccount).isDialogMuted(dialogId, topicId),
-                topic.unread_count,
+                org.telegram.tghub.TGHubSeen.unread(currentAccount, dialogId, topic), // TGHub: Ghost Mode v1.1
                 false, false,
                 animated
             );
@@ -1992,7 +1992,7 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
             setSelected(selected);
             setCounter(
                 MessagesController.getInstance(currentAccount).isDialogMuted(chatDialogId, dialogId),
-                dialog.unread_count,
+                org.telegram.tghub.TGHubSeen.unread(currentAccount, chatDialogId, dialog), // TGHub: Ghost Mode v1.1
                 false,
                 false, // dialog.unread_reactions_count > 0,
                 animated

@@ -1359,7 +1359,7 @@ public class MessagesController extends BaseController implements NotificationCe
             // like DialogCell: the forum's badge comes from its topics; until they load only the dialog's counter tells
             // (the lists are resorted once topics load, see DialogsActivity topicsDidLoaded)
             if (topicsController.getTopics(chat.id) == null) {
-                return d.unread_count > 0 || d.unread_mentions_count > 0 && !chat.monoforum;
+                return org.telegram.tghub.TGHubSeen.unread(currentAccount, d) > 0 /* TGHub: Ghost Mode v1.1 */ || d.unread_mentions_count > 0 && !chat.monoforum;
             }
             final int[] counts = topicsController.getForumUnreadCount(chat.id);
             return counts[0] > 0 || counts[1] > 0 && !chat.monoforum;
@@ -7937,11 +7937,12 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             }
 
-            unreadCounts.unreadCount += dialog.unread_count;
-            unreadCounts.mentionCount += dialog.unread_mentions_count;
-            unreadCounts.reactionMentionCount += dialog.unread_reactions_count;
+            final int unreadCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog); // TGHub: Ghost Mode v1.1
+            unreadCounts.unreadCount += unreadCount;
+            unreadCounts.mentionCount += org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog.id, 0, dialog.unread_count, dialog.unread_mentions_count);
+            unreadCounts.reactionMentionCount += org.telegram.tghub.TGHubSeen.reactions(currentAccount, dialog.id, 0, dialog.unread_count, dialog.unread_reactions_count);
             unreadCounts.pollVotesMentionCount += dialog.unread_poll_votes_count;
-            if (!unreadCounts.hasUnmutedUnreadDialogs && dialog.unread_count > 0) {
+            if (!unreadCounts.hasUnmutedUnreadDialogs && unreadCount > 0) {
                 unreadCounts.hasUnmutedUnreadDialogs |= !isDialogMuted(dialog.id, 0);
             }
         }

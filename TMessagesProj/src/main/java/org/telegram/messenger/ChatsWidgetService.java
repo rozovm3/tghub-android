@@ -335,8 +335,9 @@ class ChatsRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactory {
             }
             rv.setTextViewText(R.id.shortcut_widget_item_message, "");
         }
-        if (dialog != null && dialog.unread_count > 0) {
-            rv.setTextViewText(R.id.shortcut_widget_item_badge, String.format("%d", dialog.unread_count));
+        final int unreadCount = org.telegram.tghub.TGHubSeen.unread(accountInstance.getCurrentAccount(), dialog); // TGHub: Ghost Mode v1.1
+        if (unreadCount > 0) {
+            rv.setTextViewText(R.id.shortcut_widget_item_badge, String.format("%d", unreadCount));
             rv.setViewVisibility(R.id.shortcut_widget_item_badge, View.VISIBLE);
             if (accountInstance.getMessagesController().isDialogMuted(dialog.id, 0)) {
                 rv.setInt(R.id.shortcut_widget_item_badge, "setBackgroundResource", R.drawable.widget_badge_muted_background);

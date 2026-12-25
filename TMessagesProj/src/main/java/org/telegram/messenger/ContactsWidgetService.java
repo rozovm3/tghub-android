@@ -182,12 +182,13 @@ class ContactsRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactor
 
                 TLRPC.Dialog dialog = dialogs.get(id);
 
-                if (dialog != null && dialog.unread_count > 0) {
+                final int unreadCount = org.telegram.tghub.TGHubSeen.unread(accountInstance.getCurrentAccount(), dialog); // TGHub: Ghost Mode v1.1
+                if (unreadCount > 0) {
                     String count;
-                    if (dialog.unread_count > 99) {
+                    if (unreadCount > 99) {
                         count = String.format("%d+", 99);
                     } else {
-                        count = String.format("%d", dialog.unread_count);
+                        count = String.format("%d", unreadCount);
                     }
                     rv.setTextViewText(a == 0 ? R.id.contacts_widget_item_badge1 : R.id.contacts_widget_item_badge2, count);
                     rv.setViewVisibility(a == 0 ? R.id.contacts_widget_item_badge_bg1 : R.id.contacts_widget_item_badge_bg2, View.VISIBLE);

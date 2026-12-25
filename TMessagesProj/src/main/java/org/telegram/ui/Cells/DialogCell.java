@@ -1204,7 +1204,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             int boldStart = builder.length();
             int boldEnd = boldStart + title.length();
             builder.append(title);
-            if (dialog.unread_count > 0) {
+            if (org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog) > 0) { // TGHub: Ghost Mode v1.1
                 builder.setSpan(new TypefaceSpan(AndroidUtilities.bold(), 0, Theme.getColor(Theme.key_chats_nameArchived, resourcesProvider)), boldStart, boldEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             if (builder.length() > 150) {
@@ -1264,7 +1264,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             int boldStart = builder.length();
             int boldEnd = boldStart + title.length();
             builder.append(title);
-            if (dialog.unread_count > 0) {
+            if (org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog) > 0) { // TGHub: Ghost Mode v1.1
                 builder.setSpan(new TypefaceSpan(AndroidUtilities.bold(), 0, Theme.getColor(Theme.key_chats_nameArchived, resourcesProvider)), boldStart, boldEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             if (builder.length() > 150) {
@@ -6503,7 +6503,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         if (topic != null) {
                             CharSequence topicString = ForumUtilities.getTopicSpannedName(topic, currentMessagePaint, false);
                             spannableStringBuilder.append(topicString);
-                            if (topic.unread_count > 0) {
+                            if (org.telegram.tghub.TGHubSeen.unread(currentAccount, -chat.id, topic) > 0) { // TGHub: Ghost Mode v1.1
                                 boldLen = topicString.length();
                             }
                             topMessageTopicStartIndex = 0;
@@ -6512,7 +6512,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             if (message.isOutOwner()) {
                                 lastTopicMessageUnread = false;
                             } else {
-                                lastTopicMessageUnread = topic.unread_count > 0;
+                                lastTopicMessageUnread = org.telegram.tghub.TGHubSeen.unread(currentAccount, -chat.id, topic) > 0; // TGHub: Ghost Mode v1.1
                             }
                         } else {
                             lastTopicMessageUnread = false;
