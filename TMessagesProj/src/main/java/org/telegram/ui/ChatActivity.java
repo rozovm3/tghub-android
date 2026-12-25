@@ -6040,7 +6040,8 @@ public class ChatActivity extends BaseFragment implements
                             if (group == null || (k == 0 && group.messages.size() == 1) || (k == 1 && !group.transitionParams.drawBackgroundForDeletedItems)) {
                                 continue;
                             }
-                            if ((k == 0 && cell.getMessageObject().deleted) || (k == 1 && !cell.getMessageObject().deleted)) {
+                            final boolean leaves = org.telegram.tghub.TGHubHistory.leaves(cell.getMessageObject()); // TGHub: a kept deleted message stays
+                            if ((k == 0 && leaves) || (k == 1 && !leaves)) {
                                 continue;
                             }
                             if ((k == 2 && !cell.willRemovedAfterAnimation()) || (k != 2 && cell.willRemovedAfterAnimation())) {
@@ -6341,7 +6342,7 @@ public class ChatActivity extends BaseFragment implements
                     final ImageReceiver imageReceiver = mcell.getAvatarImage();
                     if (imageReceiver != null && getSideMenuAlpha() < 1.f) {
                         final MessageObject.GroupedMessages groupedMessages = getValidGroupedMessage(message);
-                        boolean updateVisibility = !mcell.getMessageObject().deleted && chatListView.getChildAdapterPosition(child) != RecyclerView.NO_POSITION;
+                        boolean updateVisibility = !org.telegram.tghub.TGHubHistory.leaves(mcell.getMessageObject()) && chatListView.getChildAdapterPosition(child) != RecyclerView.NO_POSITION;
 
                         boolean replaceAnimation = chatListView.isFastScrollAnimationRunning() || (groupedMessages != null && groupedMessages.transitionParams.backgroundChangeBounds);
                         int top = (replaceAnimation ? child.getTop() : (int) child.getY()) + child.getPaddingTop();
@@ -23395,6 +23396,9 @@ public class ChatActivity extends BaseFragment implements
                 }
                 updateTitle(true);
             }
+            if ((updateMask & MessagesController.UPDATE_MASK_MESSAGE_TEXT) != 0) {
+                updateVisibleRows(); // TGHub: message history marks
+            }
             if ((updateMask & MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE) != 0 && chatMode == 0 && (threadMessageId == 0 || isTopic) && newUnreadMessageCount > 0) { // TGHub: seen, perhaps on another device
                 final int mark = currentEncryptedChat != null ? 0 : org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialog_id, getTopicId());
                 final int left = tghubNewerIncoming(mark);
@@ -36805,7 +36809,7 @@ public class ChatActivity extends BaseFragment implements
                     cell.setChecked(false, false, true);
                 }
 
-                if (messageObject != null && (!messageObject.deleted || cell.linkedChatId != linkedChatId) && !suppressUpdateMessageObject) {
+                if (messageObject != null && (!org.telegram.tghub.TGHubHistory.leaves(messageObject) || cell.linkedChatId != linkedChatId) && !suppressUpdateMessageObject) {
                     cell.setIsUpdating(true);
                     cell.linkedChatId = chatInfo != null ? chatInfo.linked_chat_id : 0;
                     cell.setMessageObject(messageObject, cell.getCurrentMessagesGroup(), cell.isPinnedBottom(), cell.isPinnedTop(), cell.isFirstInChat(), cell.isLastInChatList());

@@ -122,6 +122,19 @@ public final class TGHubHistory {
         return state != null && state.deleted.contains(message.getId());
     }
 
+    /**
+     * Whether a message Telegram has marked as deleted really leaves the chat. A kept one has that mark too, when the
+     * chat list and the open chat share the object, but it is drawn and updated as any other.
+     */
+    public static boolean leaves(MessageObject message) {
+        return message.deleted && !isDeleted(message);
+    }
+
+    /** Which signs {@link #decorateTime} adds by the state of the message: the cell measures the time anew when it changes. */
+    public static int marks(MessageObject message) {
+        return (isDeleted(message) ? 1 : 0) | (isBurned(message) ? 2 : 0);
+    }
+
     /** The messages the server still has: the same list when none of them is a kept deleted one. */
     public static ArrayList<MessageObject> withoutDeleted(ArrayList<MessageObject> messages) {
         ArrayList<MessageObject> left = messages;
