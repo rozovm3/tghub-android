@@ -111,7 +111,8 @@ public final class TGHubSeen {
         }
         final Counts shown = shown(account, dialogId, topicId);
         if (shown == null) {
-            return realUnread;
+            return topicId == 0 && !marks(account).isEmpty() && MessagesController.getInstance(account).isForum(dialogId) && active(account, dialogId)
+                ? lessTopics(account, dialogId, realUnread) : realUnread;
         }
         if (shown.unread < 0) {
             // The messages after the mark are not on the phone (a full resync, differenceTooLong): what came since
@@ -139,18 +140,34 @@ public final class TGHubSeen {
             if (controller.getTopicsController().getTopics(chat.id) != null) {
                 return controller.getTopicsController().getForumUnreadCount(chat.id)[0];
             }
-            // The topics are not loaded yet: less what was seen in them, by the real counts then
-            int unread = dialog.unread_count;
-            final String prefix = dialog.id + "_";
+            return lessTopics(account, dialog.id, dialog.unread_count);
+        }
+        return unread(account, dialog.id, 0, dialog.unread_count);
+    }
+
+    /**
+     * The unread messages of a whole forum, or of a bot with topics, less what the user has seen in its topics: only
+     * these have marks. While they are not loaded, by the real counts when the marks were set. Any thread.
+     */
+    private static int lessTopics(int account, long dialogId, int realUnread) {
+        int unread = realUnread;
+        final ArrayList<TLRPC.TL_forumTopic> topics = MessagesController.getInstance(account).getTopicsController().getTopics(-dialogId);
+        if (topics != null) {
+            for (TLRPC.TL_forumTopic topic : topics.toArray(new TLRPC.TL_forumTopic[0])) {
+                if (topic != null && topicId(account, dialogId, topic) != 0) {
+                    unread -= topic.unread_count - unread(account, dialogId, topic);
+                }
+            }
+        } else {
+            final String prefix = dialogId + "_";
             for (String key : marks(account).keySet()) {
                 if (key.startsWith(prefix)) {
                     final Integer baseline = baselines[account].get(key);
                     unread -= baseline != null ? baseline : 0;
                 }
             }
-            return Math.max(0, unread);
         }
-        return unread(account, dialog.id, 0, dialog.unread_count);
+        return Math.max(0, unread);
     }
 
     /** {@link #unread} of a forum topic, or of a user's chat in a channel's direct messages. */
@@ -515,7 +532,9 @@ public final class TGHubSeen {
             final long dialogId = pushDialogs.keyAt(i);
             final Integer count = pushDialogs.valueAt(i);
             if (count != null && count > 0) {
-                hidden += count - unread(account, dialogId, 0, count);
+                final int unread = unread(account, dialogId, 0, count);
+                // In Telegram's sum a forum counts as one
+                hidden += MessagesController.getInstance(account).isForum(dialogId) ? (unread == 0 ? 1 : 0) : count - unread;
             }
         }
         return Math.max(0, total - hidden);
