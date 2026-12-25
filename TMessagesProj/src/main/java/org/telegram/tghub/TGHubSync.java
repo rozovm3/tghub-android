@@ -81,7 +81,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
     private static final String EXCEPTIONS = "exceptions";
 
     private static final long GHOST_AGAIN = 2000;
-    private static final long FINISH = 30_000, MARKS_AFTER = 2000, DAY = 24 * 60 * 60_000L, WIDEN_AFTER = 3000;
+    private static final long FINISH = 30_000, MARKS_AFTER = 500, MARKS_AT_LATEST = 2000, DAY = 24 * 60 * 60_000L, WIDEN_AFTER = 3000;
 
     private static final TGHubSync[] instances = new TGHubSync[UserConfig.MAX_ACCOUNT_COUNT];
     /** Starts and ends engines; never the interface, never a storage queue. */
@@ -313,8 +313,18 @@ public final class TGHubSync implements TGHubSyncClient.Env {
     /** The keys of the marks that have grown on this device and wait for {@link #marks}. */
     private final java.util.Set<String> moved = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Runnable marks = this::passMoved;
+    /** When the first of {@link #moved} has grown, 0: none waits. */
+    private final java.util.concurrent.atomic.AtomicLong movedSince = new java.util.concurrent.atomic.AtomicLong();
+
+    /** How long the marks wait after one more move: until they stop, but not long while they go on. */
+    private long marksWait(long now) {
+        movedSince.compareAndSet(0, now);
+        final long since = movedSince.get();
+        return since == 0 ? MARKS_AFTER : Math.max(0, Math.min(MARKS_AFTER, since + MARKS_AT_LATEST - now));
+    }
 
     private void passMoved() {
+        movedSince.set(0);
         final Map<String, Integer> all = TGHubSeen.all(account), grown = new HashMap<>();
         for (String key : moved) {
             moved.remove(key);
@@ -325,13 +335,13 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         passMarks(grown);
     }
 
-    /** The user has seen more here: the other devices are told when the mark has stopped moving. */
+    /** The user has seen more here: the other devices are told when the mark has stopped moving, or every 2 seconds while it goes on. */
     static void onMark(int account, String key) {
         final TGHubSync sync = instances[account];
         if (sync != null && sync.connected) {
             sync.moved.add(key);
             queue().cancelRunnable(sync.marks);
-            queue().postRunnable(sync.marks, MARKS_AFTER);
+            queue().postRunnable(sync.marks, sync.marksWait(android.os.SystemClock.elapsedRealtime()));
         }
     }
 
@@ -369,11 +379,13 @@ public final class TGHubSync implements TGHubSyncClient.Env {
 
     /** The application is not in use any more: what waits is sent, then the engine is closed. */
     private void rest() {
-        queue().cancelRunnable(marks);
         final TGHubSyncClient current = client;
         if (foreground() || current == null) {
             return;
         }
+        queue().cancelRunnable(marks);
+        moved.clear();
+        movedSince.set(0);
         passMarks(TGHubSeen.all(account));
         current.host().listen(false);
         queue().cancelRunnable(finish);
