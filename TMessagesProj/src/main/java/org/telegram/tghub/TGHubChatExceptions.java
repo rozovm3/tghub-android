@@ -57,6 +57,15 @@ public final class TGHubChatExceptions {
     }
 
     public static void set(int account, long dialogId, int kind, int value) {
+        set(account, dialogId, kind, value, false);
+    }
+
+    /** Another device has set it: written in the transaction that is open on this thread. */
+    static void setFromSync(int account, long dialogId, int kind, int value) {
+        set(account, dialogId, kind, value, true);
+    }
+
+    private static void set(int account, long dialogId, int kind, int value, boolean here) {
         if (dialogId == 0 || UserConfig.getInstance(account).getClientUserId() == 0) {
             return;
         }
@@ -70,7 +79,11 @@ public final class TGHubChatExceptions {
         } else {
             map.put(dialogId, values);
         }
-        MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> TGHubHistoryStore.getInstance(account).putException(dialogId, values));
+        if (here) {
+            TGHubHistoryStore.getInstance(account).putException(dialogId, values);
+        } else {
+            MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> TGHubHistoryStore.getInstance(account).putException(dialogId, values));
+        }
         if (kind == KIND_READ) {
             TGHubSeen.refresh(account); // the chat's look follows its reading again
         }

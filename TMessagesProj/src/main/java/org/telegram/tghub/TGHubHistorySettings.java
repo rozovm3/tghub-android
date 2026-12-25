@@ -40,6 +40,11 @@ public final class TGHubHistorySettings {
     private TGHubHistorySettings() {
     }
 
+    /** What is set is on the disk when this returns, also what was only on its way there. */
+    static void flush() {
+        preferences().edit().commit();
+    }
+
     private static SharedPreferences preferences() {
         return ApplicationLoader.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
     }

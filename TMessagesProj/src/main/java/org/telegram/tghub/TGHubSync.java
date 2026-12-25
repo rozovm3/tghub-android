@@ -294,6 +294,8 @@ public final class TGHubSync implements TGHubSyncClient.Env {
                 widened();
             }
         }
+        final TGHubSyncClient current = client;
+        current.host().post(() -> takeSeen(current)); // what an end of the application has left
         client.host().listen(true);
         client.host().pass();
         client.reconsider();
@@ -1363,8 +1365,29 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         final long dialogId = Translator.dialogId(peer);
         final String mark = root == null ? String.valueOf(dialogId) : dialogId + "_" + root;
         final int known = store().seen(mark);
-        store().setSeen(mark, id);
-        TGHubSeen.fromSync(account, dialogId, root == null ? 0 : root, known, id);
+        store().seenCame(mark, known, id);
+        seenCame = true;
+    }
+
+    /** Marks of other devices wait in {@link TGHubSyncStore#seenDue}. */
+    private boolean seenCame;
+
+    /** They are taken over, by the interface thread as all marks are, and wait until that is saved. On the engine's queue. */
+    private void takeSeen(TGHubSyncClient current) {
+        final Map<String, Integer> due = store().seenDue(), taken = new HashMap<>();
+        if (due.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<String, Integer> entry : due.entrySet()) {
+            final String mark = entry.getKey();
+            final int id = store().seen(mark), split = mark.indexOf('_');
+            taken.put(mark, id);
+            TGHubSeen.fromSync(account, Long.parseLong(split < 0 ? mark : mark.substring(0, split)), split < 0 ? 0 : Long.parseLong(mark.substring(split + 1)), entry.getValue(), id);
+        }
+        AndroidUtilities.runOnUIThread(() -> current.host().post(() -> {
+            TGHubSeen.flush();
+            store().seenTaken(taken);
+        }));
     }
 
     // --- settings ---
@@ -1592,8 +1615,21 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         return Command.isSet(asked) ? GhostRules.OWN : Command.isShow(asked) ? GhostRules.REPEATED : catching ? GhostRules.CATCHING_UP : GhostRules.OTHER_DEVICE;
     }
 
+    /** Settings are kept outside of the database: they are on the disk before the engine's rows. */
+    private boolean settingsCame;
+
+    @Override
+    public void committing() {
+        if (settingsCame) {
+            settingsCame = false;
+            TGHubHistorySettings.flush();
+            TGHubGhostMode.flush();
+        }
+    }
+
     /** {@code value} null: the default again. */
     private void set(Records.SettingKey key, Long value) {
+        settingsCame = true;
         final int source = source();
         final boolean showing = source == GhostRules.REPEATED;
         boolean wider = false;
@@ -1634,7 +1670,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
                 final int to = value == null || value > TGHubChatExceptions.ALWAYS ? TGHubChatExceptions.DEFAULT : value.intValue();
                 final int now = TGHubChatExceptions.get(account, dialogId, key.item);
                 if (key.item == TGHubChatExceptions.KIND_SAVE ? now != to : value != null && !showing && privacy(to) > privacy(now)) {
-                    TGHubChatExceptions.set(account, dialogId, key.item, to);
+                    TGHubChatExceptions.setFromSync(account, dialogId, key.item, to);
                     wider = key.item == TGHubChatExceptions.KIND_SAVE;
                 }
             }
@@ -2095,6 +2131,10 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         catching = catching && store().state(CATCHING) != null; // only now it is saved
         tellGhostOff();
         final TGHubSyncClient current = client;
+        if (seenCame && current != null) {
+            seenCame = false;
+            takeSeen(current);
+        }
         if (daily && current != null) {
             daily = false;
             final byte[] last = store().state("held");

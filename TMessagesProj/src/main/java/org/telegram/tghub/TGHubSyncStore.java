@@ -1416,6 +1416,40 @@ final class TGHubSyncStore {
         db().execSQL("INSERT OR REPLACE INTO sync_seen(mark, id) VALUES(?, ?)", new Object[]{mark, id});
     }
 
+    private static final String DUE = "due_";
+
+    /** Such a mark has come from the others; {@code known} was the one before. It waits until it is among this device's marks. */
+    void seenCame(String mark, int known, int id) {
+        setSeen(mark, id);
+        setState(DUE + mark, String.valueOf(known).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+    }
+
+    /** Those that wait, each with the one known before it. */
+    HashMap<String, Integer> seenDue() {
+        final HashMap<String, Integer> result = new HashMap<>();
+        try (Cursor cursor = db().rawQuery("SELECT name, value FROM sync_state WHERE substr(name, 1, " + DUE.length() + ") = '" + DUE + "'", null)) {
+            while (cursor.moveToNext()) {
+                result.put(cursor.getString(0).substring(DUE.length()), Integer.parseInt(new String(cursor.getBlob(1), java.nio.charset.StandardCharsets.US_ASCII)));
+            }
+        }
+        return result;
+    }
+
+    /** These have been taken over, and are saved; a newer one goes on waiting. */
+    void seenTaken(Map<String, Integer> marks) {
+        db().beginTransaction();
+        try {
+            for (Map.Entry<String, Integer> entry : marks.entrySet()) {
+                if (seen(entry.getKey()) == entry.getValue()) {
+                    setState(DUE + entry.getKey(), null);
+                }
+            }
+            db().setTransactionSuccessful();
+        } finally {
+            db().endTransaction();
+        }
+    }
+
     // --- small things ---
 
     static int kindOf(int media) {

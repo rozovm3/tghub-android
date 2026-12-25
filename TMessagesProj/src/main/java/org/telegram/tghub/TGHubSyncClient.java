@@ -61,6 +61,10 @@ final class TGHubSyncClient implements Host.Client {
         /** Events about anything but saved messages and their files; on the queue, inside the transaction. */
         void event(Output.Event event);
 
+        /** The transaction is about to succeed: what was changed outside of the database is saved first. On the queue. */
+        default void committing() {
+        }
+
         void saved(HashMap<Long, HashSet<Integer>> changes, long queued);
 
         /** The file of this message is being loaded, has come, or cannot. On the queue, after a transaction. */
@@ -165,6 +169,7 @@ final class TGHubSyncClient implements Host.Client {
 
     @Override
     public void commit() {
+        env.committing(); // the engine does not tell of it again once its rows are saved
         store.commit();
     }
 
