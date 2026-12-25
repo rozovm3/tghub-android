@@ -2984,6 +2984,7 @@ public class ChatActivity extends BaseFragment implements
             .add(NotificationCenter.voiceTranscriptionUpdate)
             .add(NotificationCenter.animatedEmojiDocumentLoaded)
             .add(NotificationCenter.replaceMessagesObjects)
+            .add(NotificationCenter.tghubSavedCame) // TGHub: Sync
             .add(NotificationCenter.notificationsSettingsUpdated)
             .add(NotificationCenter.replyMessagesDidLoad)
             .add(NotificationCenter.didReceivedWebpages)
@@ -21904,6 +21905,14 @@ public class ChatActivity extends BaseFragment implements
     public void didReceivedNotification(int id, int account, final Object... args) {
         if (id == NotificationCenter.messagesDidLoad) {
             didReceivedNotification_messagesDidLoad(id, account, args);
+            if (!tghubCame.isEmpty()) {
+                AndroidUtilities.runOnUIThread(this::tghubTakeCame);
+            }
+        } else if (id == NotificationCenter.tghubSavedCame) { // TGHub: Sync
+            if ((Long) args[0] == dialog_id && chatMode == 0 && !reversed && !isInsideContainer) {
+                tghubCame.addAll((ArrayList<Integer>) args[1]);
+                tghubTakeCame();
+            }
         } else {
             didReceivedNotification2(id, account, args);
             didReceivedNotification3(id, account, args);
@@ -21913,6 +21922,11 @@ public class ChatActivity extends BaseFragment implements
             didReceivedNotification7(id, account, args);
         }
     }
+
+    // --- TGHub: messages that other devices have saved come into the open chat ---
+
+    /** Those of them that are not in the chat yet: they wait for the part of the history they belong to. */
+    private final HashSet<Integer> tghubCame = new HashSet<>();
 
     /** The size of a page as Telegram sent it, without our saved copies added to it: by it the end of the history is known. */
     private int tghubFromTelegram(ArrayList<MessageObject> page) {
@@ -21926,6 +21940,159 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         return size;
+    }
+
+    private void tghubTakeCame() {
+        if (firstLoading || isFinished) {
+            return; // the end of the loading calls it again
+        }
+        final ArrayList<Integer> now = new ArrayList<>();
+        for (java.util.Iterator<Integer> all = tghubCame.iterator(); all.hasNext(); ) {
+            final int id = all.next();
+            if (messagesDict[0].indexOfKey(id) >= 0) {
+                all.remove();
+            } else if (tghubLoaded(id)) {
+                all.remove();
+                now.add(id);
+            }
+        }
+        if (!now.isEmpty()) {
+            org.telegram.tghub.TGHubHistory.loadCame(currentAccount, dialog_id, now, threadMessageId, isTopic, this::tghubInsert);
+        }
+    }
+
+    /** Whether the place of this message is in the part of the history that is loaded. */
+    private boolean tghubLoaded(int id) {
+        return (id > maxMessageId[0] || endReached[0]) && (id < minMessageId[0] || forwardEndReached[0]);
+    }
+
+    private void tghubInsert(ArrayList<MessageObject> came) {
+        if (isFinished) {
+            return;
+        }
+        final ArrayList<MessageObject> added = new ArrayList<>();
+        final HashSet<MessageObject.GroupedMessages> groups = new HashSet<>();
+        MessageObject anchor = null;
+        int offset = 0;
+        final boolean bottom = chatListView != null && !chatListView.canScrollVertically(1);
+        for (int a = 0; chatListView != null && anchor == null && a < chatListView.getChildCount(); a++) {
+            final View child = chatListView.getChildAt(a);
+            anchor = child instanceof ChatMessageCell ? ((ChatMessageCell) child).getMessageObject() : child instanceof ChatActionCell ? ((ChatActionCell) child).getMessageObject() : null;
+            offset = getScrollingOffsetForView(child);
+        }
+        for (MessageObject obj : came) {
+            final int id = obj.getId();
+            if (messagesDict[0].indexOfKey(id) >= 0) {
+                continue;
+            }
+            if (firstLoading || !tghubLoaded(id)) { // the history was loaded anew meanwhile
+                tghubCame.add(id);
+                continue;
+            }
+            tghubInsert(obj, groups);
+            added.add(obj);
+        }
+        if (added.isEmpty()) {
+            return;
+        }
+        for (MessageObject.GroupedMessages group : groups) {
+            group.calculate();
+            for (MessageObject message : group.messages) {
+                message.forceUpdate = true;
+            }
+        }
+        getMediaDataController().loadReplyMessagesForMessages(added, dialog_id, chatMode, 0, null, classGuid, null);
+        if (chatAdapter == null || chatListView == null) {
+            return;
+        }
+        chatAdapter.notifyDataSetChanged(false);
+        if (chatAdapter.isFiltered) {
+            return;
+        }
+        if (bottom && forwardEndReached[0]) {
+            moveScrollToLastMessage(false);
+        } else {
+            final int index = messages.indexOf(anchor);
+            if (index >= 0) {
+                chatLayoutManager.scrollToPositionWithOffset(chatAdapter.messagesStartRow + index, offset);
+            }
+        }
+    }
+
+    /** Puts one message where it belongs by its number; {@link #messages} is newest first, each day's header after its messages. */
+    private void tghubInsert(MessageObject obj, HashSet<MessageObject.GroupedMessages> groups) {
+        final int id = obj.getId();
+        int older = 0, header = -1;
+        for (; older < messages.size(); older++) {
+            final MessageObject message = messages.get(older);
+            if (message.isDateObject) {
+                if (header < 0 && TextUtils.equals(message.dateKey, obj.dateKey)) {
+                    header = older;
+                }
+            } else if (!message.isSponsored() && (message.getId() > 0 && message.getId() < id || message.getDialogId() != 0 && message.getDialogId() == mergeDialogId)) {
+                break;
+            }
+        }
+        ArrayList<MessageObject> day = messagesByDays.get(obj.dateKey);
+        final boolean newDay = day == null;
+        if (newDay) {
+            day = new ArrayList<>();
+            messagesByDays.put(obj.dateKey, day);
+            messagesByDaysSorted.put(obj.dateKeyInt, day);
+        }
+        int place = older;
+        if (!newDay && header >= 0) {
+            place = header; // the older one is of another day
+        } else if (place > 0 && messages.get(place - 1) == replyMessageHeaderObject) {
+            place--;
+        }
+        if (newDay) {
+            final TLRPC.Message dateMsg = new TLRPC.TL_message();
+            dateMsg.message = LocaleController.formatDateChat(obj.messageOwner.date);
+            dateMsg.id = 0;
+            final Calendar calendar = Calendar.getInstance();
+            calendar.setTimeInMillis(((long) obj.messageOwner.date) * 1000);
+            calendar.set(Calendar.HOUR_OF_DAY, 0);
+            calendar.set(Calendar.MINUTE, 0);
+            calendar.set(Calendar.SECOND, 0);
+            calendar.set(Calendar.MILLISECOND, 0);
+            dateMsg.date = (int) (calendar.getTimeInMillis() / 1000);
+            final MessageObject dateObj = new MessageObject(currentAccount, dateMsg, false, false);
+            dateObj.type = MessageObject.TYPE_DATE;
+            dateObj.contentType = 1;
+            dateObj.isDateObject = true;
+            dateObj.stableId = getStableIdForDateObject(obj.dateKeyInt);
+            messages.add(place, dateObj);
+        }
+        if (obj.hasValidGroupId()) {
+            MessageObject.GroupedMessages group = groupedMessagesMap.get(obj.getGroupId());
+            if (group == null) {
+                group = new MessageObject.GroupedMessages();
+                group.groupId = obj.getGroupId();
+                groupedMessagesMap.put(group.groupId, group);
+            }
+            int at = 0;
+            while (at < group.messages.size() && group.messages.get(at).getId() < id) {
+                at++;
+            }
+            group.messages.add(at, obj);
+            groups.add(group);
+        } else if (obj.getGroupIdForUse() != 0) {
+            obj.messageOwner.grouped_id = 0;
+            obj.localSentGroupId = 0;
+        }
+        obj.stableId = lastStableId++;
+        messagesDict[0].put(id, obj);
+        day.add(obj);
+        messages.add(place, obj);
+        minMessageId[0] = Math.max(minMessageId[0], id);
+        maxMessageId[0] = Math.min(maxMessageId[0], id);
+        maxDate[0] = Math.max(maxDate[0], obj.messageOwner.date);
+        if (minDate[0] == 0 || obj.messageOwner.date < minDate[0]) {
+            minDate[0] = obj.messageOwner.date;
+        }
+        addToPolls(obj, null);
+        getMessagesController().getTranslateController().checkTranslation(obj, false);
     }
 
     private void didReceivedNotification_messagesDidLoad(int id, int account, final Object... args) {
@@ -31518,6 +31685,7 @@ public class ChatActivity extends BaseFragment implements
         super.onResume();
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();
+        org.telegram.tghub.TGHubSync.onChat(currentAccount, dialog_id, true); // TGHub: its files come first
         if (wasPaused && currentUser != null && currentUser.bot && chatMode == MODE_DEFAULT) {
             // the chat was kept open (back stack, app in background): the bot's description is not pushed by the server
             getMessagesController().reloadFullUserIfOutdated(currentUser, classGuid, 5000);
@@ -31747,6 +31915,7 @@ public class ChatActivity extends BaseFragment implements
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         org.telegram.messenger.FeedReports.pendingLink.left(); // a link cancelled here sends nothing later
         super.onPause();
+        org.telegram.tghub.TGHubSync.onChat(currentAccount, dialog_id, false); // TGHub
         scrolling = false;
         if (scrimPopupWindow != null) {
             scrimPopupWindow.setPauseNotifications(false);

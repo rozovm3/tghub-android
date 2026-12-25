@@ -394,6 +394,7 @@ public class NotificationCenter {
     public static final int communitySwitchedCollapsed = totalEvents++;
     public static final int aiChatStyleUpdated = totalEvents++; // [AI-ALWAYS] args: dialogId
     public static final int tghubGhostModeChanged = totalEvents++; // TGHub: Ghost Mode of the account
+    public static final int tghubSavedCame = totalEvents++; // TGHub: saved messages of other devices, for the open chat
     public static final int tghubSyncChanged = totalEvents++; // TGHub: what the account's Sync screens show
 
     public static boolean alreadyLogged;

@@ -416,7 +416,8 @@ public class MessagesStorage extends BaseController {
         loadDialogFilters();
         loadUnreadMessages();
         loadPendingTasks();
-        storageQueue.postRunnable(() -> org.telegram.tghub.TGHubHistory.onStorageOpened(currentAccount), 5000); // TGHub: message history retention
+        storageQueue.postRunnable(() -> org.telegram.tghub.TGHubHistory.onStorageOpened(currentAccount)); // TGHub: Sync
+        storageQueue.postRunnable(() -> org.telegram.tghub.TGHubHistory.onStorageSettled(currentAccount), 5000); // TGHub: message history retention
         try {
             openSync.countDown();
         } catch (Throwable ignore) {

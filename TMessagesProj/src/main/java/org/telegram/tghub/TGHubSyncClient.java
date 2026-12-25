@@ -50,6 +50,11 @@ final class TGHubSyncClient implements Host.Client {
         /** Whether files of this kind come by themselves in this chat. */
         boolean loads(long dialogId, int kind);
 
+        /** The chat on the screen, 0 if none: its files come first. */
+        default long openChat() {
+            return 0;
+        }
+
         /** Whether files may be loaded over this network at all. */
         boolean networkAllows();
 
@@ -84,6 +89,8 @@ final class TGHubSyncClient implements Host.Client {
     private final ArrayList<Records.Target> cancelled = new ArrayList<>();
     private final ArrayList<Records.Target> redrawn = new ArrayList<>();
     private Boolean uploads;
+    /** The file of the open chat the engine was asked for last. */
+    private Records.Target urgent;
 
     TGHubSyncClient(TGHubSyncStore store, Env env, String name) {
         this.store = store;
@@ -110,6 +117,7 @@ final class TGHubSyncClient implements Host.Client {
         }
         address = new String(at, StandardCharsets.UTF_8);
         uploads = null;
+        urgent = null;
         hashing.clear();
         started.clear();
         final Host.Engine engine = env.engine(env.self(), server);
@@ -352,18 +360,56 @@ final class TGHubSyncClient implements Host.Client {
                 }
             }
         }
-        int running = store.fetching();
-        for (Records.StoredFile file : store.notFetched(OFFERS)) {
-            final TGHubSyncStore.Medium medium = store.medium(file.target);
-            if (medium == null || (medium.gone ? medium.path == null && !env.networkAllows() : medium.cleared || !env.loads(medium.dialogId, medium.kind))) {
-                store.setFileState(file.target, TGHubSyncStore.ON_DEMAND);
-            } else if (medium.path != null) {
-                store.setFileState(file.target, TGHubSyncStore.LOADED);
-            } else if (running < AT_ONCE) {
-                running++;
-                download(file);
+        fetch();
+    }
+
+    /**
+     * The engine loads one file at a time, the one asked for last before all others. So the next is only asked for when
+     * nothing is loaded, or when it is more urgent: of the open chat, or newer than all that is loaded.
+     */
+    private void fetch() {
+        final long chat = env.openChat();
+        while (chat != 0) {
+            final Records.StoredFile file = choose(store.filesOf(chat, OFFERS));
+            if (file == null) {
+                break;
+            }
+            if (file.target.equals(urgent) && store.fileState(file.target) == TGHubSyncStore.LOADING || download(file)) {
+                urgent = file.target;
+                return;
             }
         }
+        Records.StoredFile file;
+        do {
+            file = choose(store.notFetched(OFFERS));
+        } while (file != null && !download(file));
+    }
+
+    /** The first of those that may come by themselves; photos and the like before the large ones. */
+    private Records.StoredFile choose(ArrayList<Records.StoredFile> files) {
+        Records.StoredFile large = null;
+        for (Records.StoredFile file : files) {
+            final TGHubSyncStore.Medium medium = store.medium(file.target);
+            if (store.fileState(file.target) != TGHubSyncStore.LOADING) {
+                if (medium == null || (medium.gone ? medium.path == null && !env.networkAllows() : medium.cleared || !env.loads(medium.dialogId, medium.kind))) {
+                    store.setFileState(file.target, TGHubSyncStore.ON_DEMAND);
+                    continue;
+                } else if (medium.path != null) {
+                    store.setFileState(file.target, TGHubSyncStore.LOADED);
+                    continue;
+                }
+            }
+            if (medium != null && medium.kind != TGHubHistoryStore.KIND_VIDEO && medium.kind != TGHubHistoryStore.KIND_FILE) {
+                return file;
+            }
+            large = large == null ? file : large;
+        }
+        return large;
+    }
+
+    /** Another chat is on the screen. */
+    void chatOpened() {
+        host.post(this::fetch);
     }
 
     /** After a change of the switches or the network. */
@@ -429,17 +475,19 @@ final class TGHubSyncClient implements Host.Client {
         }
     }
 
-    private void download(Records.StoredFile file) {
+    /** Whether the engine is asked for it. */
+    private boolean download(Records.StoredFile file) {
         if (file.size > MOST_LARGE || store.temporary(file.blob).getParentFile().getUsableSpace() < file.size + SPARE) {
             store.setFileState(file.target, TGHubSyncStore.FAILED);
-            return;
+            return false;
         }
         store.setFileState(file.target, TGHubSyncStore.LOADING);
         host.send(Command.download(file), result -> {
-            if (result != Host.OK) {
-                store.setFileState(file.target, TGHubSyncStore.FAILED);
+            if (result != Host.OK) { // refused for good, or the engine takes none now: then it is asked again later
+                store.setFileState(file.target, result == Host.INVALID || result == Host.TOO_LONG ? TGHubSyncStore.FAILED : TGHubSyncStore.KNOWN);
             }
         });
+        return true;
     }
 
     /** The user wants this file. */

@@ -181,7 +181,8 @@ public final class TGHubSync implements TGHubSyncClient.Env {
                 return;
             }
             sync.prepare(user);
-            queue().postRunnable(sync::resume);
+            // After the listener of prepare() is there: whenever the application comes to the front, one of the two sees it
+            AndroidUtilities.runOnUIThread(() -> queue().postRunnable(sync::resume));
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -334,6 +335,31 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         }
     }
 
+    // --- the open chat ---
+
+    private static final long[] openChats = new long[UserConfig.MAX_ACCOUNT_COUNT];
+
+    /** Hook in {@code ChatActivity}: the chat came to the front, or left it. Its files are fetched first. Interface thread. */
+    public static void onChat(int account, long dialogId, boolean front) {
+        synchronized (openChats) {
+            if (!front && openChats[account] != dialogId) {
+                return; // another one is there already
+            }
+            openChats[account] = front ? dialogId : 0;
+        }
+        final TGHubSync sync = instances[account];
+        final TGHubSyncClient current = sync == null ? null : sync.client;
+        if (front && current != null) {
+            current.chatOpened();
+        }
+    }
+
+    @Override
+    public long openChat() {
+        synchronized (openChats) {
+            return openChats[account];
+        }
+    }
 
     private final Runnable finish = () -> {
         if (!foreground()) {

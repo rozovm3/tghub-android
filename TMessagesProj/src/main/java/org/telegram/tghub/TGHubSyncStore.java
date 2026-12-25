@@ -1322,22 +1322,33 @@ final class TGHubSyncStore {
         db().execSQL("UPDATE sync_files SET state = " + state + " WHERE target = ?", new Object[]{Cbor.encode(target)});
     }
 
-    /** What is on the server and could be fetched, the newest first. */
+    /** What is on the server and has come after all that is being fetched, the newest first. */
     ArrayList<Records.StoredFile> notFetched(int limit) {
+        return files("state = " + KNOWN + " AND rowid > (SELECT IFNULL(MAX(rowid), -1) FROM sync_files WHERE state = " + LOADING + ")", 0, limit);
+    }
+
+    /** What is not here yet of a chat, also what is being fetched, the newest first. */
+    ArrayList<Records.StoredFile> filesOf(long dialogId, int limit) {
+        return files("state IN (" + KNOWN + ", " + LOADING + ")", dialogId, limit);
+    }
+
+    /** So many of the newest are looked at for those of one chat. */
+    private static final int LOOKED_AT = 2000;
+
+    private ArrayList<Records.StoredFile> files(String where, long dialogId, int limit) {
         final ArrayList<Records.StoredFile> result = new ArrayList<>();
-        try (Cursor cursor = db().rawQuery("SELECT file FROM sync_files WHERE state = " + KNOWN + " ORDER BY rowid DESC LIMIT " + limit, null)) {
-            while (cursor.moveToNext()) {
+        try (Cursor cursor = db().rawQuery("SELECT file FROM sync_files WHERE " + where + " ORDER BY rowid DESC LIMIT " + (dialogId == 0 ? limit : LOOKED_AT), null)) {
+            while (result.size() < limit && cursor.moveToNext()) {
                 try {
-                    result.add((Records.StoredFile) Records.Body.decode(cursor.getBlob(0)));
+                    final Records.StoredFile file = (Records.StoredFile) Records.Body.decode(cursor.getBlob(0));
+                    if (dialogId == 0 || Translator.dialogId(file.target.message().peer) == dialogId) {
+                        result.add(file);
+                    }
                 } catch (Cbor.Malformed ignored) {
                 }
             }
         }
         return result;
-    }
-
-    int fetching() {
-        return (int) number("SELECT COUNT(*) FROM sync_files WHERE state = " + LOADING);
     }
 
     File temporary(byte[] blob) {

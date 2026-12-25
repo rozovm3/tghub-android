@@ -17,6 +17,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.SerializedData;
@@ -96,14 +97,18 @@ public final class TGHubHistory {
         final ConcurrentHashMap<Long, ChatState> map = states(account);
         ChatState state = map.get(dialogId);
         if (state == null) {
-            final TGHubHistoryStore store = TGHubHistoryStore.getInstance(account);
-            state = new ChatState(store.deletedIds(dialogId), store.editedIds(dialogId));
+            state = read(account, dialogId);
             final ChatState previous = map.putIfAbsent(dialogId, state);
             if (previous != null) {
                 state = previous;
             }
         }
         return state;
+    }
+
+    private static ChatState read(int account, long dialogId) {
+        final TGHubHistoryStore store = TGHubHistoryStore.getInstance(account);
+        return new ChatState(store.deletedIds(dialogId), store.editedIds(dialogId));
     }
 
     /** The chat's state if it is loaded (UI thread: no database). */
@@ -793,7 +798,6 @@ public final class TGHubHistory {
         if (mode != 0) {
             return size;
         }
-        final boolean comments = threadMessageId != 0 && !isTopic;
         final ChatState state = state(account, dialogId);
         if (state.deleted.isEmpty()) {
             return size;
@@ -842,13 +846,7 @@ public final class TGHubHistory {
         final ArrayList<TGHubHistoryStore.Saved> saved = TGHubHistoryStore.getInstance(account).loadDeleted(dialogId, minId, maxId, 500);
         for (TGHubHistoryStore.Saved item : saved) {
             final TLRPC.Message message = item.message;
-            if (contained.contains(message.id)) {
-                continue;
-            }
-            if (isTopic && MessageObject.getTopicId(account, message, true) != threadMessageId) {
-                continue;
-            }
-            if (comments && commentsThread(message) != threadMessageId) {
+            if (contained.contains(message.id) || !belongs(account, message, threadMessageId, isTopic)) {
                 continue;
             }
             prepareForShowing(account, item);
@@ -1239,21 +1237,28 @@ public final class TGHubHistory {
         });
     }
 
-    /** After a clear in "Использование памяти" or "Очистить удалённые": the chats are read again. */
+    /** After a clear in "Использование памяти" or "Очистить удалённые": the chats are read again, also the open ones. Storage queue. */
     public static void forget(int account) {
-        states(account).clear();
+        for (Long dialogId : new ArrayList<>(states(account).keySet())) {
+            states(account).put(dialogId, read(account, dialogId));
+        }
+        AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_MESSAGE_TEXT));
     }
 
     /**
      * TGHub Sync has changed what is saved of this chat; {@code gone} are not shown any more: they leave the open chat,
-     * if they were in it as saved copies. What has come appears when the chat is opened next.
+     * if they were in it as saved copies. The open chat asks for what has come ({@link #loadCame}).
      */
     static void onSynced(int account, long dialogId, ArrayList<Integer> gone) {
         MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
-            final ChatState before = states(account).remove(dialogId);
+            final ChatState before = peek(account, dialogId);
+            final ArrayList<Integer> came = new ArrayList<>();
             if (before != null) {
-                state(account, dialogId); // the open chat asks for it without the database
+                final ChatState now = read(account, dialogId);
+                states(account).put(dialogId, now); // the open chat asks for it without the database
                 gone.retainAll(before.deleted);
+                came.addAll(now.deleted);
+                came.removeAll(before.deleted);
             } else {
                 gone.clear();
             }
@@ -1263,11 +1268,64 @@ public final class TGHubHistory {
                     final TLRPC.Chat chat = dialogId < 0 ? MessagesController.getInstance(account).getChat(-dialogId) : null;
                     NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.messagesDeleted, gone, ChatObject.isChannel(chat) ? chat.id : 0L, false);
                 }
+                if (!came.isEmpty()) {
+                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.tghubSavedCame, dialogId, came);
+                }
                 if (before != null) {
                     NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_MESSAGE_TEXT);
                 }
             });
         });
+    }
+
+    /** What one batch from the other devices may add to the open chat at once; the rest is there when it is opened next. */
+    private static final int MOST_CAME = 200;
+
+    /**
+     * Saved deleted messages for a chat that is open already, newest first, those of its topic or comments only (as
+     * {@link #mergeLoaded} takes them). UI thread, also {@code done}.
+     */
+    public static void loadCame(int account, long dialogId, ArrayList<Integer> ids, long threadMessageId, boolean isTopic, Utilities.Callback<ArrayList<MessageObject>> done) {
+        java.util.Collections.sort(ids, java.util.Collections.reverseOrder());
+        MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+            final ArrayList<TLRPC.Message> found = new ArrayList<>();
+            final ArrayList<Long> userIds = new ArrayList<>(), chatIds = new ArrayList<>();
+            final ArrayList<TLRPC.User> users = new ArrayList<>();
+            final ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+            for (int id : ids.subList(0, Math.min(ids.size(), MOST_CAME))) {
+                final TGHubHistoryStore.Saved item = state(account, dialogId).deleted.contains(id) ? TGHubHistoryStore.getInstance(account).getDeleted(dialogId, id) : null;
+                if (item == null || item.message == null || !belongs(account, item.message, threadMessageId, isTopic)) {
+                    continue;
+                }
+                prepareForShowing(account, item);
+                found.add(item.message);
+                MessagesStorage.addUsersAndChatsFromMessage(item.message, userIds, chatIds, null);
+            }
+            try {
+                if (!userIds.isEmpty()) {
+                    MessagesStorage.getInstance(account).getUsersInternal(userIds, users);
+                }
+                if (!chatIds.isEmpty()) {
+                    MessagesStorage.getInstance(account).getChatsInternal(TextUtils.join(",", chatIds), chats);
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                MessagesController.getInstance(account).putUsers(users, true);
+                MessagesController.getInstance(account).putChats(chats, true);
+                final ArrayList<MessageObject> objects = new ArrayList<>();
+                for (TLRPC.Message message : found) {
+                    objects.add(new MessageObject(account, message, true, true));
+                }
+                done.run(objects);
+            });
+        });
+    }
+
+    /** Whether a message is shown in this topic, or in these comments; every one is in the whole chat ({@code threadMessageId} 0). */
+    private static boolean belongs(int account, TLRPC.Message message, long threadMessageId, boolean isTopic) {
+        return threadMessageId == 0 || (isTopic ? MessageObject.getTopicId(account, message, true) : commentsThread(message)) == threadMessageId;
     }
 
     /** The file of a saved deleted message has come, or its loading has begun or failed: the open chat shows it anew. */
@@ -1299,12 +1357,16 @@ public final class TGHubHistory {
 
     private static final long[] lastRetentionCheck = new long[UserConfig.MAX_ACCOUNT_COUNT];
 
-    /** Hook when the account's database opens (storage queue): the retention check, at start and once a day. */
+    /** Hook when the account's database opens (storage queue): what other devices have saved is fetched at once. */
     public static void onStorageOpened(int account) {
         TGHubChatExceptions.preload(account);
+        TGHubSync.onStorageOpened(account);
+    }
+
+    /** The same a little later, when the application has started: the retention check, at start and once a day. */
+    public static void onStorageSettled(int account) {
         TGHubSeen.preload(account);
         checkRetention(account);
-        TGHubSync.onStorageOpened(account);
     }
 
     /** The retention was changed on the settings screen: checked at once (storage queue). */
