@@ -21914,6 +21914,20 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
+    /** The size of a page as Telegram sent it, without our saved copies added to it: by it the end of the history is known. */
+    private int tghubFromTelegram(ArrayList<MessageObject> page) {
+        if (currentEncryptedChat != null) {
+            return page.size(); // the copies of a secret chat are in Telegram's own storage
+        }
+        int size = 0;
+        for (int a = 0; a < page.size(); a++) {
+            if (!org.telegram.tghub.TGHubHistory.isDeleted(page.get(a))) {
+                size++;
+            }
+        }
+        return size;
+    }
+
     private void didReceivedNotification_messagesDidLoad(int id, int account, final Object... args) {
         int guid = (Integer) args[10];
         if (guid != classGuid) {
@@ -22848,7 +22862,7 @@ public class ChatActivity extends BaseFragment implements
 
         final boolean waitForMoreMessages = isCache && load_type != 1 && messages.isEmpty() && !endReached[0] && mergeDialogId == 0 && currentEncryptedChat == null && !chatAdapter.isFiltered;
         if (load_type == 1) {
-            if (!chatWasReset && messArr.size() != count && (!isCache || currentEncryptedChat != null || forwardEndReached[loadIndex])) {
+            if (!chatWasReset && tghubFromTelegram(messArr) != count && (!isCache || currentEncryptedChat != null || forwardEndReached[loadIndex])) {
                 forwardEndReached[loadIndex] = true;
                 if (loadIndex != 1) {
                     first_unread_id = 0;
