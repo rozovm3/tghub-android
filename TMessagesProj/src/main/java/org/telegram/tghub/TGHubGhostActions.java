@@ -335,6 +335,14 @@ public final class TGHubGhostActions {
         });
     }
 
+    /**
+     * Hook in {@code ChatActivity}: the server has taken "Отправить сейчас" of scheduled messages. It shows the account
+     * online as after any message sent, but no {@code messageReceivedByServer} comes for them. Any thread.
+     */
+    public static void onScheduledSentNow(int account) {
+        sendOfflineAfterAction(account, 500);
+    }
+
     private static final Runnable[] offlineRequests = new Runnable[UserConfig.MAX_ACCOUNT_COUNT];
 
     /**
