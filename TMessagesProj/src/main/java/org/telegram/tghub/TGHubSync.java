@@ -81,7 +81,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
     private static final String EXCEPTIONS = "exceptions";
 
     private static final long GHOST_AGAIN = 2000;
-    private static final long FINISH = 30_000, MARKS_EVERY = 30 * 60_000L, DAY = 24 * 60 * 60_000L, WIDEN_AFTER = 3000;
+    private static final long FINISH = 30_000, MARKS_AFTER = 2000, DAY = 24 * 60 * 60_000L, WIDEN_AFTER = 3000;
 
     private static final TGHubSync[] instances = new TGHubSync[UserConfig.MAX_ACCOUNT_COUNT];
     /** Starts and ends engines; never the interface, never a storage queue. */
@@ -298,8 +298,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         client.reconsider();
         change(this::passLater);
         tellGhostOff();
-        queue().cancelRunnable(marks);
-        queue().postRunnable(marks, MARKS_EVERY);
+        passMarks(TGHubSeen.all(account)); // those that grew while there was no engine
     }
 
     private void start() {
@@ -310,13 +309,31 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         changedLook();
     }
 
-    private final Runnable marks = new Runnable() {
-        @Override
-        public void run() {
-            passMarks();
-            queue().postRunnable(this, MARKS_EVERY);
+    /** The keys of the marks that have grown on this device and wait for {@link #marks}. */
+    private final java.util.Set<String> moved = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Runnable marks = this::passMoved;
+
+    private void passMoved() {
+        final Map<String, Integer> all = TGHubSeen.all(account), grown = new HashMap<>();
+        for (String key : moved) {
+            moved.remove(key);
+            if (all.containsKey(key)) {
+                grown.put(key, all.get(key));
+            }
         }
-    };
+        passMarks(grown);
+    }
+
+    /** The user has seen more here: the other devices are told when the mark has stopped moving. */
+    static void onMark(int account, String key) {
+        final TGHubSync sync = instances[account];
+        if (sync != null && sync.connected) {
+            sync.moved.add(key);
+            queue().cancelRunnable(sync.marks);
+            queue().postRunnable(sync.marks, MARKS_AFTER);
+        }
+    }
+
 
     private final Runnable finish = () -> {
         if (!foreground()) {
@@ -331,7 +348,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         if (foreground() || current == null) {
             return;
         }
-        passMarks();
+        passMarks(TGHubSeen.all(account));
         current.host().listen(false);
         queue().cancelRunnable(finish);
         queue().postRunnable(finish, FINISH);
@@ -1253,13 +1270,12 @@ public final class TGHubSync implements TGHubSyncClient.Env {
 
     // --- marks of what was seen ---
 
-    /** The marks that have grown since they were last passed. */
-    private void passMarks() {
+    /** Those of the marks that the engine does not know yet. */
+    private void passMarks(Map<String, Integer> all) {
         final TGHubSyncClient current = client;
-        if (current == null || pending) {
+        if (current == null || pending || all.isEmpty()) {
             return;
         }
-        final Map<String, Integer> all = TGHubSeen.all(account);
         MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
             final SQLiteDatabase database = MessagesStorage.getInstance(account).getDatabase();
             if (database == null || client != current) {

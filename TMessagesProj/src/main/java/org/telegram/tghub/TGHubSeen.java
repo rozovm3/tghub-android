@@ -255,6 +255,7 @@ public final class TGHubSeen {
         setMark(account, key, mark, realUnread);
         if (counted) {
             requestCount(account, key);
+            TGHubSync.onMark(account, key);
         }
     }
 
@@ -529,6 +530,8 @@ public final class TGHubSeen {
         return new java.util.HashMap<>(marks(account));
     }
 
+    private static final boolean[] told = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
+
     /**
      * The mark all devices agree on, where reads are held in the chat; {@code known} is the one they agreed on before.
      * It may be a lower one: what a stolen device had marked does not count any more. A mark of this device that the
@@ -544,6 +547,13 @@ public final class TGHubSeen {
             final TLRPC.Dialog dialog = topicId == 0 ? MessagesController.getInstance(account).dialogs_dict.get(dialogId) : null;
             setMark(account, key, id, dialog != null ? dialog.unread_count : 0);
             requestCount(account, key);
+            if (!told[account]) { // the lists, tabs and the open chat follow at once, once for all marks of a batch
+                told[account] = true;
+                MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+                    told[account] = false;
+                    changed(account);
+                });
+            }
         });
     }
 

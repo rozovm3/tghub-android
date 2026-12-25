@@ -23395,6 +23395,16 @@ public class ChatActivity extends BaseFragment implements
                 }
                 updateTitle(true);
             }
+            if ((updateMask & MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE) != 0 && chatMode == 0 && (threadMessageId == 0 || isTopic) && newUnreadMessageCount > 0) { // TGHub: seen, perhaps on another device
+                final int mark = currentEncryptedChat != null ? 0 : org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialog_id, getTopicId());
+                final int left = tghubNewerIncoming(mark);
+                if (left >= 0 && left < newUnreadMessageCount) {
+                    newUnreadMessageCount = left;
+                    if (sideControlsButtonsLayout != null) {
+                        inlineUpdate1();
+                    }
+                }
+            }
             boolean updateSubtitle = false;
             if ((updateMask & MessagesController.UPDATE_MASK_STATUS) != 0 && currentChat != null && chatListView != null) {
                 chatListView.invalidate(); // TGHub: "Show online indicator"
