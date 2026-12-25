@@ -125,6 +125,12 @@ public class TGHubEditHistoryActivity extends BaseFragment implements Notificati
         rows.clear();
         for (TGHubHistoryStore.Saved saved : versions) {
             saved.message.dialog_id = dialogId;
+            if (current != null && current.messageOwner != null) { // a version of another device does not say whose the message is
+                saved.message.out = current.messageOwner.out;
+                if (saved.message.from_id == null) {
+                    saved.message.from_id = current.messageOwner.from_id;
+                }
+            }
             add(new MessageObject(currentAccount, saved.message, true, true), saved);
         }
         if (current != null && current.messageOwner != null) {

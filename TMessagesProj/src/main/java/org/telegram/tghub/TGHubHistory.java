@@ -1,6 +1,7 @@
 package org.telegram.tghub;
 
 import android.text.TextUtils;
+import android.util.Base64;
 
 import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.SQLite.SQLiteDatabase;
@@ -18,6 +19,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
+import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
 
 import java.io.File;
@@ -929,7 +931,7 @@ public final class TGHubHistory {
 
     /**
      * Hook in {@code MessagesController.processUpdateArray} before the edited messages are written: the earlier
-     * version of each changed incoming message is saved (storage queue task, before {@code putMessages}'s).
+     * version of each changed message, the user's own too, is saved (storage queue task, before {@code putMessages}'s).
      */
     public static void onEdited(int account, long dialogId, ArrayList<MessageObject> edited) {
         if (edited == null || edited.isEmpty() || !TGHubHistorySettings.saveEditsAnywhere(account)) {
@@ -938,7 +940,7 @@ public final class TGHubHistory {
         final ArrayList<TLRPC.Message> newer = new ArrayList<>();
         for (MessageObject object : edited) {
             final TLRPC.Message message = object.messageOwner;
-            if (message == null || message.out || message.id <= 0 || message.edit_hide || object.scheduled) {
+            if (message == null || message.id <= 0 || message.edit_hide || object.scheduled) {
                 continue;
             }
             newer.add(message);
@@ -963,13 +965,18 @@ public final class TGHubHistory {
                 TLRPC.Message old = null;
                 SQLiteCursor cursor = null;
                 try {
-                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT data FROM messages_v2 WHERE mid = %d AND uid = %d", message.id, did));
+                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT data, send_state FROM messages_v2 WHERE mid = %d AND uid = %d", message.id, did));
                     if (cursor.next()) {
                         final NativeByteBuffer data = cursor.byteBufferValue(0);
                         if (data != null) {
                             old = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
                             if (old != null) {
+                                old.send_state = cursor.intValue(1);
+                                final boolean out = old.out;
+                                old.out |= old.send_state == MessageObject.MESSAGE_SEND_STATE_EDITING; // or it does not read what stands beside a post of another admin
                                 old.readAttachPath(data, selfId);
+                                old.out = out;
+                                old = beforeOwnEdit(old);
                             }
                             data.reuse();
                         }
@@ -1009,7 +1016,37 @@ public final class TGHubHistory {
         });
     }
 
-    /** Whether the text, its formatting or the media changed (not views, reactions, buttons or polls). */
+    /**
+     * An edit made on this device is in Telegram's storage before the server has taken it, with what was there before
+     * beside it ({@code SendMessagesHelper.editMessage}): the message as it was. Null: it cannot be told.
+     */
+    private static TLRPC.Message beforeOwnEdit(TLRPC.Message message) {
+        final String previous = message.send_state == MessageObject.MESSAGE_SEND_STATE_EDITING && message.params != null ? message.params.get("prevMedia") : null;
+        if (previous != null) {
+            final SerializedData data = new SerializedData(Base64.decode(previous, Base64.DEFAULT));
+            try {
+                message.media = TLRPC.MessageMedia.TLdeserialize(data, data.readInt32(true), true);
+                message.message = data.readString(true);
+                message.attachPath = data.readString(true);
+                message.entities = new ArrayList<>();
+                for (int left = data.readInt32(true); left > 0; left--) {
+                    message.entities.add(TLRPC.MessageEntity.TLdeserialize(data, data.readInt32(true), true));
+                }
+            } catch (RuntimeException e) {
+                FileLog.e(e);
+                return null;
+            } finally {
+                data.cleanup();
+            }
+            message.flags = message.entities.isEmpty() ? message.flags & ~128 : message.flags | 128;
+            message.flags = message.media instanceof TLRPC.TL_messageMediaEmpty ? message.flags & ~512 : message.flags | 512;
+        }
+        message.send_state = MessageObject.MESSAGE_SEND_STATE_SENT;
+        message.params = null;
+        return message;
+    }
+
+    /** Whether the text, its formatting or the media changed (not views, reactions, buttons, polls or link previews). */
     private static boolean contentChanged(TLRPC.Message old, TLRPC.Message message) {
         if (!TextUtils.equals(old.message, message.message)) {
             return true;
@@ -1060,8 +1097,9 @@ public final class TGHubHistory {
     }
 
     private static boolean sameMedia(TLRPC.MessageMedia a, TLRPC.MessageMedia b) {
-        final boolean emptyA = a == null || a instanceof TLRPC.TL_messageMediaEmpty;
-        final boolean emptyB = b == null || b instanceof TLRPC.TL_messageMediaEmpty;
+        // A link preview comes and goes by itself
+        final boolean emptyA = a == null || a instanceof TLRPC.TL_messageMediaEmpty || a instanceof TLRPC.TL_messageMediaWebPage;
+        final boolean emptyB = b == null || b instanceof TLRPC.TL_messageMediaEmpty || b instanceof TLRPC.TL_messageMediaWebPage;
         if (emptyA || emptyB) {
             return emptyA == emptyB;
         }
@@ -1074,10 +1112,7 @@ public final class TGHubHistory {
         if (a.document != null || b.document != null) {
             return a.document != null && b.document != null && a.document.id == b.document.id;
         }
-        if (a instanceof TLRPC.TL_messageMediaPoll || a instanceof TLRPC.TL_messageMediaWebPage) {
-            return true; // poll results and link previews update by themselves: not an edit
-        }
-        return true;
+        return true; // a poll's results, a checklist's marks, a live location change by themselves: not an edit
     }
 
     // --- media ---
