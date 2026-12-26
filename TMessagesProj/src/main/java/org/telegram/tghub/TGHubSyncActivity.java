@@ -110,6 +110,7 @@ public class TGHubSyncActivity extends UniversalFragment implements Notification
     @Override
     public void onResume() {
         super.onResume();
+        TGHubSync.getInstance(currentAccount).tryNow();
         update();
     }
 

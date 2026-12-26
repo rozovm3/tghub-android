@@ -83,7 +83,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
 
     private static final long GHOST_AGAIN = 2000;
     private static final long FINISH = 30_000, MARKS_AFTER = 500, MARKS_AT_LATEST = 2000, DAY = 24 * 60 * 60_000L, WIDEN_AFTER = 3000,
-        LAST_SENT = 5000, HELD_AFTER = 1000;
+        LAST_SENT = 5000, HELD_AFTER = 1000, TRY_AGAIN = 60_000;
 
     private static final TGHubSync[] instances = new TGHubSync[UserConfig.MAX_ACCOUNT_COUNT];
     /** Starts and ends engines; never the interface, never a storage queue. */
@@ -315,6 +315,10 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         final TGHubSyncClient current = client;
         current.host().post(() -> takeSeen(current)); // what an end of the application has left
         client.host().listen(true);
+        if (unreachable) {
+            queue().cancelRunnable(tryReach);
+            queue().postRunnable(tryReach, TRY_AGAIN);
+        }
         client.host().pass();
         client.reconsider();
         change(this::passLater);
@@ -410,6 +414,28 @@ public final class TGHubSync implements TGHubSyncClient.Env {
                 }
                 return;
             }
+        }
+    }
+
+    private final Runnable tryReach = this::tryReach;
+
+    /** The user looks at the state of Sync: if the server was out of reach, it is tried now. */
+    public void tryNow() {
+        if (connected && unreachable) {
+            queue().postRunnable(tryReach);
+        }
+    }
+
+    /**
+     * The engine's pauses grow to hours while the server is out of reach. As long as the user has TGHub on the screen
+     * they end after a minute; a pause the server itself has asked for stays.
+     */
+    private void tryReach() {
+        queue().cancelRunnable(tryReach);
+        final TGHubSyncClient current = client;
+        if (connected && unreachable && current != null && foreground()) {
+            current.host().listen(true);
+            queue().postRunnable(tryReach, TRY_AGAIN);
         }
     }
 
@@ -1923,6 +1949,10 @@ public final class TGHubSync implements TGHubSyncClient.Env {
     public void reached(boolean reached) {
         if (unreachable == reached) {
             unreachable = !reached;
+            queue().cancelRunnable(tryReach);
+            if (unreachable) {
+                queue().postRunnable(tryReach, TRY_AGAIN);
+            }
             changedLook();
         }
     }
