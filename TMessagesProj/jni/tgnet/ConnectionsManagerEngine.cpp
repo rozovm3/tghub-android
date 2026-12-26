@@ -1335,8 +1335,10 @@ void ConnectionsManager::onEngineEvent(uint64_t handle, EngineEvent &event) {
                 // In tgnet's sleep this session stands for its push connection (engineSessionSleeps), which the server
                 // sends an updatesTooLong only for what deserves a push; this session gets every update, so it wakes
                 // tgnet (its keep time, as a push does) at most every 30 s.
+                // TGHub: "Работать в фоне" wakes it for each, as tgnet's own kept connection does (onKeptConnectionData):
+                // an update may wait for one that has not come, and only tgnet's timers notice that.
                 int64_t now = getCurrentTimeMonotonicMillis();
-                if (engine->lastUpdateWake == 0 || now - engine->lastUpdateWake >= 30000) {
+                if (engine->lastUpdateWake == 0 || keepConnected || now - engine->lastUpdateWake >= 30000) {
                     engine->lastUpdateWake = now;
                     lastPauseTime = now;
                     if (LOGS_ENABLED) DEBUG_D("account%d: engine update while sleeping: internal push", instanceNum);
