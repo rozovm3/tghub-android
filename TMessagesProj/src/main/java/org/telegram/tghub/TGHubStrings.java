@@ -364,12 +364,13 @@ public final class TGHubStrings {
     }
 
     public static String clearDeletedInChatConfirm() {
-        return pick("Убрать все сохранённые удалённые сообщения этого чата? На сервер ничего не уходит.",
-                "Remove all saved deleted messages of this chat? Nothing is sent to the server.");
+        return pick("Убрать все сохранённые удалённые сообщения этого чата? На серверы Telegram ничего не уходит.",
+                "Remove all saved deleted messages of this chat? Nothing is sent to Telegram's servers.");
     }
 
     public static String deleteForMeConfirm() {
-        return pick("Убрать это сообщение из сохранённых? На сервер ничего не уходит.", "Remove this message from saved data? Nothing is sent to the server.");
+        return pick("Убрать это сообщение из сохранённых? На серверы Telegram ничего не уходит.",
+                "Remove this message from saved data? Nothing is sent to Telegram's servers.");
     }
 
     public static String deletedMessagesEmpty() {
