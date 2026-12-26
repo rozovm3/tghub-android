@@ -8687,6 +8687,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         });
                     }
                 }
+            } else if (statusSettingState == 0 && lastStatusUpdateTime == 0 && org.telegram.tghub.TGHubBackground.isOn()) { // TGHub: started without a screen, "online" was never said: nothing to take back
             } else if (statusSettingState != 2 && !offlineSent && Math.abs(System.currentTimeMillis() - getConnectionsManager().getPauseTime()) >= 2000) {
                 statusSettingState = 2;
                 if (statusRequest != 0) {
