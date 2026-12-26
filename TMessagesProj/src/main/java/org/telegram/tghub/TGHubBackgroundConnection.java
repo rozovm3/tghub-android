@@ -31,13 +31,14 @@ import java.util.Iterator;
 public final class TGHubBackgroundConnection {
 
     /** Each time with an end the system knows: a mistake here cannot keep the phone awake. */
-    private static final long UPDATE = 3000, LOST = 10_000, PHOTO = 30_000;
+    private static final long UPDATE = 3000, LOST = 10_000, PHOTO = 30_000, ALARM = 10_000;
     /** A connection that comes and goes all the time does not keep the phone awake for it. */
     private static final long LOST_AGAIN = 60_000;
 
     private static final Lock update = new Lock("tghub:update", TGHubBackgroundStats.AWAKE_UPDATE);
     private static final Lock lost = new Lock("tghub:lost", TGHubBackgroundStats.AWAKE_LOST);
     private static final Lock photo = new Lock("tghub:photo", TGHubBackgroundStats.AWAKE_PHOTO);
+    private static final Lock alarm = new Lock("tghub:alarm", TGHubBackgroundStats.AWAKE_ALARM);
 
     private static final TGHubBackgroundConnection[] instances = new TGHubBackgroundConnection[UserConfig.MAX_ACCOUNT_COUNT];
 
@@ -62,7 +63,7 @@ public final class TGHubBackgroundConnection {
         ConnectionsManager.native_setKeepConnected(account, TGHubBackground.isOn());
         if (!TGHubBackground.isOn()) {
             instances[account].catchUp.forget();
-            for (Lock lock : new Lock[]{update, lost, photo}) {
+            for (Lock lock : new Lock[]{update, lost, photo, alarm}) {
                 lock.release();
             }
         }
@@ -216,6 +217,27 @@ public final class TGHubBackgroundConnection {
                 photo.release();
             }
         }
+    }
+
+    // --- the alarm ---
+
+    /** About every 10 minutes ({@link TGHubBackgroundService}): a timer stands still while the phone sleeps. */
+    static void onAlarm() {
+        if (!TGHubBackground.isOn()) {
+            return;
+        }
+        TGHubBackgroundStats.add(TGHubBackgroundStats.ALARM, 1);
+        alarm.hold(ALARM);
+        for (int account = 0; account < instances.length; account++) {
+            if (UserConfig.getInstance(account).isClientActivated() && isPaused(account)) {
+                apply(account); // a ping now, or another try to connect
+                ConnectionsManager.getInstance(account).resumeNetworkMaybe(); // tgnet's timers run for a moment, as after a push
+                if (instances[account].catchUp.isWanted()) {
+                    instances[account].schedule(0);
+                }
+            }
+        }
+        TGHubSync.onAlarm();
     }
 
     static void print(PrintWriter out) {

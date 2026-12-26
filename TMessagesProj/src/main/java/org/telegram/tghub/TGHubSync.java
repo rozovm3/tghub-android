@@ -439,6 +439,16 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         }
     }
 
+    /** Works in the background, about every 10 minutes: a server that was out of reach is tried again. */
+    static void onAlarm() {
+        each(sync -> {
+            final TGHubSyncClient current = sync.client;
+            if (sync.unreachable && current != null && awake()) {
+                current.host().listen(true);
+            }
+        });
+    }
+
     /** The application is not in use any more: what waits is sent, then the engine is closed, unless it works in the background. */
     private void rest() {
         final TGHubSyncClient current = client;

@@ -1,15 +1,21 @@
 package org.telegram.tghub;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.SystemClock;
 
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
@@ -20,7 +26,8 @@ import java.io.FileDescriptor;
 import java.io.PrintWriter;
 
 /**
- * Keeps the process while "Работать в фоне" is on ({@link TGHubBackground}). It does nothing else: the accounts are loaded as at any start without a screen,
+ * Keeps the process while "Работать в фоне" is on ({@link TGHubBackground}), and sets the alarm for its connection
+ * ({@link TGHubBackgroundConnection}). It does nothing else: the accounts are loaded as at any start without a screen,
  * and no interface is said to be open. One quiet notification that never changes and says nothing of accounts or
  * messages. {@code dumpsys activity service} shows what it costs.
  */
@@ -29,6 +36,10 @@ public class TGHubBackgroundService extends Service {
     private static final String CHANNEL = "tghub_background";
     private static final int NOTIFICATION = 909;
     private static final String TURN_OFF = "org.telegram.tghub.BACKGROUND_OFF";
+
+    private static final String ALARM = "org.telegram.tghub.BACKGROUND_ALARM";
+    /** Not exact: that would need a permission. In deep sleep the system allows one about every 9 minutes, or later. */
+    private static final long EVERY = 10 * 60_000;
 
     private static volatile boolean running;
 
@@ -48,6 +59,40 @@ public class TGHubBackgroundService extends Service {
             return;
         }
         ApplicationLoader.postInitApplication(); // takes long: only now
+        try {
+            // Registered here, not in the manifest: without the service nothing wakes the phone
+            ContextCompat.registerReceiver(this, alarm, new IntentFilter(ALARM), ContextCompat.RECEIVER_NOT_EXPORTED);
+            listening = true;
+            setAlarm();
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    private boolean listening;
+
+    private final BroadcastReceiver alarm = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (running && TGHubBackground.isOn()) {
+                setAlarm();
+                TGHubBackgroundConnection.onAlarm();
+            }
+        }
+    };
+
+    private PendingIntent alarmIntent() {
+        return PendingIntent.getBroadcast(this, 0, new Intent(ALARM).setPackage(getPackageName()).addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private void setAlarm() {
+        try {
+            ((AlarmManager) getSystemService(ALARM_SERVICE)).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + EVERY, alarmIntent());
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
     }
 
     @Override
@@ -70,6 +115,15 @@ public class TGHubBackgroundService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        if (listening) {
+            listening = false;
+            try {
+                unregisterReceiver(alarm);
+                ((AlarmManager) getSystemService(ALARM_SERVICE)).cancel(alarmIntent());
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
         TGHubBackground.onEnded();
         super.onDestroy();
     }
