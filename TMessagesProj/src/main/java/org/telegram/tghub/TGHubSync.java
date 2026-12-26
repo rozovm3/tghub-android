@@ -1471,8 +1471,6 @@ public final class TGHubSync implements TGHubSyncClient.Env {
     private static final int KEEP = 21;
     /** The first of the five numbers that say which media is not saved ({@link TGHubHistorySettings#MEDIA_SKIP}). */
     private static final int SKIP = 24;
-    /** The core refuses numbers it does not know, and an older one keeps their records aside: to be raised with the core. */
-    private static final int LAST_KNOWN = KEEP + 2;
     static final int READ_AFTER_ACTION = 5, SCHEDULED = 6, SILENT = 7, SUGGEST_STORIES = 8;
 
     /** A switch of "Сохранение сообщений" was turned by the user, or a term chosen. */
@@ -1482,7 +1480,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
             return;
         }
         final int item = item(name);
-        if (item >= 0 && item <= LAST_KNOWN) {
+        if (item >= 0) {
             sync.post(Command.set(new Records.Setting(Records.SettingKey.saving(item), value)));
         }
         if (wider) {
@@ -1653,13 +1651,32 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         current.host().send(Command.show(from), null);
     }
 
+    /**
+     * Which media is not saved could be chosen before the core knew of it: the other devices are told once, after an update.
+     * Only when all has come: what they have told meanwhile is newer and is this device's by now. Engine's queue, in its transaction.
+     */
+    private void tellSkipped() {
+        final TGHubSyncStore store = store();
+        if (store.state(TGHubSyncStore.SKIP_TO_TELL) == null) {
+            return;
+        }
+        store.setState(TGHubSyncStore.SKIP_TO_TELL, null);
+        for (int i = 0; i < TGHubHistorySettings.MEDIA_SKIP.length; i++) {
+            final int skip = TGHubHistorySettings.mediaSkip(account, i);
+            if (skip != 0) {
+                store.post(Command.set(new Records.Setting(Records.SettingKey.saving(SKIP + i), skip)));
+            }
+        }
+        change(this::passLater);
+    }
+
     /** All settings, once, when the user's first device makes the space. Engine's queue, in its transaction. */
     private void passSettings() {
         final TGHubSyncStore store = store();
         for (int i = 0; i < SAVING.length; i++) {
             store.post(Command.set(new Records.Setting(Records.SettingKey.saving(i), TGHubHistorySettings.byName(account, SAVING[i]) ? 1 : 0)));
         }
-        for (int i = 0; i < TGHubHistorySettings.MEDIA_SKIP.length && SKIP + i <= LAST_KNOWN; i++) {
+        for (int i = 0; i < TGHubHistorySettings.MEDIA_SKIP.length; i++) {
             store.post(Command.set(new Records.Setting(Records.SettingKey.saving(SKIP + i), TGHubHistorySettings.mediaSkip(account, i))));
         }
         if (!store.agePaused()) {
@@ -2015,6 +2032,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
                         widened();
                     }
                 }
+                tellSkipped();
                 daily = cleanup = true;
                 break;
             case Output.Event.DEVICES:

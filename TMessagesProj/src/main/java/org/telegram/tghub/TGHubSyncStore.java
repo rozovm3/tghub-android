@@ -114,18 +114,20 @@ final class TGHubSyncStore {
         TGHubHistoryStore.addColumn(db, "deleted", "words", "TEXT");
     }
 
-    /** To be done once all has come, see {@link #addTimes}; also whenever more is kept than before. */
-    static final String WIDENED = "widened";
+    /** To be done once all has come, see {@link #addTimes}; the first also whenever more is kept than before. */
+    static final String WIDENED = "widened", SKIP_TO_TELL = "skip_to_tell";
 
     /**
      * Media is erased up to a moment. When something was saved first, another device may have told long ago, and it was not
-     * noted then: a device that is connected asks for all of it once.
+     * noted then: a device that is connected asks for all of it once. It also tells once which media is not saved.
      */
     static void addTimes(SQLiteDatabase db) {
         for (String table : new String[]{"deleted", "edits"}) {
             TGHubHistoryStore.addColumn(db, table, "captured", "INTEGER");
         }
-        db.execSQL("INSERT OR IGNORE INTO sync_state(name, value) SELECT '" + WIDENED + "', x'01' WHERE EXISTS(SELECT 1 FROM sync_state WHERE name = 'server') AND NOT EXISTS(SELECT 1 FROM sync_state WHERE name = '" + PENDING + "')");
+        for (String name : new String[]{WIDENED, SKIP_TO_TELL}) {
+            db.execSQL("INSERT OR IGNORE INTO sync_state(name, value) SELECT '" + name + "', x'01' WHERE EXISTS(SELECT 1 FROM sync_state WHERE name = 'server') AND NOT EXISTS(SELECT 1 FROM sync_state WHERE name = '" + PENDING + "')");
+        }
     }
 
     SQLiteDatabase db() {
