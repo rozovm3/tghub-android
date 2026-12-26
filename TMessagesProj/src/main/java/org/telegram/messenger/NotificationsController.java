@@ -119,6 +119,7 @@ public class NotificationsController extends BaseController implements Notificat
     private final LongSparseArray<Integer> lastWearNotifiedMessageId = new LongSparseArray<>();
     private final LongSparseArray<Integer> pushDialogsOverrideMention = new LongSparseArray<>();
     private final HashSet<String> pendingVoiceLoads = new HashSet<>();
+    private final HashSet<String> tghubQuietLoads = new HashSet<>(); // TGHub
     public final ArrayList<MessageObject> popupMessages = new ArrayList<>();
     public ArrayList<MessageObject> popupReplyMessages = new ArrayList<>();
     private final HashSet<Long> openedInBubbleDialogs = new HashSet<>();
@@ -1813,7 +1814,14 @@ public class NotificationsController extends BaseController implements Notificat
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.notificationsCountUpdated, currentAccount);
                 getNotificationCenter().postNotificationName(NotificationCenter.dialogsUnreadCounterChanged, pushDialogsCount);
             });
-            showOrUpdateNotification(SystemClock.elapsedRealtime() / 1000 < 60);
+            // TGHub: without a sound also in the first minute after a reboot: these had their notification already
+            final HashSet<String> tghubLoads = new HashSet<>(pendingVoiceLoads);
+            showOrUpdateNotification(false);
+            for (String path : pendingVoiceLoads) {
+                if (!tghubLoads.contains(path)) {
+                    tghubQuietLoads.add(path);
+                }
+            }
 
             if (showBadgeNumber) {
                 setBadge(getTotalAllUnreadCount());
@@ -3425,7 +3433,7 @@ public class NotificationsController extends BaseController implements Notificat
             String path = (String) args[0];
             notificationsQueue.postRunnable(() -> {
                 if (pendingVoiceLoads.remove(path)) {
-                    showOrUpdateNotification(true);
+                    showOrUpdateNotification(!tghubQuietLoads.remove(path)); // TGHub: a voice message of the start, no sound either
                 }
             });
         }
