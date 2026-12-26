@@ -6994,7 +6994,7 @@ public class MessagesStorage extends BaseController {
         if ((dialogsToUpdate == null || dialogsToUpdate.size() == 0) && (dialogsToUpdateMentions == null || dialogsToUpdateMentions.size() == 0)) {
             return;
         }
-        org.telegram.tghub.TGHubSeen.onCountersChanged(currentAccount, dialogsToUpdate); // TGHub: Ghost Mode v1.1
+        org.telegram.tghub.TGHubSeen.onCountersChanged(currentAccount, dialogsToUpdate, dialogsToUpdateMentions); // TGHub: Ghost Mode v1.1
         for (int a = 0; a < 2; a++) {
             for (int b = 0; b < 2; b++) {
                 contacts[a][b] = nonContacts[a][b] = bots[a][b] = channels[a][b] = groups[a][b] = communities[a][b] = 0;
@@ -16060,6 +16060,7 @@ public class MessagesStorage extends BaseController {
                 if (dialogsToUpdate.size() != 0) {
                     resetAllUnreadCounters(false);
                 }
+                org.telegram.tghub.TGHubSeen.onDialogsChanged(currentAccount, dialogsIds); // TGHub: Ghost Mode v1.1
                 updateWidgets(dialogsIds);
 
                 if (topicsToDelete != null) {
@@ -16137,6 +16138,7 @@ public class MessagesStorage extends BaseController {
                 }
             }
             String ids = TextUtils.join(",", dialogsToUpdate);
+            org.telegram.tghub.TGHubSeen.onDialogsChanged(currentAccount, dialogsToUpdate); // TGHub: Ghost Mode v1.1, the newest message is another one
 
             TLRPC.messages_Dialogs dialogs = new TLRPC.TL_messages_dialogs();
             ArrayList<TLRPC.EncryptedChat> encryptedChats = new ArrayList<>();
@@ -18809,6 +18811,11 @@ public class MessagesStorage extends BaseController {
 
             database.commitTransaction();
             resetAllUnreadCounters(false);
+            final ArrayList<Long> tghubDialogs = new ArrayList<>(); // TGHub: Ghost Mode v1.1, what came with them is counted
+            for (int a = 0; a < dialogs.dialogs.size(); a++) {
+                tghubDialogs.add(dialogs.dialogs.get(a).id);
+            }
+            org.telegram.tghub.TGHubSeen.onDialogsChanged(currentAccount, tghubDialogs);
         } catch (Exception e) {
             checkSQLException(e);
         } finally {

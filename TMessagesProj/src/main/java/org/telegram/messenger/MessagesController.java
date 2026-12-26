@@ -12044,7 +12044,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void processDialogsUpdateRead(final LongSparseIntArray dialogsToUpdate, LongSparseIntArray dialogsMentionsToUpdate) {
-        org.telegram.tghub.TGHubSeen.onCountersChanged(currentAccount, dialogsToUpdate); // TGHub: Ghost Mode v1.1, new messages in a seen chat
+        org.telegram.tghub.TGHubSeen.onCountersChanged(currentAccount, dialogsToUpdate, dialogsMentionsToUpdate); // TGHub: Ghost Mode v1.1, new messages in a seen chat
         AndroidUtilities.runOnUIThread(() -> {
             boolean filterDialogsChanged = false;
             if (dialogsToUpdate != null) {

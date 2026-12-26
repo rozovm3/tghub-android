@@ -2,6 +2,7 @@ package org.telegram.tghub;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 
 import androidx.collection.LongSparseArray;
 
@@ -22,6 +23,7 @@ import org.telegram.messenger.support.LongSparseIntArray;
 import org.telegram.tgnet.TLRPC;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
@@ -80,7 +82,8 @@ public final class TGHubSeen {
     @SuppressWarnings("unchecked")
     private static final Set<String>[] pending = new Set[UserConfig.MAX_ACCOUNT_COUNT];
     private static final long[] loadedUserId = new long[UserConfig.MAX_ACCOUNT_COUNT];
-    private static final Runnable[] recounts = new Runnable[UserConfig.MAX_ACCOUNT_COUNT];
+    /** When the full count on its way runs (UI thread). */
+    private static final long[] recountAt = new long[UserConfig.MAX_ACCOUNT_COUNT];
 
     private TGHubSeen() {
     }
@@ -488,35 +491,37 @@ public final class TGHubSeen {
      * The folder counters ({@code MessagesStorage}) change by deltas, which do not know what is hidden: when any of
      * the chats they change has a mark, it is counted again, and the folders in full, a little later (storage queue).
      */
-    public static void onCountersChanged(int account, LongSparseIntArray dialogs) {
-        if (dialogs == null || !TGHubGhostRead.holdsAnywhere(account)) {
-            return;
-        }
-        final Map<String, Integer> map = marks(account);
-        if (map.isEmpty()) {
-            return;
-        }
+    public static void onCountersChanged(int account, LongSparseIntArray dialogs, LongSparseIntArray mentions) {
         final HashSet<Long> changed = new HashSet<>();
-        for (int i = 0; i < dialogs.size(); i++) {
-            changed.add(dialogs.keyAt(i));
+        for (LongSparseIntArray array : new LongSparseIntArray[]{dialogs, mentions}) {
+            for (int i = 0; array != null && i < array.size(); i++) {
+                changed.add(array.keyAt(i));
+            }
+        }
+        if (onDialogsChanged(account, changed)) {
+            recountLater(account);
+        }
+    }
+
+    /**
+     * Chats were loaded from the server again, or messages of theirs deleted: what is shown of those with a mark is
+     * counted anew, and when it changed, the folders too. True: some of them has a mark. Any thread.
+     */
+    public static boolean onDialogsChanged(int account, Collection<Long> dialogs) {
+        if (dialogs == null || dialogs.isEmpty() || !TGHubGhostRead.holdsAnywhere(account)) {
+            return false;
         }
         boolean any = false;
-        for (String key : map.keySet()) {
-            if (key.startsWith("c")) {
-                continue;
-            }
-            final int split = key.indexOf('_');
+        for (String key : marks(account).keySet()) {
             try {
-                if (changed.contains(Long.parseLong(split < 0 ? key : key.substring(0, split)))) {
+                if (!key.startsWith("c") && dialogs.contains(dialogOf(key))) {
                     requestCount(account, key);
                     any = true;
                 }
             } catch (NumberFormatException ignore) {
             }
         }
-        if (any) {
-            recountLater(account);
-        }
+        return any;
     }
 
     /**
@@ -565,18 +570,19 @@ public final class TGHubSeen {
         recountLater(account);
     }
 
+    /** All folders in full, 300 ms after the first change: a stream of changes does not put it off. */
     private static void recountLater(int account) {
         AndroidUtilities.runOnUIThread(() -> {
-            final MessagesStorage storage = MessagesStorage.getInstance(account);
-            Runnable recount = recounts[account];
-            if (recount == null) {
-                recounts[account] = recount = () -> {
-                    storage.resetAllUnreadCounters(false);
-                    NotificationsController.getInstance(account).updateBadge();
-                };
+            final long now = SystemClock.elapsedRealtime();
+            if (recountAt[account] > now) {
+                return; // one is on its way and will see this change
             }
-            storage.getStorageQueue().cancelRunnable(recount);
-            storage.getStorageQueue().postRunnable(recount, 300);
+            recountAt[account] = now + 300;
+            final MessagesStorage storage = MessagesStorage.getInstance(account);
+            storage.getStorageQueue().postRunnable(() -> {
+                storage.resetAllUnreadCounters(false);
+                NotificationsController.getInstance(account).updateBadge();
+            }, 300);
         });
     }
 
