@@ -281,6 +281,9 @@ void ConnectionsManager::select() {
             uint8_t offset;
             RAND_bytes(&offset, 1);
             nextPingTimeOffset = 60000 * 3 + (offset % 40) - 20;
+            if (keepsConnection()) { // TGHub: what closes a quiet connection closes this one too
+                nextPingTimeOffset = std::min(nextPingTimeOffset, keepConnection.pingEvery());
+            }
             if (datacenter != nullptr) {
                 sendPing(datacenter, true);
                 pushPinged = true;
@@ -846,6 +849,7 @@ void ConnectionsManager::onConnectionClosed(Connection *connection, int reason) 
     if (connection->getConnectionType() == ConnectionTypeGeneric) {
         if (datacenter->getDatacenterId() == currentDatacenterId) {
             sendingPing = false;
+            keepConnection.onLost(getCurrentTimeMonotonicMillis(), reason == 0); // TGHub
             if (!connection->isSuspended() && (proxyAddress.empty() || connection->hasTlsHashMismatch())) {
                 if (reason == 2) {
                     disconnectTimeoutAmount += connection->getTimeout();
@@ -980,6 +984,9 @@ void ConnectionsManager::onConnectionQuickAckReceived(Connection *connection, in
 
 void ConnectionsManager::onConnectionDataReceived(Connection *connection, NativeByteBuffer *data, uint32_t length) {
     bool error = false;
+    if (connection->getConnectionType() == ConnectionTypeGeneric && connection->getDatacenter()->getDatacenterId() == currentDatacenterId) {
+        keepConnection.onData(getCurrentTimeMonotonicMillis()); // TGHub
+    }
     if (length <= 24 + 32) {
         int32_t code = data->readInt32(&error);
         if (code == 0) {
@@ -1657,7 +1664,7 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
                         break;
                     }
                 }
-            } else if (keepConnection.isPong(response->ping_id) && response->ping_id != lastPingId) { // TGHub
+            } else if (keepConnection.isPong(response->ping_id, getCurrentTimeMonotonicMillis()) && response->ping_id != lastPingId) { // TGHub
                 sendingPing = false;
             } else if (response->ping_id == lastPingId) {
                 int32_t diff = (int32_t) (getCurrentTimeMonotonicMillis() / 1000) - pingTime;
@@ -1968,7 +1975,7 @@ void ConnectionsManager::sendPing(Datacenter *datacenter, bool usePushConnection
         request->disconnect_delay = testBackend ? 10 : 35;
         if (keepsConnection()) { // TGHub
             request->disconnect_delay = KeepConnection::DISCONNECT_DELAY;
-            keepConnection.onPing(request->ping_id);
+            keepConnection.onPing(request->ping_id, getCurrentTimeMonotonicMillis());
         }
         pingTimeMs = getCurrentTimeMonotonicMillis();
         pingTime = (int32_t) (pingTimeMs / 1000);
@@ -4180,7 +4187,7 @@ void ConnectionsManager::setNetworkAvailable(bool value, int32_t type, bool slow
         if (!networkAvailable) {
             connectionState = ConnectionStateWaitingForNetwork;
         } else {
-            keepConnection.now(); // TGHub
+            keepConnection.onNetwork(type); // TGHub
             for (auto & datacenter : datacenters) {
                 if (datacenter.second->isHandshaking(false)) {
                     datacenter.second->createGenericConnection()->connect();
