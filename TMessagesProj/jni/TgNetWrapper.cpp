@@ -286,6 +286,10 @@ void setPushConnectionEnabled(JNIEnv *env, jclass c, jint instanceNum, jboolean 
     ConnectionsManager::getInstance(instanceNum).setPushConnectionEnabled(value);
 }
 
+void setKeepConnected(JNIEnv *env, jclass c, jint instanceNum, jboolean value) { // TGHub
+    ConnectionsManager::getInstance(instanceNum).setKeepConnected(value);
+}
+
 void applyDnsConfig(JNIEnv *env, jclass c, jint instanceNum, jlong address, jstring phone, jint date) {
     const char *phoneStr = env->GetStringUTFChars(phone, 0);
 
@@ -552,6 +556,7 @@ static JNINativeMethod ConnectionsManagerMethods[] = {
         {"native_setIpStrategy", "(IB)V", (void *) setIpStrategy},
         {"native_setNetworkAvailable", "(IZIZ)V", (void *) setNetworkAvailable},
         {"native_setPushConnectionEnabled", "(IZ)V", (void *) setPushConnectionEnabled},
+        {"native_setKeepConnected", "(IZ)V", (void *) setKeepConnected},
         {"native_setJava", "(Z)V", (void *) setJava},
         {"native_setRustEngine", "(IZ)V", (void *) setRustEngine},
         {"native_applyDnsConfig", "(IJLjava/lang/String;I)V", (void *) applyDnsConfig},

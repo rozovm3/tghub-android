@@ -754,8 +754,8 @@ bool Datacenter::containsServerSalt(int64_t value, bool media) {
     return false;
 }
 
-void Datacenter::suspendConnections(bool suspendPush) {
-    if (genericConnection != nullptr) {
+void Datacenter::suspendConnections(bool suspendPush, bool keepGeneric) {
+    if (genericConnection != nullptr && !keepGeneric) {
         genericConnection->suspendConnection();
     }
     if (suspendPush && pushConnection != nullptr) {

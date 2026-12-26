@@ -17,6 +17,7 @@
 #include <atomic>
 #include <unordered_set>
 #include "Defines.h"
+#include "KeepConnection.h" // TGHub
 #include "mtproto_engine/mtproto_engine.h"
 
 #ifdef ANDROID
@@ -81,6 +82,7 @@ public:
     void setSystemLangCode(std::string langCode);
     void updateDcSettings(uint32_t datacenterId, bool workaround, bool ifLoadingTryAgain);
     void setPushConnectionEnabled(bool value);
+    void setKeepConnected(bool value); // TGHub
     void applyDnsConfig(NativeByteBuffer *buffer, std::string phone, int32_t date);
     int64_t checkProxy(std::string address, uint16_t port, std::string username, std::string password, std::string secret, onRequestTimeFunc requestTimeFunc, jobject ptr1);
 
@@ -292,6 +294,13 @@ private:
     bool currentUserPremium = false;
     bool registeredForInternalPush = false;
     bool pushConnectionEnabled = true;
+    bool keepConnected = false; // TGHub: "Работать в фоне", and the five below
+    bool connectionKept = false;
+    KeepConnection keepConnection;
+    bool keepsConnection();
+    void pingKeptConnection(Datacenter *datacenter, int64_t now, bool withPush);
+    void onKeptConnectionData(Connection *connection);
+    int32_t reconnectPause(Connection *connection);
     int32_t currentPerformanceClass = -1;
 
     std::map<uint32_t, std::vector<std::unique_ptr<NetworkMessage>>> genericMessagesToDatacenters;

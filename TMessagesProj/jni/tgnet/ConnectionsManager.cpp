@@ -212,6 +212,9 @@ int ConnectionsManager::callEvents(int64_t now) {
         return 1000;
     }
     auto timeToPushPing = (int32_t) ((sendingPushPing ? 30000 : nextPingTimeOffset) - llabs(now - lastPushPingTime));
+    if (keepsConnection()) { // TGHub
+        timeToPushPing = std::min(timeToPushPing, sendingPing ? 1000 : keepConnection.timeToPing(now));
+    }
     if (timeToPushPing <= 0) {
         return 1000;
     }
@@ -259,6 +262,7 @@ void ConnectionsManager::select() {
     }
 
     Datacenter *datacenter = getDatacenterWithId(currentDatacenterId);
+    bool pushPinged = false; // TGHub
     if (pushConnectionEnabled && !engineMode) {
         if ((sendingPushPing && llabs(now - lastPushPingTime) >= 30000) || llabs(now - lastPushPingTime) >= nextPingTimeOffset + 10000) {
             lastPushPingTime = 0;
@@ -279,9 +283,11 @@ void ConnectionsManager::select() {
             nextPingTimeOffset = 60000 * 3 + (offset % 40) - 20;
             if (datacenter != nullptr) {
                 sendPing(datacenter, true);
+                pushPinged = true;
             }
         }
     }
+    pingKeptConnection(datacenter, now, pushPinged); // TGHub
 
     if (lastPauseTime != 0 && llabs(now - lastPauseTime) >= nextSleepTimeout) {
         bool dontSleep = !requestingSaltsForDc.empty();
@@ -316,15 +322,17 @@ void ConnectionsManager::select() {
             }
         }
         if (!dontSleep) {
-            if (!networkPaused) {
+            bool keeps = keepsConnection(); // TGHub
+            if (!networkPaused || (connectionKept && !keeps)) {
                 if (LOGS_ENABLED) DEBUG_D("pausing network and timers by sleep time = %d", nextSleepTimeout);
                 for (auto & dc : datacenters) {
-                    dc.second->suspendConnections(false);
+                    dc.second->suspendConnections(false, keeps && dc.second == datacenter);
                 }
                 if (engineMode) {
                     engineSetPaused(true);
                 }
             }
+            connectionKept = keeps;
             networkPaused = true;
             return;
         } else {
@@ -365,7 +373,7 @@ void ConnectionsManager::select() {
         }
     } else if (datacenter != nullptr) {
         if (datacenter->hasAuthKey(ConnectionTypeGeneric, 1)) {
-            if (llabs(now - lastPingTime) >= (testBackend ? 2000 : 19000)) {
+            if (!keepsConnection() /* TGHub: it has pings of its own */ && llabs(now - lastPingTime) >= (testBackend ? 2000 : 19000)) {
                 lastPingTime = now;
                 sendPing(datacenter, false);
             }
@@ -377,6 +385,51 @@ void ConnectionsManager::select() {
             datacenter->beginHandshake(HandshakeTypeAll, true);
         }
     }
+}
+
+// TGHub: "Работать в фоне". While tgnet sleeps (for the server the user stays offline: nothing here speaks of a status)
+// the connection updates come through stays open. The engine keeps its own (engineSessionSleeps).
+bool ConnectionsManager::keepsConnection() {
+    return keepConnected && !engineMode && lastPauseTime != 0 && currentUserId != 0;
+}
+
+void ConnectionsManager::pingKeptConnection(Datacenter *datacenter, int64_t now, bool withPush) {
+    if (!keepsConnection()) {
+        keepConnection.reset();
+        return;
+    }
+    if (datacenter == nullptr || !keepConnection.isDue(now, withPush)) {
+        return;
+    }
+    keepConnection.onTry(now);
+    if (datacenter->hasAuthKey(ConnectionTypeGeneric, 1)) {
+        sendPing(datacenter, false); // connects first, if there is no connection
+    } else {
+        keepConnection.onNoKey(now);
+        lastPauseTime = now; // awake for the time of a push: select() makes the key
+    }
+}
+
+// An update may wait for one that has not come, or for more to be asked: tgnet's timers run for the time of a push.
+void ConnectionsManager::onKeptConnectionData(Connection *connection) {
+    if (networkPaused && keepsConnection() && connection->getConnectionType() == ConnectionTypeGeneric) {
+        lastPauseTime = getCurrentTimeMonotonicMillis();
+    }
+}
+
+int32_t ConnectionsManager::reconnectPause(Connection *connection) {
+    if (!keepsConnection() || connection->getConnectionType() != ConnectionTypeGeneric || connection->getDatacenter()->getDatacenterId() != currentDatacenterId) {
+        return 0;
+    }
+    return keepConnection.reconnectPause();
+}
+
+// Also said again by the alarm: whatever has been waited for is tried now.
+void ConnectionsManager::setKeepConnected(bool value) {
+    scheduleTask([&, value] {
+        keepConnected = value;
+        keepConnection.now();
+    });
 }
 
 void ConnectionsManager::scheduleTask(std::function<void()> task) {
@@ -900,6 +953,7 @@ void ConnectionsManager::onConnectionConnected(Connection *connection) {
         } else {
             if (connectionType == ConnectionTypeGeneric && datacenter->getDatacenterId() == currentDatacenterId) {
                 sendingPing = false;
+                keepConnection.onConnected(); // TGHub
             }
             if (networkPaused && lastPauseTime != 0) {
                 lastPauseTime = getCurrentTimeMonotonicMillis();
@@ -1090,6 +1144,7 @@ void ConnectionsManager::onConnectionDataReceived(Connection *connection, Native
                 }
             } else {
                 if (LOGS_ENABLED) DEBUG_D("connection(%p, account%u, dc%u, type %d) received unparsed packet on 0x%" PRIx64, connection, instanceNum, datacenter->getDatacenterId(), connection->getConnectionType(), req_msg_id);
+                onKeptConnectionData(connection); // TGHub
                 if (delegate != nullptr) {
                     delegate->onUnparsedMessageReceived(messageId, data, connection->getConnectionType(), instanceNum);
                 }
@@ -1602,6 +1657,8 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
                         break;
                     }
                 }
+            } else if (keepConnection.isPong(response->ping_id) && response->ping_id != lastPingId) { // TGHub
+                sendingPing = false;
             } else if (response->ping_id == lastPingId) {
                 int32_t diff = (int32_t) (getCurrentTimeMonotonicMillis() / 1000) - pingTime;
                 currentPingTimeLive = ((getCurrentTimeMonotonicMillis() - pingTimeMs) + currentPingTimeLive) / 2;
@@ -1852,6 +1909,7 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
             delete object;
         } else {
             if (LOGS_ENABLED) DEBUG_D("connection(%p, account%u, dc%u, type %d) received unparsed from gzip object on 0x%" PRIx64, connection, instanceNum, datacenter->getDatacenterId(), connection->getConnectionType(), messageId);
+            onKeptConnectionData(connection); // TGHub
             if (delegate != nullptr) {
                 delegate->onUnparsedMessageReceived(messageId, data, connection->getConnectionType(), instanceNum);
             }
@@ -1872,6 +1930,7 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
                 delegate->onInternalPushReceived(instanceNum);
             }
         } else {
+            onKeptConnectionData(connection); // TGHub
             if (delegate != nullptr) {
                 NativeByteBuffer *data = BuffersStorage::getInstance().getFreeBuffer(message->getObjectSize());
                 message->serializeToStream(data);
@@ -1907,6 +1966,10 @@ void ConnectionsManager::sendPing(Datacenter *datacenter, bool usePushConnection
         sendingPushPingTime = getCurrentTimeMonotonicMillis();
     } else {
         request->disconnect_delay = testBackend ? 10 : 35;
+        if (keepsConnection()) { // TGHub
+            request->disconnect_delay = KeepConnection::DISCONNECT_DELAY;
+            keepConnection.onPing(request->ping_id);
+        }
         pingTimeMs = getCurrentTimeMonotonicMillis();
         pingTime = (int32_t) (pingTimeMs / 1000);
     }
@@ -4117,6 +4180,7 @@ void ConnectionsManager::setNetworkAvailable(bool value, int32_t type, bool slow
         if (!networkAvailable) {
             connectionState = ConnectionStateWaitingForNetwork;
         } else {
+            keepConnection.now(); // TGHub
             for (auto & datacenter : datacenters) {
                 if (datacenter.second->isHandshaking(false)) {
                     datacenter.second->createGenericConnection()->connect();

@@ -27,7 +27,7 @@ import java.util.Locale;
  *
  * <p>The application stays "paused" for Telegram ({@code ConnectionsManager.setAppPaused}): nobody sees "online". The
  * official "Keep-Alive Service" and "Background Connection" count as on meanwhile; what the user has chosen there is not
- * touched and holds again afterwards.
+ * touched and holds again afterwards. How the connection stays: {@link TGHubBackgroundConnection}.
  */
 public final class TGHubBackground {
 
@@ -65,6 +65,7 @@ public final class TGHubBackground {
         for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
             final ConnectionsManager connections = ConnectionsManager.getInstance(account);
             connections.setPushConnectionEnabled(connections.isPushConnectionEnabled());
+            TGHubBackgroundConnection.apply(account);
         }
         ApplicationLoader.startPushService();
         TGHubSync.onBackground();
