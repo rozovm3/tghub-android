@@ -1469,6 +1469,10 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         "media", "media_0", "media_1", "media_2", "media_3", "media_4", "formatting", "reactions", "bots"};
     /** The first of the three terms. */
     private static final int KEEP = 21;
+    /** The first of the five numbers that say which media is not saved ({@link TGHubHistorySettings#MEDIA_SKIP}). */
+    private static final int SKIP = 24;
+    /** The core refuses numbers it does not know, and an older one keeps their records aside: to be raised with the core. */
+    private static final int LAST_KNOWN = KEEP + 2;
     static final int READ_AFTER_ACTION = 5, SCHEDULED = 6, SILENT = 7, SUGGEST_STORIES = 8;
 
     /** A switch of "Сохранение сообщений" was turned by the user, or a term chosen. */
@@ -1478,7 +1482,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
             return;
         }
         final int item = item(name);
-        if (item >= 0) {
+        if (item >= 0 && item <= LAST_KNOWN) {
             sync.post(Command.set(new Records.Setting(Records.SettingKey.saving(item), value)));
         }
         if (wider) {
@@ -1495,7 +1499,12 @@ public final class TGHubSync implements TGHubSyncClient.Env {
                 return i;
             }
         }
-        return -1; // marks, icons: each device has its own
+        for (int i = 0; i < TGHubHistorySettings.MEDIA_SKIP.length; i++) {
+            if (TGHubHistorySettings.MEDIA_SKIP[i].equals(name)) {
+                return SKIP + i;
+            }
+        }
+        return -1; // marks, icons, what is downloaded at once: each device has its own
     }
 
     /** The account's Sync if it is on and this is the user's doing. */
@@ -1650,6 +1659,9 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         for (int i = 0; i < SAVING.length; i++) {
             store.post(Command.set(new Records.Setting(Records.SettingKey.saving(i), TGHubHistorySettings.byName(account, SAVING[i]) ? 1 : 0)));
         }
+        for (int i = 0; i < TGHubHistorySettings.MEDIA_SKIP.length && SKIP + i <= LAST_KNOWN; i++) {
+            store.post(Command.set(new Records.Setting(Records.SettingKey.saving(SKIP + i), TGHubHistorySettings.mediaSkip(account, i))));
+        }
         if (!store.agePaused()) {
             postTerms(); // otherwise once they are confirmed
         }
@@ -1723,6 +1735,12 @@ public final class TGHubSync implements TGHubSyncClient.Env {
                     if (before != days) {
                         wider = before != 0 && (days == 0 || days > before);
                         TGHubHistorySettings.setRetentionDays(account, key.item - KEEP, days);
+                    }
+                } else if (key.item >= SKIP && key.item < SKIP + TGHubHistorySettings.MEDIA_SKIP.length) {
+                    final int skip = value == null ? 0 : value.intValue(), before = TGHubHistorySettings.mediaSkip(account, key.item - SKIP);
+                    if (before != skip) {
+                        wider = (before & ~skip) != 0;
+                        TGHubHistorySettings.setMediaSkip(account, key.item - SKIP, skip);
                     }
                 }
             } else if (key.group == Records.SettingKey.SERVER) {
@@ -1980,7 +1998,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
     @Override
     public boolean loads(long dialogId, int kind) {
         return (kind == TGHubHistoryStore.KIND_PHOTO || kind == TGHubHistoryStore.KIND_VOICE) && loadsByItself() && networkAllows()
-            && TGHubHistorySettings.keepsMedia(account, dialogId);
+            && TGHubHistorySettings.keepsMedia(account, dialogId, TGHubHistorySettings.mediaBit(kind));
     }
 
     @Override

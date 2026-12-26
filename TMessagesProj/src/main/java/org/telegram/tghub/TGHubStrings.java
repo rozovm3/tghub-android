@@ -170,6 +170,63 @@ public final class TGHubStrings {
         return pick("Сохранять медиа", "Save media");
     }
 
+    /** At the row of "Save media" on the screen before. */
+    public static String mediaOff() {
+        return pick("Выкл.", "Off");
+    }
+
+    public static String mediaSave() {
+        return pick("Сохранять", "Save");
+    }
+
+    public static String mediaSaveFooter() {
+        return pick("Выключенное не копируется: от удалённого сообщения останутся текст и заглушка.",
+                "What is off is not copied: a deleted message keeps its text and a placeholder.");
+    }
+
+    public static String mediaAhead() {
+        return pick("Скачивать сразу", "Download at once");
+    }
+
+    public static String mediaAheadFooter() {
+        return pick("Новые медиа скачиваются, не дожидаясь открытия чата. Иначе удалённое может остаться без файла. Расходует трафик и место в кэше Telegram.",
+                "New media is downloaded before you open the chat. Otherwise a deleted message may be left without its file. Uses traffic and space in Telegram's cache.");
+    }
+
+    public static String mediaAheadLimit() {
+        return pick("Не больше", "Max size");
+    }
+
+    public static String mediaAheadLimitFooter() {
+        return pick("На фото, голосовые и кружки не действует.", "Does not apply to photos, voice and video messages.");
+    }
+
+    public static String mediaLimit(int megabytes) {
+        return megabytes + pick(" МБ", " MB");
+    }
+
+    public static String mediaAheadWifiOnly() {
+        return pick("Скачивать сразу только по Wi-Fi", "Download at once on Wi-Fi only");
+    }
+
+    public static String mediaAheadRoaming() {
+        return pick("Скачивать сразу в роуминге", "Download at once when roaming");
+    }
+
+    public static String mediaAheadOff() {
+        return pick("Сейчас ничего не скачивается сразу: в Telegram выключена автозагрузка для этой сети.",
+                "Nothing is downloaded at once now: auto-download is off in Telegram for this network.");
+    }
+
+    /** {@code kinds}: listed with commas, empty for none. */
+    public static String mediaAheadSummary(String kinds) {
+        return kinds.isEmpty() ? pick("Сразу ничего", "Nothing at once") : pick("Сразу: ", "At once: ") + kinds;
+    }
+
+    public static String mediaNotSaved() {
+        return pick("Не сохраняются", "Not saved");
+    }
+
     public static String saveFormatting() {
         return pick("Сохранять форматирование", "Save formatting");
     }

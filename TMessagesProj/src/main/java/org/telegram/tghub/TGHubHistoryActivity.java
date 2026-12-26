@@ -40,10 +40,9 @@ public class TGHubHistoryActivity extends UniversalFragment {
     private static final int ID_STORAGE = 12;
     private static final int ID_DELETED_TYPE = 100; // + chat type
     private static final int ID_EDITS_TYPE = 200; // + chat type
-    private static final int ID_MEDIA_TYPE = 300; // + media type
     private static final int ID_RETENTION_TYPE = 400; // + chat type
 
-    private boolean deletedExpanded, editsExpanded, mediaExpanded, retentionExpanded;
+    private boolean deletedExpanded, editsExpanded, retentionExpanded;
 
     private static String chatTypeTitle(int chatType) {
         switch (chatType) {
@@ -57,25 +56,17 @@ public class TGHubHistoryActivity extends UniversalFragment {
         }
     }
 
-    private static String mediaTypeTitle(int mediaType) {
-        switch (mediaType) {
-            case TGHubHistorySettings.MEDIA_PRIVATE_GROUP:
-                return TGHubStrings.chatsPrivateGroups();
-            case TGHubHistorySettings.MEDIA_PUBLIC_GROUP:
-                return TGHubStrings.chatsPublicGroups();
-            case TGHubHistorySettings.MEDIA_PRIVATE_CHANNEL:
-                return TGHubStrings.chatsPrivateChannels();
-            case TGHubHistorySettings.MEDIA_PUBLIC_CHANNEL:
-                return TGHubStrings.chatsPublicChannels();
-            case TGHubHistorySettings.MEDIA_PRIVATE:
-            default:
-                return TGHubStrings.chatsPrivate();
-        }
-    }
-
     @Override
     protected CharSequence getTitle() {
         return TGHubStrings.messageHistory();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(true); // what was chosen on the screen of media
+        }
     }
 
     private int countOn(boolean deleted) {
@@ -127,18 +118,7 @@ public class TGHubHistoryActivity extends UniversalFragment {
                 items.add(UItem.asRoundCheckbox(ID_EDITS_TYPE + type, chatTypeTitle(type)).setChecked(TGHubHistorySettings.saveEdits(account, type)).setPad(1));
             }
         }
-        items.add(UItem.asExpandableSwitch(ID_MEDIA, TGHubStrings.saveMedia(), mediaOn() + "/5")
-            .setChecked(TGHubHistorySettings.saveMedia(account))
-            .setCollapsed(!mediaExpanded)
-            .setClickCallback(v -> {
-                TGHubHistorySettings.setSaveMedia(account, !TGHubHistorySettings.saveMedia(account));
-                listView.adapter.update(true);
-            }));
-        if (mediaExpanded) {
-            for (int type = TGHubHistorySettings.MEDIA_PRIVATE; type <= TGHubHistorySettings.MEDIA_PUBLIC_CHANNEL; type++) {
-                items.add(UItem.asRoundCheckbox(ID_MEDIA_TYPE + type, mediaTypeTitle(type)).setChecked(TGHubHistorySettings.saveMedia(account, type)).setPad(1));
-            }
-        }
+        items.add(UItem.asButton(ID_MEDIA, TGHubStrings.saveMedia(), TGHubHistorySettings.saveMedia(account) ? mediaOn() + "/5" : TGHubStrings.mediaOff()));
         items.add(UItem.asCheck(ID_FORMATTING, TGHubStrings.saveFormatting()).setChecked(TGHubHistorySettings.saveFormatting(account)));
         items.add(UItem.asCheck(ID_REACTIONS, TGHubStrings.saveReactions()).setChecked(TGHubHistorySettings.saveReactions(account)));
         items.add(UItem.asCheck(ID_BOTS, TGHubStrings.saveInBots()).setChecked(TGHubHistorySettings.saveInBots(account)));
@@ -208,7 +188,8 @@ public class TGHubHistoryActivity extends UniversalFragment {
         } else if (id == ID_EDITS) {
             editsExpanded = !editsExpanded;
         } else if (id == ID_MEDIA) {
-            mediaExpanded = !mediaExpanded;
+            presentFragment(new TGHubMediaActivity());
+            return;
         } else if (id == ID_RETENTION) {
             retentionExpanded = !retentionExpanded;
         } else if (id >= ID_DELETED_TYPE && id <= ID_DELETED_TYPE + TGHubHistorySettings.CHAT_CHANNEL) {
@@ -217,9 +198,6 @@ public class TGHubHistoryActivity extends UniversalFragment {
         } else if (id >= ID_EDITS_TYPE && id <= ID_EDITS_TYPE + TGHubHistorySettings.CHAT_CHANNEL) {
             final int type = id - ID_EDITS_TYPE;
             TGHubHistorySettings.setSaveEdits(account, type, !TGHubHistorySettings.saveEdits(account, type));
-        } else if (id >= ID_MEDIA_TYPE && id <= ID_MEDIA_TYPE + TGHubHistorySettings.MEDIA_PUBLIC_CHANNEL) {
-            final int type = id - ID_MEDIA_TYPE;
-            TGHubHistorySettings.setSaveMedia(account, type, !TGHubHistorySettings.saveMedia(account, type));
         } else if (id >= ID_RETENTION_TYPE && id <= ID_RETENTION_TYPE + TGHubHistorySettings.CHAT_CHANNEL) {
             showRetention(id - ID_RETENTION_TYPE);
             return;

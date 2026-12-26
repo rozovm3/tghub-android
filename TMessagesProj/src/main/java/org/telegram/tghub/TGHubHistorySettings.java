@@ -29,6 +29,19 @@ public final class TGHubHistorySettings {
     public static final int MEDIA_PRIVATE_CHANNEL = 3;
     public static final int MEDIA_PUBLIC_CHANNEL = 4;
 
+    /** Kinds of media, a bit each: the same numbers on all platforms and in TGHub Sync. */
+    public static final int BIT_PHOTO = 1, BIT_VIDEO = 2, BIT_VOICE = 4, BIT_GIF = 8, BIT_MUSIC = 16, BIT_FILE = 32;
+    public static final int[] MEDIA_BITS = {BIT_PHOTO, BIT_VIDEO, BIT_VOICE, BIT_GIF, BIT_MUSIC, BIT_FILE};
+    /** Those the size limit is for. */
+    static final int BITS_LIMITED = BIT_VIDEO | BIT_GIF | BIT_MUSIC | BIT_FILE;
+    /** "Не больше", in megabytes. */
+    public static final int[] MEDIA_LIMITS = {1, 5, 10, 20, 50, 100};
+
+    /** The media switch's chat types in the names of what is chosen for them. */
+    private static final String[] MEDIA_CHATS = {"private", "private_groups", "public_groups", "private_channels", "public_channels"};
+    /** + chat type: the bits that are not saved. "Not", so that what is missing or comes later is saved. */
+    static final String[] MEDIA_SKIP = {"media_skip_private", "media_skip_private_groups", "media_skip_public_groups", "media_skip_private_channels", "media_skip_public_channels"};
+
     /** Retention, in days; 0 = always. */
     public static final int[] RETENTION_DAYS = {0, 365, 90, 30, 7};
 
@@ -130,6 +143,98 @@ public final class TGHubHistorySettings {
 
     public static void setSaveMedia(int account, int mediaType, boolean value) {
         putBoolean(account, "media_" + mediaType, value);
+    }
+
+    // --- which media, and what is downloaded at once (spec docs/spec/media-download.md) ---
+
+    private static int getInt(int account, String name, int def) {
+        return UserConfig.getInstance(account).getClientUserId() == 0 ? def : preferences().getInt(key(account, name), def);
+    }
+
+    private static void putInt(int account, String name, int value) {
+        if (UserConfig.getInstance(account).getClientUserId() != 0) {
+            preferences().edit().putInt(key(account, name), value).apply();
+        }
+    }
+
+    /** The bit of a saved message's {@code media_kind}; 0: nothing to save. */
+    static int mediaBit(int storeKind) {
+        switch (storeKind) {
+            case TGHubHistoryStore.KIND_PHOTO:
+                return BIT_PHOTO;
+            case TGHubHistoryStore.KIND_VIDEO:
+                return BIT_VIDEO;
+            case TGHubHistoryStore.KIND_VOICE:
+                return BIT_VOICE;
+            case TGHubHistoryStore.KIND_GIF:
+                return BIT_GIF;
+            case TGHubHistoryStore.KIND_MUSIC:
+                return BIT_MUSIC;
+            case TGHubHistoryStore.KIND_FILE:
+                return BIT_FILE;
+            default:
+                return 0;
+        }
+    }
+
+    /** The bits that are not saved in chats of this type. Those this version does not know are kept. */
+    static int mediaSkip(int account, int mediaType) {
+        return getInt(account, MEDIA_SKIP[mediaType], 0);
+    }
+
+    static void setMediaSkip(int account, int mediaType, int bits) {
+        final int before = mediaSkip(account, mediaType);
+        putInt(account, MEDIA_SKIP[mediaType], bits);
+        TGHubSync.onSaving(account, MEDIA_SKIP[mediaType], bits, (before & ~bits) != 0);
+    }
+
+    public static boolean savesKind(int account, int mediaType, int bit) {
+        return (mediaSkip(account, mediaType) & bit) == 0;
+    }
+
+    public static void setSavesKind(int account, int mediaType, int bit, boolean value) {
+        final int skip = mediaSkip(account, mediaType);
+        setMediaSkip(account, mediaType, value ? skip & ~bit : skip | bit);
+    }
+
+    /** The bits chosen for "Скачивать сразу", also of kinds that are not saved now. This device's own, as all below. */
+    static int mediaAhead(int account, int mediaType) {
+        return getInt(account, "media_ahead_" + MEDIA_CHATS[mediaType], mediaType == MEDIA_PRIVATE || mediaType == MEDIA_PRIVATE_GROUP ? BIT_PHOTO | BIT_VOICE : 0);
+    }
+
+    /** Whether media of this kind is downloaded at once in chats of this type. */
+    public static boolean loadsAhead(int account, int mediaType, int bit) {
+        return savesKind(account, mediaType, bit) && (mediaAhead(account, mediaType) & bit) != 0;
+    }
+
+    public static void setLoadsAhead(int account, int mediaType, int bit, boolean value) {
+        final int ahead = mediaAhead(account, mediaType);
+        putInt(account, "media_ahead_" + MEDIA_CHATS[mediaType], value ? ahead | bit : ahead & ~bit);
+    }
+
+    /** In megabytes. */
+    public static int mediaAheadLimit(int account, int mediaType) {
+        return getInt(account, "media_ahead_limit_" + MEDIA_CHATS[mediaType], 10);
+    }
+
+    public static void setMediaAheadLimit(int account, int mediaType, int megabytes) {
+        putInt(account, "media_ahead_limit_" + MEDIA_CHATS[mediaType], megabytes);
+    }
+
+    public static boolean mediaAheadWifiOnly(int account) {
+        return getBoolean(account, "media_ahead_wifi_only", false);
+    }
+
+    public static void setMediaAheadWifiOnly(int account, boolean value) {
+        putBoolean(account, "media_ahead_wifi_only", value);
+    }
+
+    public static boolean mediaAheadRoaming(int account) {
+        return getBoolean(account, "media_ahead_roaming", false);
+    }
+
+    public static void setMediaAheadRoaming(int account, boolean value) {
+        putBoolean(account, "media_ahead_roaming", value);
     }
 
     public static boolean saveFormatting(int account) {
@@ -284,6 +389,11 @@ public final class TGHubHistorySettings {
             return saveMedia(account);
         }
         return saveMedia(account) && saveMedia(account, mediaType(account, dialogId));
+    }
+
+    /** {@link #keepsMedia(int, long)} for one kind of media ({@link #BIT_PHOTO} …). */
+    static boolean keepsMedia(int account, long dialogId, int bit) {
+        return keepsMedia(account, dialogId) && savesKind(account, mediaType(account, dialogId), bit);
     }
 
     /** Whether deleted messages may be kept in any chat: the switch, or a chat's "Всегда сохранять". */

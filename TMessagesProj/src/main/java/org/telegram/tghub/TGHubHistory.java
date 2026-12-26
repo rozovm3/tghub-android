@@ -454,7 +454,7 @@ public final class TGHubHistory {
         String mediaPath = null;
         long mediaSize = 0;
         final int kind = mediaKind(message);
-        if (kind != TGHubHistoryStore.KIND_TEXT && (burned || TGHubHistorySettings.keepsMedia(account, dialogId))) {
+        if (kind != TGHubHistoryStore.KIND_TEXT && (burned || TGHubHistorySettings.keepsMedia(account, dialogId, TGHubHistorySettings.mediaBit(kind)))) {
             // a kept self-destructing medium is the point of keeping it: its file is copied whatever "Сохранять медиа" says
             final File copy = copyMedia(account, dialogId, original, "d");
             if (copy != null) {
@@ -1051,7 +1051,7 @@ public final class TGHubHistory {
                 String mediaPath = null;
                 long mediaSize = 0;
                 final int kind = mediaKind(version);
-                if (kind != TGHubHistoryStore.KIND_TEXT && !sameMedia(old.media, message.media) && TGHubHistorySettings.keepsMedia(account, did)) {
+                if (kind != TGHubHistoryStore.KIND_TEXT && !sameMedia(old.media, message.media) && TGHubHistorySettings.keepsMedia(account, did, TGHubHistorySettings.mediaBit(kind))) {
                     final File copy = copyMedia(account, did, old, "e" + now);
                     if (copy != null) {
                         mediaPath = copy.getAbsolutePath();
