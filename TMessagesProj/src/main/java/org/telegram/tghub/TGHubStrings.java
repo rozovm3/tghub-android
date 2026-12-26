@@ -1241,6 +1241,16 @@ public final class TGHubStrings {
                 "Downloading from the Sync server…");
     }
 
+    public static String syncFileGone() {
+        return pick("Файла больше нет на этом устройстве",
+                "The file is no longer on this device");
+    }
+
+    public static String syncPhotoInPart() {
+        return pick("Фото загрузилось не полностью",
+                "The photo was not downloaded completely");
+    }
+
     public static String syncFileElsewhere() {
         return pick("Файл остался на другом устройстве",
                 "The file is on another device");

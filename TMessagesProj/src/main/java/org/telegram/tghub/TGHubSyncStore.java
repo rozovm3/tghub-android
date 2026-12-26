@@ -1358,7 +1358,7 @@ final class TGHubSyncStore {
     /** Another device has passed on only a part of this photo; what it passes on later may be the whole. */
     boolean replaceable(Medium medium) {
         return medium.kind == TGHubHistoryStore.KIND_PHOTO && medium.path != null
-            && number("SELECT received AND fetched FROM " + medium.table + " WHERE rowid = " + medium.row) != 0 && TGHubHistory.isPartial(new File(medium.path));
+            && number("SELECT received AND fetched FROM " + medium.table + " WHERE rowid = " + medium.row) != 0 && TGHubPartialPhoto.is(new File(medium.path));
     }
 
     /** The whole file is here and checked: it becomes the message's own. False: the message is not here any more. */

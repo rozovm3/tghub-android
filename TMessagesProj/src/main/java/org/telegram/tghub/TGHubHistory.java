@@ -931,7 +931,13 @@ public final class TGHubHistory {
             return;
         }
         if (item.mediaPath != null) {
-            restoreMedia(account, message, new File(item.mediaPath), item.received);
+            if (!restoreMedia(account, message, new File(item.mediaPath), item.received) && item.received) {
+                if (mediaKind(message) == TGHubHistoryStore.KIND_PHOTO && new File(item.mediaPath).exists()) {
+                    putLine(message, TGHubStrings.syncPhotoInPart(), null); // the blurred preview stays
+                } else {
+                    putStub(message, TGHubStrings.syncFileGone(), null);
+                }
+            }
         } else if (mediaKind(message) != TGHubHistoryStore.KIND_TEXT && (item.received || sourceFile(account, message) == null)) {
             final TGHubSync.Absent absent = TGHubSync.absent(account, item);
             if (absent != null) {
@@ -956,6 +962,11 @@ public final class TGHubHistory {
     /** A line in place of the message's medium, above its text. */
     private static void putStub(TLRPC.Message message, String stub, TLRPC.MessageEntity link) {
         message.media = new TLRPC.TL_messageMediaEmpty();
+        putLine(message, stub, link);
+    }
+
+    /** A line above the message's text. */
+    private static void putLine(TLRPC.Message message, String stub, TLRPC.MessageEntity link) {
         final boolean hadText = !TextUtils.isEmpty(message.message);
         message.message = hadText ? stub + "\n" + message.message : stub;
         final int shift = stub.length() + (hadText ? 1 : 0);
@@ -1222,82 +1233,117 @@ public final class TGHubHistory {
         return null;
     }
 
-    /** What TGHub for Windows may have passed on: a photo it had loaded only in part, with this before it. */
-    private static final byte[] PARTIAL = "partial:".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-
-    /** Whether this is only a part of a photo, with the mark that says so: the whole one takes its place if it comes. */
-    static boolean isPartial(File file) {
-        if (file.length() <= PARTIAL.length) {
-            return false;
-        }
-        try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(file))) {
-            final byte[] start = new byte[PARTIAL.length];
-            in.readFully(start);
-            return java.util.Arrays.equals(start, PARTIAL);
-        } catch (java.io.IOException e) {
-            return false;
-        }
-    }
-
-    /** The part without its mark: a photo that shows what there is of it. */
-    static void copyPartial(File from, File to) throws java.io.IOException {
-        final File part = new File(to.getPath() + ".part");
-        try (java.io.InputStream in = new java.io.FileInputStream(from); java.io.OutputStream out = new java.io.FileOutputStream(part)) {
-            final byte[] buffer = new byte[64 * 1024];
-            for (int skip = PARTIAL.length; skip > 0; ) {
-                final int count = in.read(buffer, 0, skip);
-                if (count < 0) {
-                    throw new java.io.EOFException();
-                }
-                skip -= count;
-            }
-            for (int count; (count = in.read(buffer)) > 0; ) {
-                out.write(buffer, 0, count);
-            }
-        }
-        if (!part.renameTo(to)) {
-            part.delete();
-            throw new java.io.IOException();
-        }
-    }
-
     /**
      * Puts the saved copy back where Telegram looks for the message's file, when the cache no longer has it. {@code
-     * received}: the place is of our own making, so what lies there is ours too and follows the saved copy.
+     * received}: the place is of our own making, so what lies there is ours too and follows the saved copy. Returns
+     * whether there is a file to show.
      */
-    private static void restoreMedia(int account, TLRPC.Message message, File copy, boolean received) {
-        if (!copy.exists()) {
-            return;
-        }
+    private static boolean restoreMedia(int account, TLRPC.Message message, File copy, boolean received) {
         final File target = FileLoader.getInstance(account).getPathToMessage(message);
         if (target == null || target.getPath().isEmpty()) {
-            return;
+            return copy.exists();
         }
-        final boolean photo = received && mediaKind(message) == TGHubHistoryStore.KIND_PHOTO, partial = photo && isPartial(copy);
-        if (target.exists()) {
-            if (!photo || target.length() == copy.length() - (partial ? PARTIAL.length : 0)) {
-                return;
-            }
-            target.delete();
+        if (!copy.exists()) {
+            return target.exists();
         }
+        final boolean photo = mediaKind(message) == TGHubHistoryStore.KIND_PHOTO;
         try {
+            if (photo && TGHubPartialPhoto.is(copy)) {
+                return restorePartial(copy, target, received);
+            }
+            if (target.exists()) {
+                if (!photo || !received || target.length() == copy.length()) {
+                    return true;
+                }
+                target.delete();
+            }
             final File parent = target.getParentFile();
             if (parent != null) {
                 parent.mkdirs();
             }
-            if (partial) {
-                copyPartial(copy, target);
-                return;
-            }
             try {
                 android.system.Os.link(copy.getAbsolutePath(), target.getAbsolutePath());
-                return;
+                return true;
             } catch (Exception ignored) {
             }
-            AndroidUtilities.copyFile(copy, target);
+            return AndroidUtilities.copyFile(copy, target);
         } catch (Exception e) {
             FileLog.e(e);
+            return target.exists();
         }
+    }
+
+    /** What there is of a photo that was passed on in part, if Android can show it. */
+    private static boolean restorePartial(File copy, File target, boolean received) throws java.io.IOException {
+        if (target.exists() && !received && !TGHubPartialPhoto.is(target)) {
+            return true; // Telegram's own, whole
+        }
+        final byte[] part = TGHubPartialPhoto.read(copy);
+        if (part != null && target.length() == part.length) {
+            return true;
+        }
+        target.delete();
+        if (part == null || !decodes(part)) {
+            return false;
+        }
+        final File parent = target.getParentFile();
+        if (parent != null) {
+            parent.mkdirs();
+        }
+        final File temporary = new File(target.getPath() + ".part");
+        try (java.io.OutputStream out = new java.io.FileOutputStream(temporary)) {
+            out.write(part);
+        }
+        if (!temporary.renameTo(target)) {
+            temporary.delete();
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean decodes(byte[] picture) {
+        final android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+        options.inSampleSize = 8;
+        final android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeByteArray(picture, 0, picture.length, options);
+        if (bitmap == null) {
+            return false;
+        }
+        bitmap.recycle();
+        return true;
+    }
+
+    /**
+     * Hook where the chat would load a message's media by itself: nothing is asked of Telegram for a saved copy, and one
+     * without its file comes to rest instead of loading for ever. Any thread.
+     */
+    public static boolean restsWithoutFile(MessageObject message) {
+        return message != null && (isDeleted(message) || TGHubCopyRequests.isUnknown(message.messageOwner));
+    }
+
+    /**
+     * Hook where a message's media or its button is pressed. If the file is not there and Telegram has never had it, the
+     * saved copy is put back once more, or a line says that it is gone. False: nothing special. Interface thread.
+     */
+    public static boolean loadsFromCopy(MessageObject message) {
+        if (message == null || message.mediaExists || message.attachPathExists || !TGHubCopyRequests.isUnknown(message.messageOwner)) {
+            return false;
+        }
+        final int account = message.currentAccount, id = message.getId();
+        final long dialogId = message.getDialogId();
+        final String name = message.isPhoto() ? FileLoader.getAttachFileName(FileLoader.getClosestPhotoSizeWithSize(message.photoThumbs, AndroidUtilities.getPhotoSize(true))) : message.getFileName();
+        MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+            final TGHubHistoryStore.Saved item = TGHubHistoryStore.getInstance(account).getDeleted(dialogId, id);
+            final boolean back = item != null && item.message != null && item.mediaPath != null && restoreMedia(account, item.message, new File(item.mediaPath), item.received);
+            final File file = back ? FileLoader.getInstance(account).getPathToMessage(item.message) : null;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (back) {
+                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.fileLoaded, name, file);
+                } else {
+                    android.widget.Toast.makeText(org.telegram.messenger.ApplicationLoader.applicationContext, TGHubStrings.syncFileGone(), android.widget.Toast.LENGTH_SHORT).show();
+                }
+            });
+        });
+        return true;
     }
 
     // --- removing ---

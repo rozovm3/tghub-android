@@ -5494,6 +5494,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             startRevealMedia(lastTouchX, lastTouchY);
             return;
         }
+        if (org.telegram.tghub.TGHubHistory.loadsFromCopy(currentMessageObject)) return; // TGHub: Sync, Telegram has no such file
         if (currentMessageObject.type == MessageObject.TYPE_EXTENDED_MEDIA_PREVIEW) {
             if (currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.media != null &&
                     !currentMessageObject.messageOwner.media.extended_media.isEmpty() && currentMessageObject.messageOwner.reply_markup instanceof TLRPC.TL_replyInlineMarkup) {
@@ -15061,6 +15062,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     void didPressMiniButton(boolean animated) {
+        if (org.telegram.tghub.TGHubHistory.loadsFromCopy(currentMessageObject)) return; // TGHub: Sync, Telegram has no such file
         if (miniButtonState == 0) {
             miniButtonState = 1;
             radialProgress.setProgress(0, false);
@@ -15099,6 +15101,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (currentMessageObject != null && !currentMessageObject.isAnyKindOfSticker()) {
             currentMessageObject.putInDownloadsStore = true;
         }
+        if (org.telegram.tghub.TGHubHistory.loadsFromCopy(currentMessageObject)) return; // TGHub: Sync, Telegram has no such file
         if (buttonState == 0 && (!drawVideoImageButton || video)) {
             if (documentAttachType == DOCUMENT_ATTACH_TYPE_AUDIO || documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC || documentAttachType == DOCUMENT_ATTACH_TYPE_ROUND && currentMessageObject != null && currentMessageObject.isVoiceTranscriptionOpen() && currentMessageObject.mediaExists) {
                 if (miniButtonState == 0) {

@@ -687,6 +687,7 @@ public class DownloadController extends BaseController implements NotificationCe
 
     private int canDownloadMediaInternal(MessageObject message) {
         if (message == null || message.messageOwner == null) return 0;
+        if (org.telegram.tghub.TGHubHistory.restsWithoutFile(message)) return 0; // TGHub: message history, a saved copy is not loaded from Telegram by itself
         if (message.messageOwner.media instanceof TLRPC.TL_messageMediaStory) {
             return canPreloadStories() ? 2 : 0;
         }
@@ -777,6 +778,7 @@ public class DownloadController extends BaseController implements NotificationCe
 
     private int canDownloadMediaInternal(MessageObject message, long overrideSize) {
         if (message == null || message.messageOwner == null) return 0;
+        if (org.telegram.tghub.TGHubHistory.restsWithoutFile(message)) return 0; // TGHub: message history, a saved copy is not loaded from Telegram by itself
         if (message.messageOwner.media instanceof TLRPC.TL_messageMediaStory) {
             return canPreloadStories() ? 2 : 0;
         }

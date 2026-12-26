@@ -80,6 +80,12 @@ public final class TGHubCopyRequests {
         return document != null && document.id != 0 && document.access_hash == 0 && document.dc_id == Translator.NOWHERE;
     }
 
+    /** {@link #isUnknown(TLRPC.Document)} for the photo or file of a message. */
+    static boolean isUnknown(TLRPC.Message message) {
+        final TLRPC.MessageMedia media = message == null ? null : message.media;
+        return media != null && (isUnknown(media.document) || media.photo != null && media.photo.id != 0 && media.photo.access_hash == 0 && media.photo.dc_id == Translator.NOWHERE);
+    }
+
     /** A number without an access hash is never one of Telegram's. */
     static boolean namesUnknownFile(TLObject request) {
         if (request instanceof TLRPC.TL_messages_saveGif) {
