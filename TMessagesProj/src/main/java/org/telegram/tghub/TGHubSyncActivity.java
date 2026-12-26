@@ -3,6 +3,7 @@ package org.telegram.tghub;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.text.TextUtils;
 import android.view.View;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -14,9 +15,13 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.tghub.sync.Link;
 import org.telegram.tghub.sync.Output;
 import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.TextDetailCell;
+import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
+import org.telegram.ui.Components.UniversalRecyclerView;
 
 import java.util.ArrayList;
 
@@ -27,6 +32,44 @@ public class TGHubSyncActivity extends UniversalFragment implements Notification
         ID_USED = 9, ID_SERVER = 10, ID_LEAVE = 11, ID_CODE = 12, ID_CANCEL = 13,
         ID_ANEW = 14, ID_BY_CODE = 15, ID_FORGET = 16, ID_TAKE_BACK = 17, ID_DELETE_GONE = 18, ID_TERMS_KEEP = 19, ID_TERMS_LONGER = 20,
         ID_AGE_KEEP = 21, ID_AGE_CHANGE = 22, ID_SHOW_GONE = 23;
+
+    /** What Sync's state or server is, over what it is called: beside each other they do not fit. Nothing to press. */
+    public static final class Fact extends UItem.UItemFactory<TextDetailCell> {
+        static { setup(new Fact()); }
+
+        @Override
+        public TextDetailCell createView(Context context, RecyclerListView listView, int currentAccount, int classGuid, Theme.ResourcesProvider resourcesProvider) {
+            return new TextDetailCell(context, resourcesProvider);
+        }
+
+        @Override
+        public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
+            ((TextDetailCell) view).setTextAndValue(item.text, item.textValue, divider);
+        }
+
+        static UItem of(int id, String name, String value) {
+            final UItem item = UItem.ofFactory(Fact.class);
+            item.id = id;
+            item.text = value;
+            item.textValue = name;
+            return item;
+        }
+
+        @Override
+        public boolean isClickable() {
+            return false;
+        }
+
+        @Override
+        public boolean equals(UItem a, UItem b) {
+            return a.id == b.id;
+        }
+
+        @Override
+        public boolean contentsEquals(UItem a, UItem b) {
+            return TextUtils.equals(a.text, b.text) && TextUtils.equals(a.textValue, b.textValue);
+        }
+    }
 
     /** What the user has seen of the news. */
     private final ArrayList<Output.Event> shown = new ArrayList<>();
@@ -103,14 +146,14 @@ public class TGHubSyncActivity extends UniversalFragment implements Notification
             fillAge(items, sync);
             return;
         }
-        items.add(UItem.asButton(ID_STATUS, TGHubStrings.syncStatus(), statusText(status)));
+        items.add(Fact.of(ID_STATUS, TGHubStrings.syncStatus(), statusText(status)));
         if (sync.isRemoved()) {
             items.add(UItem.asShadow(sync.stopText()));
             items.add(UItem.asButton(ID_ANEW, R.drawable.msg_retry, TGHubStrings.syncCreateAnew()).accent());
             items.add(UItem.asButton(ID_BY_CODE, R.drawable.msg_permissions, TGHubStrings.syncConnectByCode()).accent());
             items.add(UItem.asButton(ID_PASTE, R.drawable.msg_link2, TGHubStrings.syncPasteLink()).accent());
             items.add(UItem.asShadow(TGHubStrings.syncPasteLinkInfo()));
-            items.add(UItem.asButton(ID_SERVER, TGHubStrings.syncServer(), sync.host()));
+            items.add(Fact.of(ID_SERVER, TGHubStrings.syncServer(), sync.host()));
             items.add(UItem.asButton(ID_FORGET, TGHubStrings.syncDisconnectThis()).red());
             fillGone(items, sync);
             fillAge(items, sync);
@@ -123,7 +166,7 @@ public class TGHubSyncActivity extends UniversalFragment implements Notification
             items.add(UItem.asShadow(TGHubStrings.syncProxy()));
         } else if (status == TGHubSync.LEAVING) {
             items.add(UItem.asShadow(TGHubStrings.syncLeavingInfo()));
-            items.add(UItem.asButton(ID_SERVER, TGHubStrings.syncServer(), sync.host()));
+            items.add(Fact.of(ID_SERVER, TGHubStrings.syncServer(), sync.host()));
             return;
         }
         shown.clear();
@@ -138,7 +181,7 @@ public class TGHubSyncActivity extends UniversalFragment implements Notification
                     items.add(UItem.asButton(ID_CODE, R.drawable.msg_permissions, TGHubStrings.syncEnterCode()).accent());
                 }
             }
-            items.add(UItem.asButton(ID_SERVER, TGHubStrings.syncServer(), sync.host()));
+            items.add(Fact.of(ID_SERVER, TGHubStrings.syncServer(), sync.host()));
             items.add(UItem.asButton(ID_CANCEL, LocaleController.getString(R.string.Cancel)).red());
             return;
         }
@@ -174,7 +217,7 @@ public class TGHubSyncActivity extends UniversalFragment implements Notification
         if (usage != null) {
             items.add(UItem.asButton(ID_USED, TGHubStrings.syncUsed(), AndroidUtilities.formatFileSize(usage.blobs + usage.text)));
         }
-        items.add(UItem.asButton(ID_SERVER, TGHubStrings.syncServer(), sync.host()));
+        items.add(Fact.of(ID_SERVER, TGHubStrings.syncServer(), sync.host()));
         items.add(UItem.asShadow(null));
         items.add(UItem.asButton(ID_LEAVE, TGHubStrings.syncDisconnectThis()).red());
         items.add(UItem.asShadow(TGHubStrings.syncDisconnectThisInfo()));

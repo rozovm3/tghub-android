@@ -855,7 +855,7 @@ public final class TGHubStrings {
 
     public static String syncLoadByItself() {
         return pick("Загружать фото и голосовые сами",
-                "Download Photos and Voice Messages Automatically");
+                "Auto-Download Photos and Voice");
     }
 
     public static String syncUsed() {
@@ -869,7 +869,7 @@ public final class TGHubStrings {
     }
 
     public static String syncDisconnectThis() {
-        return pick("Отключить Sync на этом устройстве",
+        return pick("Отключить это устройство",
                 "Disconnect This Device");
     }
 
