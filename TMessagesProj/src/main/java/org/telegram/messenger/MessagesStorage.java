@@ -10091,6 +10091,16 @@ public class MessagesStorage extends BaseController {
                             cursor.dispose();
                             cursor = null;
                         }
+                        if ((count_unread > 0 || mentions_unread > 0) && dialogId != currentUserId) { // TGHub: Ghost Mode v1.1, where it was left: what was seen is not unread there either
+                            final int tghubMark = org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialogId, threadMessageId);
+                            if (tghubMark > 0 && (threadMessageId != 0 || tghubMark >= min_unread_id)) {
+                                mentions_unread = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialogId, threadMessageId, count_unread, mentions_unread);
+                                count_unread = Math.max(0, org.telegram.tghub.TGHubSeen.unread(currentAccount, dialogId, threadMessageId, count_unread));
+                                if (threadMessageId == 0) {
+                                    min_unread_id = tghubMark + 1;
+                                }
+                            }
+                        }
                     } else if (load_type != LOAD_FORWARD && load_type != LOAD_AROUND_MESSAGE && load_type != LOAD_AROUND_DATE && minDate == 0) {
                         if (load_type == LOAD_FROM_UNREAD) {
                             withEphemeralMessages = true;
@@ -10524,7 +10534,8 @@ public class MessagesStorage extends BaseController {
                         cursor = null;
 
                         int min_unread_id2 = 0;
-                        cursor = database.queryFinalized(String.format(Locale.US, "SELECT max(mid), max(date) FROM messages_v2 WHERE uid = %d AND out = 0 AND read_state IN(0,2) AND mid < 0", dialogId));
+                        final int tghubSeenDate = org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialogId, 0); // TGHub: Ghost Mode v1.1, as where it opens from the unread ones
+                        cursor = database.queryFinalized(String.format(Locale.US, "SELECT max(mid), max(date) FROM messages_v2 WHERE uid = %d AND out = 0 AND read_state IN(0,2) AND mid < 0 AND date > %d", dialogId, tghubSeenDate));
                         if (cursor.next()) {
                             min_unread_id2 = cursor.intValue(0);
                             max_unread_date = cursor.intValue(1);
@@ -10533,7 +10544,7 @@ public class MessagesStorage extends BaseController {
                         cursor = null;
                         if (min_unread_id2 != 0) {
                             min_unread_id = min_unread_id2;
-                            cursor = database.queryFinalized(String.format(Locale.US, "SELECT COUNT(*) FROM messages_v2" + unreadIndexedBy + " WHERE uid = %d AND mid <= %d AND out = 0 AND read_state IN(0,2)", dialogId, min_unread_id2));
+                            cursor = database.queryFinalized(String.format(Locale.US, "SELECT COUNT(*) FROM messages_v2" + unreadIndexedBy + " WHERE uid = %d AND mid <= %d AND out = 0 AND read_state IN(0,2) AND date > %d", dialogId, min_unread_id2, tghubSeenDate));
                             if (cursor.next()) {
                                 count_unread = cursor.intValue(0);
                             }

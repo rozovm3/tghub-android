@@ -9899,7 +9899,13 @@ public class MessagesController extends BaseController implements NotificationCe
                                     getMessagesStorage().putDialogs(dialogs, 2);
                                 }
 
-                                loadMessagesInternal(dialogId, mergeDialogId, loadInfo, count, max_id, offset_date, false, minDate, classGuid, load_type, dialog.top_message, 0, threadMessageId, loadIndex, first_unread, dialog.unread_count, last_date, queryFromServer, dialog.unread_mentions_count, false, processMessages, isTopic, null, 0L);
+                                // TGHub: Ghost Mode v1.1, what was seen is not unread here either
+                                final int tghubMark = threadMessageId == 0 ? org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialogId, 0) : 0;
+                                final boolean tghubSeen = tghubMark > dialog.read_inbox_max_id;
+                                final int tghubFirstUnread = tghubSeen && first_unread != 0 ? Math.max(first_unread, tghubMark + 1) : first_unread;
+                                final int tghubUnread = tghubSeen ? org.telegram.tghub.TGHubSeen.unread(currentAccount, dialogId, 0, dialog.unread_count) : dialog.unread_count;
+                                final int tghubMentions = tghubSeen ? org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialogId, 0, dialog.unread_count, dialog.unread_mentions_count) : dialog.unread_mentions_count;
+                                loadMessagesInternal(dialogId, mergeDialogId, loadInfo, count, max_id, offset_date, false, minDate, classGuid, load_type, dialog.top_message, 0, threadMessageId, loadIndex, tghubFirstUnread, tghubUnread, last_date, queryFromServer, tghubMentions, false, processMessages, isTopic, null, 0L);
                             }
                         } else {
                             AndroidUtilities.runOnUIThread(() -> {
