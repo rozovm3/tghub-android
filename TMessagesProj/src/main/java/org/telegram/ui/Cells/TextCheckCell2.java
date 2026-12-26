@@ -126,6 +126,9 @@ public class TextCheckCell2 extends FrameLayout {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (collapseViewContainer != null) { // TGHub: the counter does not run into the switch
+            org.telegram.tghub.TGHubRowFit.fit(textView, collapseViewContainer.getVisibility() == VISIBLE ? animatedTextView : null, MeasureSpec.getSize(widthMeasureSpec));
+        }
         if (isMultiline) {
             super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
         } else {

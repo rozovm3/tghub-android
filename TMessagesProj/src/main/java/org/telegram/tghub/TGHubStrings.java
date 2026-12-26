@@ -268,8 +268,8 @@ public final class TGHubStrings {
     }
 
     public static String messageHistoryFooter() {
-        return pick("Удалённое сообщение остаётся в чате с меткой, прежние версии изменённых можно посмотреть в меню сообщения. Медиа копируется, только если оно уже скачано. Всё хранится только на этом устройстве.",
-                "A deleted message stays in the chat with a mark; earlier versions of edited ones are in the message menu. Media is copied only if it is already downloaded. Everything stays on this device only.");
+        return pick("Удалённое сообщение остаётся в чате с меткой, прежние версии изменённых можно посмотреть в меню сообщения. Медиа сохраняется, если файл успел скачаться; что скачивать сразу, выбирается в «Сохранять медиа». Всё хранится на этом устройстве, а с TGHub Sync — ещё и на вашем сервере в зашифрованном виде и на других ваших устройствах.",
+                "A deleted message stays in the chat with a mark; earlier versions of edited ones are in the message menu. Media is saved if its file has been downloaded in time; choose what to download at once under \u201cSave media\u201d. Everything is stored on this device and, with TGHub Sync, also encrypted on your server and on your other devices.");
     }
 
     public static String saveWhatFooter() {
