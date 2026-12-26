@@ -1355,15 +1355,25 @@ final class TGHubSyncStore {
         return new File(history.mediaDir(), "sync_" + hex(blob) + ".part");
     }
 
+    /** Another device has passed on only a part of this photo; what it passes on later may be the whole. */
+    boolean replaceable(Medium medium) {
+        return medium.kind == TGHubHistoryStore.KIND_PHOTO && medium.path != null
+            && number("SELECT received AND fetched FROM " + medium.table + " WHERE rowid = " + medium.row) != 0 && TGHubHistory.isPartial(new File(medium.path));
+    }
+
     /** The whole file is here and checked: it becomes the message's own. False: the message is not here any more. */
     boolean fetched(Records.StoredFile file) {
         final File from = temporary(file.blob);
         final Medium medium = medium(file.target);
         final Records.MsgKey key = file.target.message();
         final File to = new File(history.mediaDir(), Translator.dialogId(key.peer) + "_" + key.id + "_s_" + hex(file.blob));
-        final boolean wanted = medium != null && medium.path == null && (medium.gone || !medium.cleared);
+        final boolean better = medium != null && replaceable(medium);
+        final boolean wanted = medium != null && (medium.path == null || better) && (medium.gone || !medium.cleared);
         if (wanted) {
             if (to.exists() || from.renameTo(to)) {
+                if (better && !medium.path.equals(to.getAbsolutePath())) {
+                    files.add(medium.path);
+                }
                 db().execSQL("UPDATE " + medium.table + " SET media_path = ?, media_size = ?, fetched = 1, upload = 2 WHERE rowid = " + medium.row, new Object[]{to.getAbsolutePath(), to.length()});
                 setFileState(file.target, LOADED);
                 changed(medium.dialogId);

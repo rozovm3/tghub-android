@@ -399,7 +399,7 @@ final class TGHubSyncClient implements Host.Client {
                 if (medium == null || (medium.gone ? medium.path == null && !env.networkAllows() : medium.cleared || !env.loads(medium.dialogId, medium.kind))) {
                     store.setFileState(file.target, TGHubSyncStore.ON_DEMAND);
                     continue;
-                } else if (medium.path != null) {
+                } else if (medium.path != null && !store.replaceable(medium)) {
                     store.setFileState(file.target, TGHubSyncStore.LOADED);
                     continue;
                 }

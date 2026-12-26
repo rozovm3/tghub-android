@@ -408,7 +408,7 @@ public final class TGHubHistory {
                 for (TLRPC.Message message : withMedia) {
                     final TGHubHistoryStore.Saved item = TGHubHistoryStore.getInstance(account).getDeleted(message.dialog_id, message.id);
                     if (item != null && item.mediaPath != null && item.message != null) {
-                        restoreMedia(account, item.message, new File(item.mediaPath));
+                        restoreMedia(account, item.message, new File(item.mediaPath), item.received);
                     }
                 }
             }));
@@ -905,7 +905,7 @@ public final class TGHubHistory {
             return;
         }
         if (item.mediaPath != null) {
-            restoreMedia(account, message, new File(item.mediaPath));
+            restoreMedia(account, message, new File(item.mediaPath), item.received);
         } else if (mediaKind(message) != TGHubHistoryStore.KIND_TEXT && (item.received || sourceFile(account, message) == null)) {
             final TGHubSync.Absent absent = TGHubSync.absent(account, item);
             if (absent != null) {
@@ -1196,19 +1196,72 @@ public final class TGHubHistory {
         return null;
     }
 
-    /** Puts the saved copy back where Telegram looks for the message's file, when the cache no longer has it. */
-    private static void restoreMedia(int account, TLRPC.Message message, File copy) {
+    /** What TGHub for Windows may have passed on: a photo it had loaded only in part, with this before it. */
+    private static final byte[] PARTIAL = "partial:".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+
+    /** Whether this is only a part of a photo, with the mark that says so: the whole one takes its place if it comes. */
+    static boolean isPartial(File file) {
+        if (file.length() <= PARTIAL.length) {
+            return false;
+        }
+        try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(file))) {
+            final byte[] start = new byte[PARTIAL.length];
+            in.readFully(start);
+            return java.util.Arrays.equals(start, PARTIAL);
+        } catch (java.io.IOException e) {
+            return false;
+        }
+    }
+
+    /** The part without its mark: a photo that shows what there is of it. */
+    static void copyPartial(File from, File to) throws java.io.IOException {
+        final File part = new File(to.getPath() + ".part");
+        try (java.io.InputStream in = new java.io.FileInputStream(from); java.io.OutputStream out = new java.io.FileOutputStream(part)) {
+            final byte[] buffer = new byte[64 * 1024];
+            for (int skip = PARTIAL.length; skip > 0; ) {
+                final int count = in.read(buffer, 0, skip);
+                if (count < 0) {
+                    throw new java.io.EOFException();
+                }
+                skip -= count;
+            }
+            for (int count; (count = in.read(buffer)) > 0; ) {
+                out.write(buffer, 0, count);
+            }
+        }
+        if (!part.renameTo(to)) {
+            part.delete();
+            throw new java.io.IOException();
+        }
+    }
+
+    /**
+     * Puts the saved copy back where Telegram looks for the message's file, when the cache no longer has it. {@code
+     * received}: the place is of our own making, so what lies there is ours too and follows the saved copy.
+     */
+    private static void restoreMedia(int account, TLRPC.Message message, File copy, boolean received) {
         if (!copy.exists()) {
             return;
         }
         final File target = FileLoader.getInstance(account).getPathToMessage(message);
-        if (target == null || target.getPath().isEmpty() || target.exists()) {
+        if (target == null || target.getPath().isEmpty()) {
             return;
+        }
+        final boolean photo = received && mediaKind(message) == TGHubHistoryStore.KIND_PHOTO, partial = photo && isPartial(copy);
+        if (target.exists()) {
+            if (!photo || target.length() == copy.length() - (partial ? PARTIAL.length : 0)) {
+                return;
+            }
+            target.delete();
         }
         try {
             final File parent = target.getParentFile();
             if (parent != null) {
                 parent.mkdirs();
+            }
+            if (partial) {
+                copyPartial(copy, target);
+                return;
             }
             try {
                 android.system.Os.link(copy.getAbsolutePath(), target.getAbsolutePath());
