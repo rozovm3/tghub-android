@@ -1598,7 +1598,7 @@ public class NotificationsController extends BaseController implements Notificat
             if (messages != null) {
                 for (int a = 0; a < messages.size(); a++) {
                     TLRPC.Message message = messages.get(a);
-                    if (message == null) {
+                    if (message == null || org.telegram.tghub.TGHubSeen.seen(currentAccount, message)) { // TGHub: Ghost Mode, seen: not notified again
                         continue;
                     }
                     if (message.fwd_from != null && message.fwd_from.imported ||
@@ -1687,6 +1687,9 @@ public class NotificationsController extends BaseController implements Notificat
             if (push != null) {
                 for (int a = 0; a < push.size(); a++) {
                     MessageObject messageObject = push.get(a);
+                    if (org.telegram.tghub.TGHubSeen.hides(currentAccount, messageObject)) { // TGHub: Ghost Mode
+                        continue;
+                    }
                     int mid = messageObject.getId();
                     if (pushMessagesDict.indexOfKey(mid) >= 0) {
                         continue;
@@ -4188,6 +4191,10 @@ public class NotificationsController extends BaseController implements Notificat
         try {
             getConnectionsManager().resumeNetworkMaybe();
 
+            // TGHub: Ghost Mode: the numbers of the notification are without what the user has seen; these two take the fields' place here
+            final LongSparseArray<Integer> pushDialogs = org.telegram.tghub.TGHubSeen.unseen(currentAccount, this.pushDialogs, pushMessages);
+            final int total_unread_count = pushDialogs == this.pushDialogs ? this.total_unread_count : org.telegram.tghub.TGHubSeen.total(currentAccount, pushDialogs);
+
             Object lastNotification = null;
             long maxDate = 0;
             for (int i = 0; i < pushMessages.size(); ++i) {
@@ -5259,6 +5266,7 @@ public class NotificationsController extends BaseController implements Notificat
             if (count == null) {
                 count = 0;
             }
+            count = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialogId, 0, count); // TGHub: Ghost Mode
             int n;
             if (dialogKey.story) {
                 n = storyPushMessages.size();

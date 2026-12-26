@@ -560,6 +560,107 @@ public final class TGHubSeen {
         return chats;
     }
 
+    // --- notifications ---
+    // What the user has seen is not notified again, also when Ghost Mode has been turned off meanwhile and the lists
+    // show it as unread: these ask for the mark only, not whether reads are held now.
+
+    /**
+     * For the unread messages loaded at a start (storage queue): a condition that leaves out those up to the chats'
+     * marks. The marks of these chats are counted here, so that the numbers of the notification are right at once.
+     */
+    public static String notSeen(int account, LongSparseArray<Integer> dialogs) {
+        final Map<String, Integer> all = marks(account);
+        for (String key : all.keySet()) {
+            if (!key.startsWith("c") && !counts[account].containsKey(key) && dialogs.indexOfKey(dialogOf(key)) >= 0) {
+                count(account, key);
+            }
+        }
+        final StringBuilder result = new StringBuilder();
+        for (int i = 0, conditions = 0; !all.isEmpty() && i < dialogs.size() && conditions < MOST_CONDITIONS; i++) {
+            final long dialogId = dialogs.keyAt(i);
+            final Integer mark = all.get(key(dialogId, 0));
+            if (mark != null) {
+                result.append(String.format(Locale.US, " AND NOT (uid = %d AND %s <= %d)", dialogId, DialogObject.isEncryptedDialog(dialogId) ? "date" : "mid", mark));
+                conditions++;
+            }
+        }
+        return result.toString();
+    }
+
+    /** SQLite takes no deeper expression than 1000. The others are left out by {@link #seen} afterwards. */
+    private static final int MOST_CONDITIONS = 500;
+
+    /** Whether the user has seen this message, in its chat or topic. Any thread. */
+    public static boolean seen(int account, TLRPC.Message message) {
+        final Map<String, Integer> all = marks(account);
+        if (message == null || all.isEmpty()) {
+            return false;
+        }
+        final long dialogId = MessageObject.getDialogId(message);
+        final Integer mark = all.get(key(dialogId, 0));
+        if (DialogObject.isEncryptedDialog(dialogId)) {
+            return mark != null && message.date <= mark;
+        }
+        if (message.id <= 0) {
+            return false;
+        }
+        if (mark != null && message.id <= mark) {
+            return true;
+        }
+        final MessagesController controller = MessagesController.getInstance(account);
+        final long topicId = controller.isMonoForum(dialogId) ? DialogObject.getPeerDialogId(message.saved_peer_id)
+            : MessageObject.getTopicId(account, message, controller.isForum(dialogId));
+        final Integer topicMark = topicId == 0 ? null : all.get(key(dialogId, topicId));
+        return topicMark != null && message.id <= topicMark;
+    }
+
+    /** {@link #seen} of what has a notification: a reaction as in the lists, by the message it is on. */
+    public static boolean hides(int account, MessageObject message) {
+        return message != null && message.messageOwner != null && !message.isStoryPush && !message.isStoryReactionPush && !message.messageOwner.from_scheduled
+            && seen(account, message.messageOwner);
+    }
+
+    /**
+     * The chats and numbers a notification tells of: {@code dialogs} (chat to unread count) without what the user has
+     * seen. Not less than there are messages in {@code notified}: the last ones may not be counted yet. Notifications
+     * queue.
+     */
+    public static LongSparseArray<Integer> unseen(int account, LongSparseArray<Integer> dialogs, Collection<MessageObject> notified) {
+        if (!TGHubGhostRead.holdsAnywhere(account) || marks(account).isEmpty()) {
+            return dialogs;
+        }
+        final LongSparseArray<Integer> result = new LongSparseArray<>();
+        for (int i = 0; i < dialogs.size(); i++) {
+            final long dialogId = dialogs.keyAt(i);
+            final int real = dialogs.valueAt(i) == null ? 0 : dialogs.valueAt(i);
+            int unread = unread(account, dialogId, 0, real);
+            if (unread < real) {
+                int here = 0;
+                for (MessageObject message : notified) {
+                    if (message.getDialogId() == dialogId) {
+                        here++;
+                    }
+                }
+                unread = Math.min(real, Math.max(unread, here));
+            }
+            if (unread > 0) {
+                result.put(dialogId, unread);
+            }
+        }
+        return result;
+    }
+
+    /** The sum of {@link #unseen} as Telegram adds: a forum counts as one, a community not at all. */
+    public static int total(int account, LongSparseArray<Integer> dialogs) {
+        final MessagesController controller = MessagesController.getInstance(account);
+        int total = 0;
+        for (int i = 0; i < dialogs.size(); i++) {
+            final long dialogId = dialogs.keyAt(i);
+            total += controller.isCommunity(dialogId) ? 0 : controller.isForum(dialogId) ? 1 : dialogs.valueAt(i);
+        }
+        return total;
+    }
+
     /** "Don't read messages" or a chat's "Reading" changed: everything shows again by the current state. */
     public static void refresh(int account) {
         changed(account);
