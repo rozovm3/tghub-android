@@ -230,6 +230,7 @@ public class MessageObject {
     public String monthKey;
     public boolean deleted;
     public boolean deletedByThanos;
+    public boolean tghubTranslucent; // TGHub: it was drawn half transparent, and leaves the chat so
     public float audioProgress;
     public float forceSeekTo = -1;
     public int audioProgressMs;

@@ -1074,6 +1074,7 @@ public class ThanosEffect extends TextureView {
                     }
                     drawReactionsAfter.clear();
                 }
+                org.telegram.tghub.TGHubTranslucent.dim(canvas, views, mleft, mtop); // TGHub: "Полупрозрачные удалённые"
                 try {
                     canvas.restoreToCount(saveCount);
                 } catch (Exception e) {

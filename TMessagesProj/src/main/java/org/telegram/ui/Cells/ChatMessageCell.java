@@ -17548,11 +17548,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return right;
     }
 
+    public boolean tghubInLayer; // TGHub: the chat's list draws it in a half transparent layer (TGHubTranslucent)
+
     @SuppressLint("WrongCall")
     @Override
     public void draw(Canvas canvas) {
-        if (org.telegram.tghub.TGHubHistory.drawsTranslucent(currentMessageObject)) { // TGHub: "Полупрозрачные удалённые"
-            final int restore = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 128, Canvas.ALL_SAVE_FLAG);
+        if (!tghubInLayer && org.telegram.tghub.TGHubHistory.drawsTranslucent(currentMessageObject)) { // TGHub: "Полупрозрачные удалённые"
+            final int restore = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), org.telegram.tghub.TGHubTranslucent.ALPHA, Canvas.ALL_SAVE_FLAG);
             super.draw(canvas);
             canvas.restoreToCount(restore);
             return;
@@ -20718,6 +20720,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public void drawCaptionLayout(Canvas canvas, boolean selectionOnly, float alpha) {
+        alpha *= org.telegram.tghub.TGHubTranslucent.captionAlpha(this); // TGHub: "Полупрозрачные удалённые"
         if (animatedEmojiStack != null && (captionLayout != null || transitionParams.animateOutCaptionLayout != null)) {
             animatedEmojiStack.clearPositions();
         }

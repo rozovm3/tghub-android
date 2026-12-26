@@ -172,9 +172,13 @@ public final class TGHubHistory {
         return state != null && state.edited.contains(message.getId());
     }
 
-    /** Whether the cell draws this message half transparent ("Полупрозрачные удалённые"). */
+    /** Whether this message is drawn half transparent ("Полупрозрачные удалённые"), also while it leaves the chat. */
     public static boolean drawsTranslucent(MessageObject message) {
-        return message != null && isDeleted(message) && TGHubHistorySettings.translucentDeleted(message.currentAccount);
+        if (message == null || !isDeleted(message) && !(message.deleted && message.tghubTranslucent)) {
+            return false;
+        }
+        message.tghubTranslucent = TGHubHistorySettings.translucentDeleted(message.currentAccount);
+        return message.tghubTranslucent;
     }
 
     /** The marks drawn with "Иконки вместо меток" (as AyuGram Desktop does it, with our own signs); burned always. */

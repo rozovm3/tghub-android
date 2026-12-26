@@ -4729,6 +4729,8 @@ public class ChatActivity extends BaseFragment implements
             private final ArrayList<ChatMessageCell> drawCaptionAfter = new ArrayList<>();
             private final ArrayList<ChatMessageCell> drawReactionsAfter = new ArrayList<>();
             private final ArrayList<MessageObject.GroupedMessages> drawingGroups = new ArrayList<>(10);
+            private final org.telegram.tghub.TGHubTranslucent tghubTranslucent = new org.telegram.tghub.TGHubTranslucent(this, this::drawChild, this::drawChatForegroundElements,
+                drawTimeAfter, drawNamesAfter, drawCaptionAfter, drawReactionsAfter); // TGHub: "Полупрозрачные удалённые", albums
 
             private int startedTrackingX;
             private int startedTrackingY;
@@ -5877,6 +5879,7 @@ public class ChatActivity extends BaseFragment implements
             }
 
             protected void drawChatBackgroundElements(Canvas canvas, RectF positionF) {
+                tghubTranslucent.prepare(); // TGHub
                 final int count = getChildCount();
                 MessageObject.GroupedMessages lastDrawnGroup = null;
 
@@ -5996,7 +5999,7 @@ public class ChatActivity extends BaseFragment implements
                                 }
                             }
                         }
-                        if ((scrimView != cell || scrimViewTask != null) && group == null && cell.drawBackgroundInParent()) {
+                        if ((scrimView != cell || scrimViewTask != null) && group == null && cell.drawBackgroundInParent() && !tghubTranslucent.holdBackground(cell) /* TGHub */) {
                             canvas.save();
                             canvas.translate(cell.getX(), cell.getY() + cell.getPaddingTop());
                             if (cell.getScaleX() != 1f) {
@@ -6136,6 +6139,7 @@ public class ChatActivity extends BaseFragment implements
                                 break;
                             }
                         }
+                        if (!tghubTranslucent.holdBackground(group, (int) l, (int) t, (int) r, (int) b, selected)) // TGHub: an album deleted as a whole is one layer
                         group.transitionParams.cell.drawBackground(canvas, (int) l, (int) t, (int) r, (int) b, group.transitionParams.pinnedTop, group.transitionParams.pinnedBotton, selected, 0);
                         if (group != scrimGroup) {
                             group.transitionParams.cell = null;
@@ -6164,6 +6168,7 @@ public class ChatActivity extends BaseFragment implements
                     invalidated = false;
                     invalidate();
                 }
+                final boolean tghubDrawn = tghubTranslucent.draw(canvas, child, drawingTime); // TGHub: with the first cell of a deleted album, the whole album
 
                 int clipLeft = 0;
                 int clipBottom = 0;
@@ -6249,7 +6254,9 @@ public class ChatActivity extends BaseFragment implements
                                 b - AndroidUtilities.dp(4)
                         );
                     }
-                    if (cell != null && cell.transitionParams.needsStopClipping) {
+                    if (tghubDrawn) { // TGHub
+                        result = false;
+                    } else if (cell != null && cell.transitionParams.needsStopClipping) {
                         canvas.save();
                         canvas.translate(cell.getX(), cell.getY());
                         cell.drawInternal(canvas);
@@ -6265,7 +6272,7 @@ public class ChatActivity extends BaseFragment implements
                     if (clipToGroupBounds) {
                         canvas.restore();
                     }
-                    if (cell != null && cell.hasOutboundsContent()) {
+                    if (cell != null && cell.hasOutboundsContent() && !tghubTranslucent.isDrawing() /* TGHub: out of the layer, as of a single message */) {
                         canvas.save();
                         canvas.translate(cell.getX(), cell.getY() + cell.getPaddingTopAnimated());
                         cell.drawOutboundsContent(canvas);
@@ -6288,7 +6295,7 @@ public class ChatActivity extends BaseFragment implements
                     canvas.translate(0, child.getTranslationY());
                 }
 
-                if (cell != null) {
+                if (cell != null && !tghubTranslucent.isDrawing() /* TGHub */) {
                     cell.drawCheckBox(canvas);
                 }
 
@@ -6305,7 +6312,7 @@ public class ChatActivity extends BaseFragment implements
                     final MessageObject message = cell.getMessageObject();
                     final MessageObject.GroupedMessagePosition position = cell.getCurrentPosition();
                     if (!skipDraw) {
-                        if (position != null || cell.getTransitionParams().animateBackgroundBoundsInner) {
+                        if (!tghubDrawn && /* TGHub */ (position != null || cell.getTransitionParams().animateBackgroundBoundsInner)) {
                             if (position == null || (position.last || position.minX == 0 && position.minY == 0)) {
                                 if (position == null || position.last) {
                                     drawTimeAfter.add(cell);
@@ -6337,7 +6344,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
-                if (mcell != null) {
+                if (mcell != null && !tghubTranslucent.isDrawing() /* TGHub */) {
                     final MessageObject message = mcell.getMessageObject();
                     final MessageObject.GroupedMessagePosition position = mcell.getCurrentPosition();
                     final ImageReceiver imageReceiver = mcell.getAvatarImage();
@@ -18616,7 +18623,7 @@ public class ChatActivity extends BaseFragment implements
                         blurCanvas.save();
                         blurCanvas.translate(child.getX(), child.getY());
                         ChatMessageCell cell = (ChatMessageCell) child;
-                        if (cell.drawBackgroundInParent()) {
+                        if (cell.drawBackgroundInParent() && !cell.tghubInLayer /* TGHub */) {
                             blurCanvas.save();
                             blurCanvas.translate(0, cell.starsPriceTopPadding);
                             cell.drawBackgroundInternal(blurCanvas, true);
@@ -19175,6 +19182,7 @@ public class ChatActivity extends BaseFragment implements
                         scrimGroup = null;
                     }
                     boolean groupedBackgroundWasDraw = false;
+                    final int tghubLayer = org.telegram.tghub.TGHubTranslucent.begin(canvas, scrimGroup != null ? scrimView : null); // TGHub: a deleted album, one layer
                     int count = chatListView.getChildCount();
                     for (int num = 0; num < count; num++) {
                         View child = chatListView.getChildAt(num);
@@ -19295,6 +19303,7 @@ public class ChatActivity extends BaseFragment implements
                             }
                             canvas.clipRect(viewClipLeft, viewClipTop, viewClipRight, viewClipBottom);
                             canvas.translate(chatListView.getLeft() + child.getX(), chatListView.getY() + child.getY());
+                            final int tghubSingle = org.telegram.tghub.TGHubTranslucent.begin(canvas, scrimGroup == null ? child : null); // TGHub
                             if (cell != null && scrimGroup == null && cell.drawBackgroundInParent()) {
                                 canvas.save();
                                 canvas.translate(0, cell.getPaddingTop());
@@ -19305,6 +19314,7 @@ public class ChatActivity extends BaseFragment implements
                                 cell.drawCompactScrimBackground(canvas, scrimViewProgress);
                             }
                             child.draw(canvas);
+                            org.telegram.tghub.TGHubTranslucent.end(canvas, tghubSingle); // TGHub
                             if (cell != null && cell.hasOutboundsContent()) {
                                 canvas.save();
                                 canvas.translate(0, cell.getPaddingTop());
@@ -19444,6 +19454,7 @@ public class ChatActivity extends BaseFragment implements
                             drawChildElement(canvas, listTop, cell, 3);
                         }
                     }
+                    org.telegram.tghub.TGHubTranslucent.end(canvas, tghubLayer); // TGHub
                     if (scrimViewReaction != null && scrimGroup != null) {
                         if (scrimBlurBitmapPaint != null) {
                             scrimBlurMatrix.reset();
