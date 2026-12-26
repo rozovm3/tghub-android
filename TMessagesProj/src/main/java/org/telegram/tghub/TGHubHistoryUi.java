@@ -75,6 +75,17 @@ public final class TGHubHistoryUi {
                 }
             }
         }
+        if (TGHubCopyRequests.isUnknown(message.getDocument())) { // it came through Sync: Telegram cannot keep what it does not have
+            for (int i = options.size() - 1; i >= 0; i--) {
+                final int option = options.get(i);
+                if (option == ChatActivity.OPTION_ADD_TO_GIFS || option == ChatActivity.OPTION_ADD_TO_STICKERS_OR_MASKS
+                    || option == ChatActivity.OPTION_ADD_STICKER_TO_FAVORITES || option == ChatActivity.OPTION_DELETE_STICKER_FROM_FAVORITES) {
+                    options.remove(i);
+                    items.remove(i);
+                    icons.remove(i);
+                }
+            }
+        }
         if (TGHubHistory.closesForwarding(message)) { // a kept self-destructing medium: saved, not forwarded or shared
             for (int i = options.size() - 1; i >= 0; i--) {
                 final int option = options.get(i);

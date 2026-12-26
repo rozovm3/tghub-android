@@ -963,6 +963,9 @@ public class MediaDataController extends BaseController {
         if (type == TYPE_GREETINGS || !MessageObject.isStickerDocument(document) && !MessageObject.isAnimatedStickerDocument(document, true)) {
             return;
         }
+        if (org.telegram.tghub.TGHubCopyRequests.isUnknown(document)) { // TGHub: Sync, Telegram has no such file
+            return;
+        }
         boolean found = false;
         for (int a = 0; a < recentStickers[type].size(); a++) {
             TLRPC.Document image = recentStickers[type].get(a);
@@ -1100,7 +1103,7 @@ public class MediaDataController extends BaseController {
     }
 
     public void addRecentGif(TLRPC.Document document, int date, boolean showReplaceBulletin) {
-        if (document == null) {
+        if (document == null || org.telegram.tghub.TGHubCopyRequests.isUnknown(document)) { // TGHub: Sync, Telegram has no such file
             return;
         }
         boolean found = false;

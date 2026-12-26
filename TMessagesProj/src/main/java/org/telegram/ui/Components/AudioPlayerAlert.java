@@ -2885,7 +2885,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         final ItemOptions o2 = o.makeSwipeback();
         o2.add(R.drawable.ic_ab_back, getString(R.string.Back), o::closeSwipeback);
         o2.addGap();
-        o2.addIf(!musicIds.ids.contains(documentId), R.drawable.left_status_profile, getString(R.string.AudioSaveToMyProfile), () -> {
+        o2.addIf(!musicIds.ids.contains(documentId) && !org.telegram.tghub.TGHubCopyRequests.isUnknown(document) /* TGHub: Sync */, R.drawable.left_status_profile, getString(R.string.AudioSaveToMyProfile), () -> {
             saveToProfile(messageObject, true, () -> {
                 setVisibleInProfile(true);
                 BulletinFactory.of((FrameLayout) containerView, resourcesProvider)
@@ -2983,7 +2983,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     }
 
     private void setVisibleInProfile(boolean visible) {
-        if (isMyList() || noforwards) {
+        final MessageObject playing = MediaController.getInstance().getPlayingMessageObject(); // TGHub
+        if (isMyList() || noforwards || playing != null && org.telegram.tghub.TGHubCopyRequests.isUnknown(playing.getDocument()) /* TGHub: Sync, Telegram has no such file */) {
             saveToProfileButton.setVisibility(View.GONE);
             unsaveFromProfileButton.setVisibility(View.GONE);
             return;

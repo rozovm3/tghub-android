@@ -3,10 +3,13 @@ package org.telegram.tghub;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserConfig;
+import org.telegram.tghub.sync.Translator;
 import org.telegram.tgnet.RequestDelegate;
 import org.telegram.tgnet.RequestDelegateTimestamp;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tgnet.tl.TL_ephemeral;
 import org.telegram.tgnet.tl.TL_feed;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_stats;
@@ -23,6 +26,9 @@ import java.util.HashSet;
  * Not here: deleting (a message kept with "Оставить у себя" is a copy before its deletion is sent, see {@link
  * #withoutCopies}) and reporting spam with it; scheduled and quick reply messages, whose numbers are their own; a place
  * in the history ({@code offset_id}, {@code max_id}, the start of a thread), which needs no message; sponsored messages.
+ *
+ * And no file is named to Telegram that it does not know: the media of a copy that has come through Sync have a number
+ * made up here and no access hash. To send one is possible, Telegram's own code uploads it then as a new file.
  */
 public final class TGHubCopyRequests {
 
@@ -38,7 +44,7 @@ public final class TGHubCopyRequests {
 
     /** Hook in {@code ConnectionsManager.sendRequestInternal}: whether the request is about copies only; else they are taken out of it. */
     public static boolean holds(int account, TLObject request) {
-        return holds(request, (dialogId, id) -> TGHubHistory.isCopy(account, dialogId == SELF ? UserConfig.getInstance(account).getClientUserId() : dialogId, id));
+        return namesUnknownFile(request) || holds(request, (dialogId, id) -> TGHubHistory.isCopy(account, dialogId == SELF ? UserConfig.getInstance(account).getClientUserId() : dialogId, id));
     }
 
     /** Ends a held request as Telegram does when there is no such message. */
@@ -67,6 +73,78 @@ public final class TGHubCopyRequests {
             }
         }
         return result;
+    }
+
+    /** Whether Telegram has never had this file: its number was made up when it came through Sync. */
+    public static boolean isUnknown(TLRPC.Document document) {
+        return document != null && document.id != 0 && document.access_hash == 0 && document.dc_id == Translator.NOWHERE;
+    }
+
+    /** A number without an access hash is never one of Telegram's. */
+    static boolean namesUnknownFile(TLObject request) {
+        if (request instanceof TLRPC.TL_messages_saveGif) {
+            return isUnknown(((TLRPC.TL_messages_saveGif) request).id);
+        } else if (request instanceof TLRPC.TL_messages_faveSticker) {
+            return isUnknown(((TLRPC.TL_messages_faveSticker) request).id);
+        } else if (request instanceof TLRPC.TL_messages_saveRecentSticker) {
+            return isUnknown(((TLRPC.TL_messages_saveRecentSticker) request).id);
+        } else if (request instanceof TLRPC.TL_account_saveMusic) {
+            return isUnknown(((TLRPC.TL_account_saveMusic) request).id) || isUnknown(((TLRPC.TL_account_saveMusic) request).after_id);
+        } else if (request instanceof TLRPC.TL_messages_reportMusicListen) {
+            return isUnknown(((TLRPC.TL_messages_reportMusicListen) request).id);
+        } else if (request instanceof TL_account.saveRingtone) {
+            return isUnknown(((TL_account.saveRingtone) request).id);
+        } else if (request instanceof TLRPC.TL_stickers_addStickerToSet) {
+            return isUnknown(((TLRPC.TL_stickers_addStickerToSet) request).sticker);
+        } else if (request instanceof TLRPC.TL_stickers_replaceSticker) {
+            return isUnknown(((TLRPC.TL_stickers_replaceSticker) request).new_sticker);
+        } else if (request instanceof TLRPC.TL_stickers_createStickerSet) {
+            for (TLRPC.TL_inputStickerSetItem sticker : ((TLRPC.TL_stickers_createStickerSet) request).stickers) {
+                if (isUnknown(sticker)) {
+                    return true;
+                }
+            }
+        } else if (request instanceof TLRPC.TL_messages_getAttachedStickers) {
+            final TLRPC.InputStickeredMedia media = ((TLRPC.TL_messages_getAttachedStickers) request).media;
+            return media instanceof TLRPC.TL_inputStickeredMediaDocument && isUnknown(((TLRPC.TL_inputStickeredMediaDocument) media).id)
+                || media instanceof TLRPC.TL_inputStickeredMediaPhoto && isUnknown(((TLRPC.TL_inputStickeredMediaPhoto) media).id);
+        } else if (request instanceof TLRPC.TL_photos_updateProfilePhoto) {
+            return isUnknown(((TLRPC.TL_photos_updateProfilePhoto) request).id);
+        } else if (request instanceof TLRPC.TL_messages_sendMedia) {
+            return isUnknown(((TLRPC.TL_messages_sendMedia) request).media);
+        } else if (request instanceof TL_ephemeral.TL_sendMessage) {
+            return isUnknown(((TL_ephemeral.TL_sendMessage) request).media);
+        } else if (request instanceof TLRPC.TL_messages_uploadMedia) {
+            return isUnknown(((TLRPC.TL_messages_uploadMedia) request).media);
+        } else if (request instanceof TLRPC.TL_messages_editMessage) {
+            return isUnknown(((TLRPC.TL_messages_editMessage) request).media);
+        } else if (request instanceof TLRPC.TL_messages_saveDraft) {
+            return isUnknown(((TLRPC.TL_messages_saveDraft) request).media);
+        } else if (request instanceof TLRPC.TL_messages_sendMultiMedia) {
+            for (TLRPC.TL_inputSingleMedia single : ((TLRPC.TL_messages_sendMultiMedia) request).multi_media) {
+                if (isUnknown(single.media)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isUnknown(TLRPC.InputDocument document) {
+        return document != null && document.id != 0 && document.access_hash == 0;
+    }
+
+    private static boolean isUnknown(TLRPC.InputPhoto photo) {
+        return photo != null && photo.id != 0 && photo.access_hash == 0;
+    }
+
+    private static boolean isUnknown(TLRPC.TL_inputStickerSetItem sticker) {
+        return sticker != null && isUnknown(sticker.document);
+    }
+
+    private static boolean isUnknown(TLRPC.InputMedia media) {
+        return media instanceof TLRPC.TL_inputMediaDocument && isUnknown(((TLRPC.TL_inputMediaDocument) media).id)
+            || media instanceof TLRPC.TL_inputMediaPhoto && isUnknown(((TLRPC.TL_inputMediaPhoto) media).id);
     }
 
     static boolean holds(TLObject request, Copies copies) {
