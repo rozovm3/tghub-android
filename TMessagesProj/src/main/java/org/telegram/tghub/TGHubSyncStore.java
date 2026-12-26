@@ -35,8 +35,9 @@ import java.util.TreeMap;
  * from, one after another; {@code media_hidden}, 1 or 3, the same for the file alone; {@code upload}, the file (0 to do,
  * -1 to do though it was done, -2 also if the server should have it, 1 with the engine, 2 done or never); {@code fetched}, the file has come from the
  * server; {@code words}, what stands before the text in place of a medium without a file; {@code viewed}, 2 if another device
- * has told the sender. A version that is received and never passed is the text another device has for a message saved here with a
- * different one: see {@link #otherText}.
+ * has told the sender; {@code captured}, when it was saved first, as all devices
+ * together know it: null, as {@code saved_at} says. A version that is received and never passed is the text another device
+ * has for a message saved here with a different one: see {@link #otherText}.
  */
 final class TGHubSyncStore {
 
@@ -111,6 +112,20 @@ final class TGHubSyncStore {
             db.execSQL("CREATE INDEX " + table + "_file_erased ON " + table + "(media_hidden) WHERE media_hidden = " + ERASED);
         }
         TGHubHistoryStore.addColumn(db, "deleted", "words", "TEXT");
+    }
+
+    /** To be done once all has come, see {@link #addTimes}; also whenever more is kept than before. */
+    static final String WIDENED = "widened";
+
+    /**
+     * Media is erased up to a moment. When something was saved first, another device may have told long ago, and it was not
+     * noted then: a device that is connected asks for all of it once.
+     */
+    static void addTimes(SQLiteDatabase db) {
+        for (String table : new String[]{"deleted", "edits"}) {
+            TGHubHistoryStore.addColumn(db, table, "captured", "INTEGER");
+        }
+        db.execSQL("INSERT OR IGNORE INTO sync_state(name, value) SELECT '" + WIDENED + "', x'01' WHERE EXISTS(SELECT 1 FROM sync_state WHERE name = 'server') AND NOT EXISTS(SELECT 1 FROM sync_state WHERE name = '" + PENDING + "')");
     }
 
     SQLiteDatabase db() {
@@ -276,6 +291,7 @@ final class TGHubSyncStore {
         }
         for (String table : new String[]{"deleted", "edits"}) {
             db().execSQL("UPDATE " + table + " SET passed = 0, upload = 0 WHERE gone_at = 0 AND NOT (" + OTHER_TEXT + ")");
+            db().execSQL("UPDATE " + table + " SET captured = NULL WHERE captured IS NOT NULL"); // what the others knew of it
         }
     }
 
@@ -855,6 +871,7 @@ final class TGHubSyncStore {
             return; // another message, whatever it is
         }
         known("deleted", "dialog_id = " + dialogId + " AND mid = " + copy.key.id);
+        captured("deleted", "dialog_id = " + dialogId + " AND mid = " + copy.key.id, copy.captured);
         // The state joined from all devices, in place of ours; but what this device has not told yet still counts.
         db().execSQL(waits ? "UPDATE deleted SET is_deleted = is_deleted | ?, burned = burned | ?, viewed = CASE WHEN viewed <> 0 THEN viewed ELSE 2 * ? END WHERE dialog_id = ? AND mid = ?"
             : "UPDATE deleted SET is_deleted = ?, burned = ?, viewed = ? * CASE viewed WHEN 1 THEN 1 ELSE 2 END WHERE dialog_id = ? AND mid = ?", facts);
@@ -961,6 +978,7 @@ final class TGHubSyncStore {
         forVersion(version.key(), (row, message) -> {
             here[0] = true; // the key holds the text, so there is nothing newer in it
             known("edits", "rowid = " + row);
+            captured("edits", "rowid = " + row, version.captured);
         });
         final int chatType = policy.chatType(dialogId);
         if (here[0] || !policy.keepsEdits(dialogId) || expired(version.captured, chatType, policy)
@@ -1042,8 +1060,17 @@ final class TGHubSyncStore {
                 });
             }
         } else if (body instanceof Records.EraseMedia) {
-            forMedia((Records.EraseMedia) body, (table, row) -> db().execSQL("UPDATE " + table + " SET media_hidden = " + (hidden ? "1" : "0, " + AGAIN) + " WHERE rowid = " + row));
+            forMedia((Records.EraseMedia) body, (table, row) -> db().execSQL("UPDATE " + table + " SET media_hidden = "
+                + (hidden ? String.valueOf(ERASED) : "0, " + AGAIN) + " WHERE rowid = " + row + (hidden ? "" : " AND media_hidden IN(" + ERASED + ", -" + ERASED + ")")));
         }
+    }
+
+    /** Of a row that is saved or told once more: the first time counts. */
+    static final String FIRST_SAVED = "CASE WHEN captured IS NULL AND passed = " + PASSED + " THEN saved_at ELSE captured END";
+
+    /** When all devices together have saved it first. What this one has not told yet still counts. */
+    private void captured(String table, String where, int captured) {
+        db().execSQL("UPDATE " + table + " SET captured = CASE WHEN passed = " + TO_PASS + " THEN MIN(saved_at, ?1) ELSE ?1 END WHERE " + where, new Object[]{captured});
     }
 
     /** What this device has saved itself is passed once more. */
@@ -1062,14 +1089,14 @@ final class TGHubSyncStore {
         final String table = target.copy != null ? "deleted" : "edits";
         final Each each = (row, message) -> {
             if (number("SELECT received FROM " + table + " WHERE rowid = " + row) != 0) {
-                db().execSQL("UPDATE " + table + " SET hidden = CASE hidden WHEN " + CLEARED + " THEN hidden ELSE " + GONE + " END, gone_at = " + now + ", gone_by = " + joined(by) + " WHERE gone_at = 0 AND rowid = " + row);
+                db().execSQL("UPDATE " + table + " SET hidden = CASE hidden WHEN " + CLEARED + " THEN hidden ELSE " + GONE + " END, gone_at = " + now + ", gone_by = " + joined(by) + ", captured = NULL WHERE gone_at = 0 AND rowid = " + row);
                 fetchSoon(target);
                 final HashSet<Integer> shown = changed(message.dialog_id);
                 if ("deleted".equals(table)) {
                     shown.add(message.id);
                 }
             } else {
-                db().execSQL("UPDATE " + table + " SET hidden = 0, gone_at = 0, gone_by = NULL, " + AGAIN + " WHERE rowid = " + row);
+                db().execSQL("UPDATE " + table + " SET hidden = 0, gone_at = 0, gone_by = NULL, captured = NULL, " + AGAIN + " WHERE rowid = " + row);
                 if (number("SELECT media_path IS NOT NULL FROM " + table + " WHERE rowid = " + row) != 0) {
                     forgetFile(target); // of a file that is another device's only the user may say more
                 }
@@ -1150,12 +1177,15 @@ final class TGHubSyncStore {
         }
     }
 
-    /** All media of the messages it names: its kinds only say what goes with {@code until}. */
+    /**
+     * The media of the messages it names: of each version and of the copy, if that had been saved by {@code until}; without it
+     * all. What comes later than an erasure keeps its media. The kinds say nothing about these messages.
+     */
     private void forMedia(Records.EraseMedia erase, EachRow each) {
         for (Records.MsgId id : erase.ids) {
             for (String table : new String[]{"deleted", "edits"}) {
                 forRow(table, new Records.MsgKey(erase.peer, id.date, id.id), (row, message) -> {
-                    if (Translator.media(message) != null) {
+                    if (Translator.media(message) != null && (erase.until == null || number("SELECT IFNULL(captured, saved_at) FROM " + table + " WHERE rowid = " + row) <= erase.until)) {
                         each.row(table, row);
                         changed(message.dialog_id);
                     }

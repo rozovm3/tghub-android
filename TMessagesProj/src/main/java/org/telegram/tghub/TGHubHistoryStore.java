@@ -36,7 +36,7 @@ public final class TGHubHistoryStore {
     public static final int KIND_GIF = 6;
     public static final int KIND_COUNT = 7;
 
-    static final int VERSION = 5;
+    static final int VERSION = 6;
     private static final TGHubHistoryStore[] instances = new TGHubHistoryStore[UserConfig.MAX_ACCOUNT_COUNT];
 
     public static TGHubHistoryStore getInstance(int account) {
@@ -135,7 +135,10 @@ public final class TGHubHistoryStore {
             if (version < 4) {
                 TGHubSyncStore.createTables(database);
             }
-            TGHubSyncStore.addDevices(database); // version 5
+            if (version < 5) {
+                TGHubSyncStore.addDevices(database);
+            }
+            TGHubSyncStore.addTimes(database); // version 6
             database.setVersion(VERSION);
             database.setTransactionSuccessful();
         } finally {
@@ -216,7 +219,7 @@ public final class TGHubHistoryStore {
             }
             final boolean taken = takeOver(dialogId, message, mediaPath, mediaKind, mediaSize);
             if (isDeleted) {
-                db().execSQL("UPDATE deleted SET is_deleted = 1, passed = 0, saved_at = ? WHERE dialog_id = ? AND mid = ? AND is_deleted = 0", new Object[]{savedAt, dialogId, message.id});
+                db().execSQL("UPDATE deleted SET is_deleted = 1, captured = " + TGHubSyncStore.FIRST_SAVED + ", passed = 0, saved_at = ? WHERE dialog_id = ? AND mid = ? AND is_deleted = 0", new Object[]{savedAt, dialogId, message.id});
             }
             if (burned) {
                 db().execSQL("UPDATE deleted SET burned = 1, passed = 0 WHERE dialog_id = ? AND mid = ? AND burned = 0", new Object[]{dialogId, message.id});

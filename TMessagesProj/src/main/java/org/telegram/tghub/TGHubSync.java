@@ -77,7 +77,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
     /** For how long the server keeps copies (0) and media (1), if somebody has set that; and whether to look at it. */
     private static final String TERM = "term_", CHECK_TERMS = "check_terms";
     /** More is kept than before, and what had come until then is still to be asked for again. */
-    private static final String WIDENED = "widened";
+    private static final String WIDENED = TGHubSyncStore.WIDENED;
     /** Exceptions of chats of which it was not known whether they are channels: chat (8 bytes) and kind (1), one after another. */
     private static final String EXCEPTIONS = "exceptions";
 
