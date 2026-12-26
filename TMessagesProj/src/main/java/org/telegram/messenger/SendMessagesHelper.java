@@ -4489,6 +4489,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         TL_stories.StoryItem replyToStoryItem = sendMessageParams.replyToStoryItem;
         TL_stories.StoryItem sendingStory = sendMessageParams.sendingStory;
         ChatActivity.ReplyQuote replyQuote = sendMessageParams.replyQuote;
+        if (retryMessageObject == null && org.telegram.tghub.TGHubHistory.isDeleted(replyToMsg)) { // TGHub: message history, no reply to a saved copy
+            replyToMsg = replyToTopMsg;
+            replyQuote = null;
+        }
         boolean invert_media = sendMessageParams.invert_media;
 
         final String quick_reply_shortcut = sendMessageParams.quick_reply_shortcut != null ?

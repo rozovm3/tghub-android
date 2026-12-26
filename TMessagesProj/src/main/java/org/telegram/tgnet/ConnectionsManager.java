@@ -428,6 +428,10 @@ public class ConnectionsManager extends BaseController {
             org.telegram.tghub.TGHubGhostTyping.complete(onComplete, onCompleteTimestamp);
             return;
         }
+        if (org.telegram.tghub.TGHubCopyRequests.holds(currentAccount, object)) { // TGHub: message history, nothing is asked about a saved copy
+            org.telegram.tghub.TGHubCopyRequests.complete(onComplete, onCompleteTimestamp);
+            return;
+        }
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("send request " + object + " with token = " + requestToken);
         }

@@ -109,6 +109,7 @@ public final class TGHubDeletedPreview {
                 objects.add(new MessageObject(account, message, false, false));
             }
             copy.objects = objects;
+            MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> TGHubHistory.know(account, dialogId));
         }
         return copy.objects;
     }

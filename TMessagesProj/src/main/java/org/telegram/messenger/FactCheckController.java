@@ -103,6 +103,7 @@ public class FactCheckController {
             return messageObject.messageOwner.factcheck;
         }
 
+        if (org.telegram.tghub.TGHubHistory.isDeleted(messageObject)) return messageObject.messageOwner.factcheck; // TGHub: message history
         final Key key = Key.of(messageObject);
         if (key == null) return null;
         if (key.messageId < 0) return null;

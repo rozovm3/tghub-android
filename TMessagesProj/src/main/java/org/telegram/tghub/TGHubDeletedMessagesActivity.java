@@ -78,6 +78,7 @@ public class TGHubDeletedMessagesActivity extends UniversalFragment {
         final int account = currentAccount;
         final String search = query;
         MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+            TGHubHistory.know(account, dialogId);
             final ArrayList<TGHubHistoryStore.Saved> loaded = TGHubHistoryStore.getInstance(account).listDeleted(dialogId, search);
             AndroidUtilities.runOnUIThread(() -> {
                 if (!android.text.TextUtils.equals(search, query)) {

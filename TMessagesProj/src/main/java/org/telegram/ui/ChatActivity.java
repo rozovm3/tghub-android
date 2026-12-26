@@ -3562,7 +3562,7 @@ public class ChatActivity extends BaseFragment implements
             return !isFactCheck && (
                 chatActivity != null && chatActivity.getCurrentEncryptedChat() == null &&
                 (selectedView == null ||
-                    selectedView.getMessageObject() != null && selectedView.getMessageObject().type != MessageObject.TYPE_STORY &&
+                    selectedView.getMessageObject() != null && !org.telegram.tghub.TGHubHistoryUi.isReadOnly(selectedView.getMessageObject()) /* TGHub */ && selectedView.getMessageObject().type != MessageObject.TYPE_STORY &&
                     !selectedView.getMessageObject().isVoiceTranscriptionOpen() && !selectedView.getMessageObject().isInvoice() &&
                     (selectedView.getMessageObject().richLayout == null || RichQuote.canQuote(selectedView.getMessageObject())) &&
                     !chatActivity.textSelectionHelper.isDescription
@@ -15635,6 +15635,9 @@ public class ChatActivity extends BaseFragment implements
 
     public void showFieldPanel(boolean show, MessageObject messageObjectToReply, MessageObject messageObjectToEdit, ArrayList<MessageObject> messageObjectsToForward, TLRPC.WebPage webPage, boolean notify, int scheduleDate, ReplyQuote quote, boolean cancel, long payStars, MessageSuggestionParams suggestionParams, boolean animated) {
         if (chatActivityEnterView == null) {
+            return;
+        }
+        if (show && org.telegram.tghub.TGHubHistoryUi.isReadOnly(messageObjectToReply)) { // TGHub: no reply to a saved deleted message
             return;
         }
 
@@ -28138,6 +28141,11 @@ public class ChatActivity extends BaseFragment implements
             if (tghubKept != null) {
                 markAsDeletedMessages = new ArrayList<>(markAsDeletedMessages);
                 markAsDeletedMessages.removeAll(tghubKept);
+                if (replyingMessageObject != null && replyingMessageObject != threadMessageObject && tghubKept.contains(replyingMessageObject.getId())) { // there is nothing to reply to any more
+                    replyingMessageObject = null;
+                    replyingQuote = null;
+                    fallbackFieldPanel();
+                }
                 updateVisibleRows();
                 if (markAsDeletedMessages.isEmpty()) {
                     return;
@@ -33909,7 +33917,8 @@ public class ChatActivity extends BaseFragment implements
                             didPressMessageUrl(link, false, selectedObject, v instanceof ChatMessageCell ? (ChatMessageCell) v : null);
                             return true;
                         };
-                        TLRPC.InputPeer inputPeer = selectedObject != null && (selectedObject.isPoll() || selectedObject.isVoiceTranscriptionOpen() || selectedObject.isSponsored() || selectedObject.scheduled || chatMode == MODE_QUICK_REPLIES) ? null : getMessagesController().getInputPeer(dialog_id);
+                        TLRPC.InputPeer inputPeer = selectedObject != null && (selectedObject.isPoll() || selectedObject.isVoiceTranscriptionOpen() || selectedObject.isSponsored() || selectedObject.scheduled || chatMode == MODE_QUICK_REPLIES
+                            || selectedObject.type != MessageObject.TYPE_ARTICLE && org.telegram.tghub.TGHubHistoryUi.isReadOnly(selectedObject) /* TGHub: by its text, not as a message of the server */) ? null : getMessagesController().getInputPeer(dialog_id);
 //                        final boolean shouldTranslateByText = selectedObject != null && (selectedObject.isPoll() || selectedObject.isVoiceTranscriptionOpen() || selectedObject.isSponsored() || selectedObject.scheduled || chatMode == MODE_QUICK_REPLIES);
                         final TL_iv.RichMessage richMessageToTranslate = selectedObject != null && selectedObject.type == MessageObject.TYPE_ARTICLE && selectedObject.messageOwner != null ? selectedObject.messageOwner.rich_message : null;
                         if (richMessageToTranslate != null) {

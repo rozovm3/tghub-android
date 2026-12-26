@@ -861,9 +861,9 @@ public class TranscribeButton {
             && org.telegram.ui.Dictation.DictationAsr.fitsLocalTranscription(messageObject.getDuration());
     }
 
-    /** A secret chat's message: the server doesn't have it, so only the device can transcribe it. */
+    /** A secret chat's message: the server doesn't have it, so only the device can transcribe it. TGHub: nor a saved copy. */
     public static boolean isSecret(MessageObject messageObject) {
-        return messageObject != null && DialogObject.isEncryptedDialog(messageObject.getDialogId());
+        return messageObject != null && (DialogObject.isEncryptedDialog(messageObject.getDialogId()) || org.telegram.tghub.TGHubHistory.isDeleted(messageObject));
     }
 
     /**

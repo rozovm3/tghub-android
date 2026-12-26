@@ -720,7 +720,7 @@ public class TranslateController extends BaseController {
             messageObject = potentialReplyMessageObject;
         }
 
-        if (onScreen && isTranslatingDialog(dialogId)) {
+        if (onScreen && isTranslatingDialog(dialogId) && !org.telegram.tghub.TGHubHistory.isDeleted(messageObject) /* TGHub: message history */) {
             final MessageObject finalMessageObject = messageObject;
             if (finalMessageObject.type == MessageObject.TYPE_ARTICLE) {
                 if (finalMessageObject.messageOwner.translatedRichMessage == null || !language.equals(finalMessageObject.messageOwner.translatedToLanguage)) {

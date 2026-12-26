@@ -7465,6 +7465,10 @@ public class MessagesController extends BaseController implements NotificationCe
                         toSend.add(mid);
                     }
                 }
+                if (!scheduled && !quickReplies && !welcomeMessages && !toSend.isEmpty()) { // TGHub: message history, the server has no saved copies to delete
+                    toSend = org.telegram.tghub.TGHubCopyRequests.withoutCopies(currentAccount, dialogId, toSend);
+                    cacheOnly = toSend.isEmpty();
+                }
             }
             if (scheduled) {
                 getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, false, ChatActivity.MODE_SCHEDULED, 0);

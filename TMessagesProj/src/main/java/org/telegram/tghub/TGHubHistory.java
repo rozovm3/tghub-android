@@ -127,6 +127,32 @@ public final class TGHubHistory {
         return state != null && state.deleted.contains(message.getId());
     }
 
+    /** {@link #isDeleted} by number; {@code dialogId} 0: in any chat but channels and supergroups, their messages are numbered together. Any thread. */
+    static boolean isCopy(int account, long dialogId, int id) {
+        if (id <= 0) {
+            return false;
+        }
+        if (dialogId != 0) {
+            final ChatState state = peek(account, dialogId);
+            return state != null && state.deleted.contains(id);
+        }
+        for (java.util.Map.Entry<Long, ChatState> entry : states(account).entrySet()) {
+            if (entry.getValue().deleted.contains(id)) {
+                final long dialog = entry.getKey();
+                final TLRPC.Chat chat = DialogObject.isChatDialog(dialog) ? MessagesController.getInstance(account).getChat(-dialog) : null;
+                if (DialogObject.isUserDialog(dialog) || chat != null && !ChatObject.isChannel(chat)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Copies of this chat are about to be shown outside of it: they are known as such (storage queue). */
+    static void know(int account, long dialogId) {
+        state(account, dialogId);
+    }
+
     /**
      * Whether a message Telegram has marked as deleted really leaves the chat. A kept one has that mark too, when the
      * chat list and the open chat share the object, but it is drawn and updated as any other.

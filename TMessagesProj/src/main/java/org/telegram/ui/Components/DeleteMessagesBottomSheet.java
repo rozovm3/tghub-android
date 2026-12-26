@@ -1096,6 +1096,7 @@ public class DeleteMessagesBottomSheet extends BottomSheetWithRecyclerListView {
     }
 
     private void performDelete() {
+        final java.util.HashSet<MessageObject> tghubCopies = org.telegram.tghub.TGHubCopyRequests.copies(messages); // TGHub: message history, before others become copies
         if (banFromCommunityDialogId != 0 && banFromCommunity) {
             MessagesController.getInstance(currentAccount).toggleCommunityParticipantBanned(inCommunity.id, banFromCommunityDialogId, true, (res, err) -> {
 
@@ -1165,8 +1166,12 @@ public class DeleteMessagesBottomSheet extends BottomSheetWithRecyclerListView {
                         }
                         return false;
                     })
+                    .filter(msg -> !tghubCopies.contains(msg)) // TGHub
                     .map(MessageObject::getId)
                     .collect(Collectors.toCollection(ArrayList::new));
+            if (ids.isEmpty() && !tghubCopies.isEmpty()) { // TGHub
+                return;
+            }
 
             if (isReactionOnlyMode && participant instanceof TLRPC.User && ids.size() == 1) {
                 TLRPC.TL_messages_reportReaction req = new TLRPC.TL_messages_reportReaction();
