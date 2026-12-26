@@ -167,7 +167,12 @@ public class TGHubEditHistoryActivity extends BaseFragment implements Notificati
         final SizeNotifierFrameLayout contentView = new SizeNotifierFrameLayout(context) {
             @Override
             protected boolean isActionBarVisible() {
-                return true;
+                return false; // the view begins below the header: so does the background's drawing, at its top
+            }
+
+            @Override
+            protected boolean isStatusBarVisible() {
+                return false;
             }
         };
         contentView.setBackgroundImage(Theme.getCachedWallpaper(), Theme.isWallpaperMotion());
