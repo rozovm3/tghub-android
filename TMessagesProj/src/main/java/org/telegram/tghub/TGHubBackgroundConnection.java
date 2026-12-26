@@ -6,8 +6,11 @@ import android.os.SystemClock;
 
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.TLRPC;
 
 import java.io.PrintWriter;
 import java.util.HashMap;
@@ -16,7 +19,8 @@ import java.util.Iterator;
 /**
  * "Работать в фоне" ({@link TGHubBackground}): the connection to Telegram stays while nobody looks at TGHub, so that
  * what is deleted or edited in chats without notifications arrives as well. tgnet keeps it
- * ({@code ConnectionsManager::keepsConnection}); here is what Android needs for that: the phone stays awake for moments.
+ * ({@code ConnectionsManager::keepsConnection}); here is what Android needs for that: the phone stays awake for moments,
+ * and after a lost connection it is asked at once what was missed.
  *
  * <p>For Telegram the user stays offline: the application remains "paused" ({@code getPauseTime}), no status is sent
  * and none is changed here. With the switch off nothing of this class acts.
@@ -27,18 +31,38 @@ import java.util.Iterator;
 public final class TGHubBackgroundConnection {
 
     /** Each time with an end the system knows: a mistake here cannot keep the phone awake. */
-    private static final long UPDATE = 3000, PHOTO = 30_000;
+    private static final long UPDATE = 3000, LOST = 10_000, PHOTO = 30_000;
+    /** A connection that comes and goes all the time does not keep the phone awake for it. */
+    private static final long LOST_AGAIN = 60_000;
+
     private static final Lock update = new Lock("tghub:update", TGHubBackgroundStats.AWAKE_UPDATE);
+    private static final Lock lost = new Lock("tghub:lost", TGHubBackgroundStats.AWAKE_LOST);
     private static final Lock photo = new Lock("tghub:photo", TGHubBackgroundStats.AWAKE_PHOTO);
 
-    private TGHubBackgroundConnection() {
+    private static final TGHubBackgroundConnection[] instances = new TGHubBackgroundConnection[UserConfig.MAX_ACCOUNT_COUNT];
+
+    static {
+        for (int account = 0; account < instances.length; account++) {
+            instances[account] = new TGHubBackgroundConnection(account);
+        }
+    }
+
+    private final int account;
+    private final TGHubCatchUp catchUp = new TGHubCatchUp();
+    private final Runnable ask = this::ask;
+    private boolean away;
+    private long lostAt;
+
+    private TGHubBackgroundConnection(int account) {
+        this.account = account;
     }
 
     /** Hook in {@code ConnectionsManager.init}; and whenever the switch moves. */
     public static void apply(int account) {
         ConnectionsManager.native_setKeepConnected(account, TGHubBackground.isOn());
         if (!TGHubBackground.isOn()) {
-            for (Lock lock : new Lock[]{update, photo}) {
+            instances[account].catchUp.forget();
+            for (Lock lock : new Lock[]{update, lost, photo}) {
                 lock.release();
             }
         }
@@ -47,6 +71,98 @@ public final class TGHubBackgroundConnection {
     /** Whether this account is not in use, as Telegram sees it. */
     private static boolean isPaused(int account) {
         return ConnectionsManager.getInstance(account).getPauseTime() != 0;
+    }
+
+    // --- the connection is lost and comes back ---
+
+    /** Hook in {@code ConnectionsManager.onConnectionStateChanged}: the network's thread, before anything can fall asleep. */
+    public static void onState(int account, int state) {
+        if (TGHubBackground.isOn() && UserConfig.getInstance(account).isClientActivated()) {
+            instances[account].onState(state);
+        }
+    }
+
+    private synchronized void onState(int state) {
+        if (state == ConnectionsManager.ConnectionStateConnected) {
+            if (away) {
+                away = false;
+                if (isPaused(account)) {
+                    TGHubBackgroundStats.add(TGHubBackgroundStats.BACK, 1);
+                    catchUp.want();
+                    schedule(0);
+                    stayAwake();
+                }
+            }
+            return;
+        }
+        if (!away) {
+            away = true;
+            if (isPaused(account)) {
+                TGHubBackgroundStats.add(TGHubBackgroundStats.LOST, 1);
+            }
+        }
+        if (state != ConnectionsManager.ConnectionStateWaitingForNetwork && isPaused(account)) {
+            stayAwake();
+        }
+    }
+
+    /** For the way back, and for what was missed. */
+    private void stayAwake() {
+        final long now = SystemClock.elapsedRealtime();
+        if (lostAt == 0 || now - lostAt >= LOST_AGAIN) {
+            lostAt = now;
+            lost.hold(LOST);
+        }
+    }
+
+    private void schedule(long wait) {
+        Utilities.stageQueue.cancelRunnable(ask);
+        Utilities.stageQueue.postRunnable(ask, Math.max(wait, catchUp.pause(SystemClock.elapsedRealtime())));
+    }
+
+    /** Telegram's own question for what was missed; on its queue. */
+    private void ask() {
+        if (!catchUp.isWanted() || !TGHubBackground.isOn() || !UserConfig.getInstance(account).isClientActivated()) {
+            catchUp.forget();
+            return;
+        }
+        if (catchUp.pause(SystemClock.elapsedRealtime()) == 0) {
+            MessagesController.getInstance(account).getDifference(); // says so in onAsked
+            if (!catchUp.isWanted()) {
+                return;
+            }
+            catchUp.onHeld(SystemClock.elapsedRealtime());
+        }
+        schedule(0);
+    }
+
+    /** Hook in {@code MessagesController.getDifference}: it is sent, by whomever. */
+    public static void onAsked(int account) {
+        if (TGHubBackground.isOn()) {
+            instances[account].catchUp.onAsked(SystemClock.elapsedRealtime());
+            if (isPaused(account)) {
+                TGHubBackgroundStats.add(TGHubBackgroundStats.ASKED, 1);
+            }
+        }
+    }
+
+    /** Hook in {@code MessagesController.getDifference}: the answer. tgnet itself waits when the server says FLOOD_WAIT. */
+    public static void onAnswer(int account, TLRPC.TL_error error) {
+        if (!TGHubBackground.isOn()) {
+            return;
+        }
+        final TGHubBackgroundConnection connection = instances[account];
+        if (error == null) {
+            connection.catchUp.onAnswer(SystemClock.elapsedRealtime());
+        } else {
+            connection.catchUp.onError(SystemClock.elapsedRealtime(), error.text);
+            if (isPaused(account)) {
+                TGHubBackgroundStats.add(TGHubBackgroundStats.ERROR, 1);
+                connection.schedule(0);
+            } else {
+                connection.catchUp.forget(); // on the screen Telegram does it its own way
+            }
+        }
     }
 
     // --- something comes ---
@@ -105,7 +221,7 @@ public final class TGHubBackgroundConnection {
     static void print(PrintWriter out) {
         TGHubBackgroundStats.print(out);
         int accounts = 0, connected = 0;
-        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+        for (int account = 0; account < instances.length; account++) {
             if (UserConfig.getInstance(account).isClientActivated()) {
                 accounts++;
                 final int state = ConnectionsManager.getInstance(account).getConnectionState();

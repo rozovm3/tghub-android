@@ -882,6 +882,7 @@ public class ConnectionsManager extends BaseController {
     }
 
     public static void onConnectionStateChanged(final int state, final int currentAccount) {
+        org.telegram.tghub.TGHubBackgroundConnection.onState(currentAccount, state); // TGHub: "Work in the background"
         AndroidUtilities.runOnUIThread(() -> {
             getInstance(currentAccount).connectionState = state;
             FeedReports.connectionChanged(currentAccount, state); // reads in flight at a drop (O7)

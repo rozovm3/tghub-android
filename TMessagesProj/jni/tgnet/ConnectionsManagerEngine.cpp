@@ -1374,7 +1374,8 @@ void ConnectionsManager::onEngineEvent(uint64_t handle, EngineEvent &event) {
             engine->mainStateFlags = event.flags;
             // In tgnet's sleep (a background account) tgnet keeps the state it had, as its suspended connections do;
             // engineSetPaused shows the latest on wake.
-            if (!engine->paused) {
+            // TGHub: in the background Java asks for what was missed as soon as the connection is back.
+            if (!engine->paused || (keepConnected && currentUserId != 0)) {
                 engineApplyConnectionState(event.flags);
             }
             break;

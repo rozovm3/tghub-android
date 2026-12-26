@@ -15124,7 +15124,9 @@ public class MessagesController extends BaseController implements NotificationCe
             FileLog.d("getDifference: isUpdating = true");
         }
         getConnectionsManager().setIsUpdating(true);
+        org.telegram.tghub.TGHubBackgroundConnection.onAsked(currentAccount); // TGHub: "Work in the background"
         getConnectionsManager().sendRequest(req, (response, error) -> {
+            org.telegram.tghub.TGHubBackgroundConnection.onAnswer(currentAccount, error); // TGHub
             if (error == null) {
                 TLRPC.updates_Difference res = (TLRPC.updates_Difference) response;
                 if (res instanceof TLRPC.TL_updates_differenceTooLong) {
