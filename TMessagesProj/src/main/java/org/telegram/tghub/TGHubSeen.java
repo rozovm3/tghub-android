@@ -364,14 +364,16 @@ public final class TGHubSeen {
             } else {
                 int readMax = 0;
                 int top = 0;
+                int topicUnread = 0;
                 if (topicId == 0) {
                     cursor = database.queryFinalized(String.format(Locale.US, "SELECT inbox_max, last_mid FROM dialogs WHERE did = %d", dialogId));
                 } else {
-                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT max_read_id, top_message FROM topics WHERE did = %d AND topic_id = %d", dialogId, topicId));
+                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT max_read_id, top_message, unread_count FROM topics WHERE did = %d AND topic_id = %d", dialogId, topicId));
                 }
                 if (cursor.next()) {
                     readMax = cursor.intValue(0);
                     top = cursor.intValue(1);
+                    topicUnread = topicId == 0 ? 0 : cursor.intValue(2);
                 }
                 cursor.dispose();
                 cursor = null;
@@ -397,6 +399,10 @@ public final class TGHubSeen {
                         ? intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM reaction_mentions WHERE dialog_id = %d AND state = 1 AND message_id > %d", dialogId, mark))
                         : intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM reaction_mentions_topics WHERE dialog_id = %d AND topic_id = %d AND state = 1 AND message_id > %d", dialogId, topicId, mark));
                     result = new Counts(unread, mentions, reactions);
+                    if (topicUnread > 0) {
+                        // for lessTopics while the topics are not loaded, also of a mark that came by Sync meanwhile
+                        baselines[account].put(key, Math.max(0, topicUnread - unread));
+                    }
                 }
             }
             counts[account].put(key, result);
@@ -576,20 +582,18 @@ public final class TGHubSeen {
                 count(account, key);
             }
         }
-        final StringBuilder result = new StringBuilder();
-        for (int i = 0, conditions = 0; !all.isEmpty() && i < dialogs.size() && conditions < MOST_CONDITIONS; i++) {
+        // One CASE each, not a condition per chat: SQLite takes no expression deeper than 1000
+        final StringBuilder ids = new StringBuilder(), dates = new StringBuilder();
+        for (int i = 0; !all.isEmpty() && i < dialogs.size(); i++) {
             final long dialogId = dialogs.keyAt(i);
             final Integer mark = all.get(key(dialogId, 0));
             if (mark != null) {
-                result.append(String.format(Locale.US, " AND NOT (uid = %d AND %s <= %d)", dialogId, DialogObject.isEncryptedDialog(dialogId) ? "date" : "mid", mark));
-                conditions++;
+                (DialogObject.isEncryptedDialog(dialogId) ? dates : ids).append(" WHEN ").append(dialogId).append(" THEN ").append(mark.intValue());
             }
         }
-        return result.toString();
+        return (ids.length() == 0 ? "" : " AND mid > CASE uid" + ids + " ELSE mid - 1 END")
+            + (dates.length() == 0 ? "" : " AND date > CASE uid" + dates + " ELSE date - 1 END");
     }
-
-    /** SQLite takes no deeper expression than 1000. The others are left out by {@link #seen} afterwards. */
-    private static final int MOST_CONDITIONS = 500;
 
     /** Whether the user has seen this message, in its chat or topic. Any thread. */
     public static boolean seen(int account, TLRPC.Message message) {
