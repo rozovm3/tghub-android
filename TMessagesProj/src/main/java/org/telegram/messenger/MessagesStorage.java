@@ -3948,6 +3948,9 @@ public class MessagesStorage extends BaseController {
                 } else if (isMain) {
                     pendingMainUnreadCount = unreadCount;
                     if (apply) {
+                        if (mainUnreadCount != unreadCount) { // TGHub: the chats tab shows the number only when told
+                            AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE));
+                        }
                         mainUnreadCount = unreadCount;
                     }
                 } else if (isArchive) {
@@ -7638,8 +7641,12 @@ public class MessagesStorage extends BaseController {
             for (int a = 0, N = filters.size(); a < N; a++) {
                 filters.get(a).unreadCount = filters.get(a).pendingUnreadCount;
             }
+            final boolean tghubChanged = mainUnreadCount != pendingMainUnreadCount || archiveUnreadCount != pendingArchiveUnreadCount;
             mainUnreadCount = pendingMainUnreadCount;
             archiveUnreadCount = pendingArchiveUnreadCount;
+            if (tghubChanged) { // TGHub: the chats tab shows the number only when told
+                getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE);
+            }
         });
     }
 
