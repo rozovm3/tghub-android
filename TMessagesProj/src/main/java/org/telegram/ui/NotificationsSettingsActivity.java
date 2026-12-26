@@ -66,6 +66,7 @@ import org.telegram.ui.Cells.TextDetailSettingsCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.AlertsCreator;
+import org.telegram.ui.Components.Bulletin; // TGHub
 import org.telegram.ui.Components.BulletinFactory; // TGHub
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
@@ -733,7 +734,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 editor.commit();
                 getNotificationsController().updateBadge();
             } else if ((position == notificationsServiceRow || position == notificationsServiceConnectionRow) && org.telegram.tghub.TGHubBackground.isOn()) { // TGHub: both are on with it
-                BulletinFactory.of(this).createSimpleBulletin(R.raw.info, org.telegram.tghub.TGHubStrings.backgroundKeepsOn()).show();
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.info, org.telegram.tghub.TGHubStrings.backgroundKeepsOn(), 5, Bulletin.DURATION_PROLONG).show();
                 return;
             } else if (position == notificationsServiceConnectionRow) {
                 SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
