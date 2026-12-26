@@ -94,6 +94,9 @@ public class TGHubBehaviorActivity extends UniversalFragment {
                 items.add(UItem.asButton(ID_BACKGROUND_AUTOSTART, TGHubStrings.backgroundAutostart()));
                 hint = (hint == null ? "" : hint + "\n\n") + TGHubStrings.backgroundAutostartInfo();
             }
+            if (TGHubBackground.hasRecentsLock()) {
+                hint = (hint == null ? "" : hint + "\n\n") + TGHubStrings.backgroundLockInfo();
+            }
         }
         items.add(UItem.asShadow(hint));
 

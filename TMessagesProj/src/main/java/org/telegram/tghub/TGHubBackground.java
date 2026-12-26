@@ -209,6 +209,32 @@ public final class TGHubBackground {
         }
     }
 
+    /** Whether an application can be locked in the list of recent ones, so that the phone closes it less readily. */
+    static boolean hasRecentsLock() {
+        return hasRecentsLock(Build.MANUFACTURER);
+    }
+
+    /** Tried on TECNO only; Honor describes such a lock itself, dontkillmyapp.com those of the others. */
+    static boolean hasRecentsLock(String manufacturer) {
+        switch (manufacturer == null ? "" : manufacturer.toLowerCase(Locale.US)) {
+            case "tecno":
+            case "tecno mobile limited":
+            case "infinix":
+            case "infinix mobility limited":
+            case "itel":
+            case "itel mobile limited":
+            case "honor":
+            case "xiaomi":
+            case "redmi":
+            case "poco":
+            case "vivo":
+            case "oneplus":
+                return true;
+            default:
+                return false;
+        }
+    }
+
     private static Uri self() {
         return Uri.fromParts("package", ApplicationLoader.applicationContext.getPackageName(), null);
     }

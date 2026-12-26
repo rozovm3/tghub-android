@@ -743,6 +743,11 @@ public final class TGHubStrings {
             "Without autostart the phone may not bring TGHub back after a reboot or after it was closed. If the right page did not open, look for \"Autostart\" in the phone's settings.");
     }
 
+    public static String backgroundLockInfo() {
+        return pick("Телефон может закрыть TGHub, даже если всё разрешено. Может помочь замок на карточке TGHub в списке недавних приложений: он в её меню, а на некоторых телефонах ставится долгим нажатием или движением вниз.",
+            "The phone may close TGHub even if everything is allowed. A lock on TGHub's card in the list of recent apps may help: it is in the card's menu; on some phones, press and hold the card or pull it down.");
+    }
+
     public static String backgroundKeepsOn() {
         return pick("Включено, пока TGHub работает в фоне: «Настройки ▸ TGHub ▸ Поведение»", "On while TGHub works in the background: Settings ▸ TGHub ▸ Behavior");
     }
