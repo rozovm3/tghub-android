@@ -53,9 +53,10 @@ public final class TGHubGhostRead {
     /**
      * The open chat's read of what is on screen ({@code ChatActivity.updateMessagesVisiblePart}).
      * When it is held, the notifications shown for the messages up to {@code maxId} are dismissed; in a secret chat,
-     * which reads by date, those up to {@code maxDate}.
+     * which reads by date, those up to {@code maxDate}. A topic's go with its mark ({@link TGHubSeen}): those of the
+     * other topics stay.
      */
-    public static boolean holdsVisibleRead(int account, long dialogId, int maxId, int maxDate) {
+    public static boolean holdsVisibleRead(int account, long dialogId, boolean topic, int maxId, int maxDate) {
         if (!holdsAutomaticRead(account, dialogId)) {
             return false;
         }
@@ -73,7 +74,7 @@ public final class TGHubGhostRead {
             }
             return true;
         }
-        if (maxId > 0) {
+        if (maxId > 0 && !topic) {
             LongSparseArray<Integer> dismissed = dismissedUpTo[account];
             if (dismissed == null) {
                 dismissed = dismissedUpTo[account] = new LongSparseArray<>();
@@ -81,7 +82,7 @@ public final class TGHubGhostRead {
             final Integer previous = dismissed.get(dialogId);
             if (previous == null || previous < maxId) {
                 dismissed.put(dialogId, maxId);
-                NotificationsController.getInstance(account).processReadMessages(null, dialogId, 0, maxId, false);
+                NotificationsController.getInstance(account).tghubRemoveSeen(dialogId, maxId);
             }
         }
         return true;

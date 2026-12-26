@@ -900,6 +900,29 @@ public class NotificationsController extends BaseController implements Notificat
         });
     }
 
+    /**
+     * TGHub: Ghost Mode: the notifications of this chat's messages that the user has seen, here or on another device,
+     * go, and all up to {@code maxId}; what is left is shown again without a sound, once for all chats of a batch.
+     */
+    public void tghubRemoveSeen(long dialogId, int maxId) {
+        notificationsQueue.postRunnable(() -> {
+            boolean any = false;
+            for (MessageObject message : new ArrayList<>(pushMessages)) {
+                if (message.getDialogId() == dialogId && !message.isStoryReactionPush && (message.getId() <= maxId || org.telegram.tghub.TGHubSeen.hides(currentAccount, message))) {
+                    final boolean secret = DialogObject.isEncryptedDialog(dialogId);
+                    processReadMessages(null, dialogId, secret ? message.messageOwner.date : 0, secret ? 0 : message.getId(), true); // this one only
+                    any = true;
+                }
+            }
+            if (any) {
+                notificationsQueue.cancelRunnable(tghubShowRest);
+                notificationsQueue.postRunnable(tghubShowRest, 200);
+            }
+        });
+    }
+
+    private final Runnable tghubShowRest = () -> showOrUpdateNotification(false);
+
     public void processReadStories() {
 
     }
@@ -1260,6 +1283,9 @@ public class NotificationsController extends BaseController implements Notificat
                     if (BuildVars.LOGS_ENABLED) {
                         FileLog.d("skipped message because chat is already opened (openedDialogId = " + openedDialogId + ")");
                     }
+                    continue;
+                }
+                if (org.telegram.tghub.TGHubSeen.seenElsewhere(currentAccount, messageObject)) { // TGHub: Sync: its mark came before it
                     continue;
                 }
                 if (messageObject.messageOwner.mentioned) {

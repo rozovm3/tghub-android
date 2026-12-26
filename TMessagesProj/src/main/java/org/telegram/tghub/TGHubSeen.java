@@ -312,6 +312,7 @@ public final class TGHubSeen {
         setMark(account, key, mark, realUnread);
         if (counted) {
             requestCount(account, key);
+            NotificationsController.getInstance(account).tghubRemoveSeen(dialogOf(key), Integer.MIN_VALUE);
             TGHubSync.onMark(account, key);
         }
     }
@@ -621,6 +622,14 @@ public final class TGHubSeen {
     }
 
     /**
+     * Whether a message that has just come was seen on another device before it came here: no notification. A reaction
+     * is new also on a message seen before, and a secret chat, which is not synced, may get one late.
+     */
+    public static boolean seenElsewhere(int account, MessageObject message) {
+        return message != null && !message.isReactionPush && !DialogObject.isEncryptedDialog(message.getDialogId()) && hides(account, message);
+    }
+
+    /**
      * The chats and numbers a notification tells of: {@code dialogs} (chat to unread count) without what the user has
      * seen. Not less than there are messages in {@code notified}: the last ones may not be counted yet. Notifications
      * queue.
@@ -710,6 +719,7 @@ public final class TGHubSeen {
             }
             setMark(account, key, id, realUnread(account, dialogId, topicId));
             requestCount(account, key);
+            NotificationsController.getInstance(account).tghubRemoveSeen(dialogId, Integer.MIN_VALUE);
             if (!told[account]) { // the lists, tabs and the open chat follow at once, once for all marks of a batch
                 told[account] = true;
                 MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
