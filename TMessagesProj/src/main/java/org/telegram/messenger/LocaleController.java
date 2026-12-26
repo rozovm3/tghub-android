@@ -1676,7 +1676,7 @@ public class LocaleController {
             if (res != 0) {
                 // a broken language pack string (bad placeholders): show the built-in one instead of LOC_ERR
                 try {
-                    return String.format(ApplicationLoader.applicationContext.getString(res), args);
+                    return String.format(org.telegram.tghub.TGHubAppName.in(key, res, ApplicationLoader.applicationContext.getString(res)), args); // TGHub: its name
                 } catch (Exception ignore) {}
             }
             return "LOC_ERR: " + key;
@@ -4804,6 +4804,10 @@ public class LocaleController {
 
     @Nullable
     private String getStringV2(String key, @StringRes int stringRes, String fallback) {
+        return org.telegram.tghub.TGHubAppName.in(key, stringRes, tghubGetString(key, stringRes, fallback)); // TGHub: the application's own name
+    }
+
+    private String tghubGetString(String key, @StringRes int stringRes, String fallback) {
         final Context context = ApplicationLoader.applicationContext;
         String value;
 
