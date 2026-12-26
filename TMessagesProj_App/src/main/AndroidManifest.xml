@@ -19,5 +19,12 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- TGHub: Google's libraries (ML Kit, Play Billing, Cast) report their use to Google through this backend,
+             shortly after every start. Without it their reports are dropped before they are stored; the libraries
+             themselves, and Firebase Cloud Messaging, work without it. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove"
+        />
     </application>
 </manifest>
