@@ -53,6 +53,7 @@ public class TGHubBackgroundService extends Service {
         try {
             startForeground(NOTIFICATION, notification()); // of the type the manifest names
             running = true;
+            TGHubBackgroundStats.onStart(System.currentTimeMillis());
         } catch (Exception e) {
             FileLog.e(e); // the system does not allow it now
             stopSelf();
@@ -98,6 +99,7 @@ public class TGHubBackgroundService extends Service {
     @Override
     protected void dump(FileDescriptor file, PrintWriter out, String[] args) {
         TGHubBackgroundConnection.print(out);
+        TGHubBackgroundStats.printEnds(this, out);
     }
 
     @Override

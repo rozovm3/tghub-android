@@ -414,7 +414,9 @@ public final class TGHubHistory {
             }
         }
         if (ids != null && reason == REASON_SERVER) {
-            messages.addAll(keptAnyway(account, TGHubArrived.onDeleted(account, dialogId, ids, known)));
+            final ArrayList<TLRPC.Message> found = TGHubArrived.onDeleted(account, dialogId, ids, known);
+            messages.addAll(keptAnyway(account, found));
+            count(TGHubBackgroundStats.UNKNOWN, new HashSet<>(ids).size() - known.size() - found.size());
         }
         save(account, messages, reason);
     }
@@ -433,7 +435,14 @@ public final class TGHubHistory {
                 kept.add(message);
             }
         }
+        count(TGHubBackgroundStats.RESCUED, kept.size());
         return kept;
+    }
+
+    private static void count(int what, int number) {
+        if (number > 0 && TGHubBackground.isOn()) {
+            TGHubBackgroundStats.add(what, number);
+        }
     }
 
     private static void save(int account, ArrayList<TLRPC.Message> messages, int reason) {

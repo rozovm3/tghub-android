@@ -227,6 +227,7 @@ public final class TGHubBackgroundConnection {
             return;
         }
         TGHubBackgroundStats.add(TGHubBackgroundStats.ALARM, 1);
+        TGHubBackgroundStats.saveSoon();
         alarm.hold(ALARM);
         for (int account = 0; account < instances.length; account++) {
             if (UserConfig.getInstance(account).isClientActivated() && isPaused(account)) {

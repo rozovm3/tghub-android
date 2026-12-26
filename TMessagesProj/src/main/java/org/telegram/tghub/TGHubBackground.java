@@ -67,6 +67,9 @@ public final class TGHubBackground {
             connections.setPushConnectionEnabled(connections.isPushConnectionEnabled());
             TGHubBackgroundConnection.apply(account);
         }
+        if (!value) {
+            TGHubBackgroundStats.clear();
+        }
         ApplicationLoader.startPushService();
         TGHubSync.onBackground();
     }
