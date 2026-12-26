@@ -30,8 +30,15 @@ import java.util.Iterator;
  */
 public final class TGHubBackgroundConnection {
 
-    /** Each time with an end the system knows: a mistake here cannot keep the phone awake. */
-    private static final long UPDATE = 3000, LOST = 10_000, PHOTO = 30_000, ALARM = 10_000;
+    /**
+     * Each time with an end the system knows: a mistake here cannot keep the phone awake. Mostly they end sooner, with
+     * the answer. All stay well below 10 seconds: some phones take a lock away then, as from an app that misbehaves.
+     */
+    private static final long UPDATE = 3000, LOST = 6000, PHOTO = 8000, ALARM = 4000;
+    /** In one piece, however much comes: then the next update wakes the phone again. */
+    private static final long MOST = 9000;
+    /** After this a photo that has not come is forgotten. */
+    private static final long PHOTO_GONE = 30_000;
     /** A connection that comes and goes all the time does not keep the phone awake for it. */
     private static final long LOST_AGAIN = 60_000;
 
@@ -53,6 +60,8 @@ public final class TGHubBackgroundConnection {
     private final Runnable ask = this::ask;
     private boolean away;
     private long lostAt;
+    /** From a lost connection until the answer to what was missed. */
+    private volatile boolean recovering;
 
     private TGHubBackgroundConnection(int account) {
         this.account = account;
@@ -63,6 +72,7 @@ public final class TGHubBackgroundConnection {
         ConnectionsManager.native_setKeepConnected(account, TGHubBackground.isOn());
         if (!TGHubBackground.isOn()) {
             instances[account].catchUp.forget();
+            instances[account].recovering = false;
             for (Lock lock : new Lock[]{update, lost, photo, alarm}) {
                 lock.release();
             }
@@ -112,8 +122,24 @@ public final class TGHubBackgroundConnection {
         final long now = SystemClock.elapsedRealtime();
         if (lostAt == 0 || now - lostAt >= LOST_AGAIN) {
             lostAt = now;
+            recovering = true;
             lost.hold(LOST);
         }
+    }
+
+    /** The answer is there, or there is none for now: awake only until it is saved, unless another account waits. */
+    private void onRecovered() {
+        if (!recovering) {
+            return;
+        }
+        recovering = false;
+        for (TGHubBackgroundConnection each : instances) {
+            if (each.recovering) {
+                return;
+            }
+        }
+        update.hold(UPDATE);
+        lost.release();
     }
 
     private void schedule(long wait) {
@@ -153,6 +179,7 @@ public final class TGHubBackgroundConnection {
             return;
         }
         final TGHubBackgroundConnection connection = instances[account];
+        connection.onRecovered();
         if (error == null) {
             connection.catchUp.onAnswer(SystemClock.elapsedRealtime());
         } else {
@@ -199,7 +226,7 @@ public final class TGHubBackgroundConnection {
         final long now = SystemClock.elapsedRealtime();
         synchronized (loading) {
             for (Iterator<Long> each = loading.values().iterator(); each.hasNext(); ) {
-                if (now - each.next() > PHOTO) {
+                if (now - each.next() > PHOTO_GONE) {
                     each.remove(); // cancelled without a word
                 }
             }
@@ -262,7 +289,7 @@ public final class TGHubBackgroundConnection {
         private final String name;
         private final int counter;
         private PowerManager.WakeLock lock;
-        private long until;
+        private long since, until;
 
         Lock(String name, int counter) {
             this.name = name;
@@ -272,6 +299,11 @@ public final class TGHubBackgroundConnection {
         synchronized void hold(long time) {
             final long now = SystemClock.elapsedRealtime();
             if (ApplicationLoader.isScreenOn || until - now > time / 2) {
+                return;
+            }
+            if (until <= now) {
+                since = now;
+            } else if (now + time - since > MOST) {
                 return;
             }
             try {
