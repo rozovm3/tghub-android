@@ -2,6 +2,7 @@ package org.telegram.tghub;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.PowerManager;
 
 import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.SQLite.SQLiteDatabase;
@@ -81,7 +82,8 @@ public final class TGHubSync implements TGHubSyncClient.Env {
     private static final String EXCEPTIONS = "exceptions";
 
     private static final long GHOST_AGAIN = 2000;
-    private static final long FINISH = 30_000, MARKS_AFTER = 500, MARKS_AT_LATEST = 2000, DAY = 24 * 60 * 60_000L, WIDEN_AFTER = 3000;
+    private static final long FINISH = 30_000, MARKS_AFTER = 500, MARKS_AT_LATEST = 2000, DAY = 24 * 60 * 60_000L, WIDEN_AFTER = 3000,
+        LAST_SENT = 5000, HELD_AFTER = 1000;
 
     private static final TGHubSync[] instances = new TGHubSync[UserConfig.MAX_ACCOUNT_COUNT];
     /** Starts and ends engines; never the interface, never a storage queue. */
@@ -161,6 +163,16 @@ public final class TGHubSync implements TGHubSyncClient.Env {
     private static boolean foreground() {
         final ForegroundDetector detector = ForegroundDetector.getInstance();
         return detector != null && detector.isForeground();
+    }
+
+    /** Whether the engine is open: the application is in use, or works in the background. */
+    private static boolean awake() {
+        return foreground() || TGHubBackground.isOn();
+    }
+
+    /** "Работать в фоне" was turned on or off. */
+    static void onBackground() {
+        each(TGHubBackground.isOn() ? TGHubSync::resume : TGHubSync::rest);
     }
 
     private TGHubSyncStore store() {
@@ -246,19 +258,25 @@ public final class TGHubSync implements TGHubSyncClient.Env {
 
                 @Override
                 public void onBecameBackground() {
+                    if (TGHubBackground.isOn()) {
+                        stayAwake();
+                    }
                     each(TGHubSync::rest);
                 }
             });
             for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
                 final int current = account;
-                final boolean[] away = {false};
+                final boolean[] away = {false}, wifi = {ApplicationLoader.isConnectedToWiFi()};
                 NotificationCenter.getInstance(account).addObserver((id, which, args) -> {
                     final int state = ConnectionsManager.getInstance(current).getConnectionState();
                     if (state == ConnectionsManager.ConnectionStateConnecting || state == ConnectionsManager.ConnectionStateWaitingForNetwork || state == ConnectionsManager.ConnectionStateConnectingToProxy) {
                         away[0] = true;
                     } else if (state == ConnectionsManager.ConnectionStateConnected && away[0]) {
                         away[0] = false; // the network is back, perhaps another one
-                        if (instances[current] != null && instances[current].connected) {
+                        final boolean otherNetwork = wifi[0] != ApplicationLoader.isConnectedToWiFi();
+                        wifi[0] ^= otherNetwork;
+                        // In the background Telegram's connection comes and goes with every message: only if there is a reason
+                        if (instances[current] != null && instances[current].connected && (foreground() || otherNetwork || instances[current].unreachable)) {
                             queue().postRunnable(instances[current]::resume);
                         }
                     }
@@ -279,9 +297,9 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         }
     }
 
-    /** The application is in use. */
+    /** The application is in use, or goes on in the background. */
     private synchronized void resume() {
-        if (!connected || isRemoved() || !foreground()) {
+        if (!connected || isRemoved() || !awake()) {
             return;
         }
         if (client == null) {
@@ -301,6 +319,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         client.reconsider();
         change(this::passLater);
         tellGhostOff();
+        AndroidUtilities.runOnUIThread(this::tellHeld, HELD_AFTER);
         passMarks(TGHubSeen.all(account)); // those that grew while there was no engine
     }
 
@@ -374,12 +393,27 @@ public final class TGHubSync implements TGHubSyncClient.Env {
     }
 
     private final Runnable finish = () -> {
-        if (!foreground()) {
+        if (!awake()) {
             halt();
         }
     };
 
-    /** The application is not in use any more: what waits is sent, then the engine is closed. */
+    /** The screen goes off with the application on it: the phone does not fall asleep before what waits is sent. */
+    private static void stayAwake() {
+        for (TGHubSync sync : instances) {
+            if (sync != null && sync.client != null) {
+                try {
+                    final PowerManager power = (PowerManager) ApplicationLoader.applicationContext.getSystemService(Context.POWER_SERVICE);
+                    power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "tghub:sync").acquire(LAST_SENT);
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+                return;
+            }
+        }
+    }
+
+    /** The application is not in use any more: what waits is sent, then the engine is closed, unless it works in the background. */
     private void rest() {
         final TGHubSyncClient current = client;
         if (foreground() || current == null) {
@@ -389,6 +423,9 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         moved.clear();
         movedSince.set(0);
         passMarks(TGHubSeen.all(account));
+        if (awake()) {
+            return;
+        }
         current.host().listen(false);
         queue().cancelRunnable(finish);
         queue().postRunnable(finish, FINISH);
@@ -580,7 +617,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
             forget();
             prepare(id);
             start();
-            client.host().listen(foreground());
+            client.host().listen(awake());
             client.host().send(code == null ? Command.create(member == null ? link.token : null, member, session) : Command.join(code, session), result -> {
                 if (result != Host.OK) {
                     queue().postRunnable(() -> end(true, -1));
@@ -2108,8 +2145,31 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         }
     }
 
+    /** What came while nobody looked, and is told when TGHub is opened. Interface thread. */
+    private final ArrayList<String> held = new ArrayList<>();
+
     private void alert(String text) {
-        AndroidUtilities.runOnUIThread(() -> TGHubSyncUi.alert(account, text));
+        AndroidUtilities.runOnUIThread(() -> {
+            if (foreground()) {
+                TGHubSyncUi.alert(account, text);
+            } else {
+                held.add(text); // the Sync screen says it as well
+            }
+        });
+    }
+
+    private void tellHeld() {
+        if (foreground() && !held.isEmpty()) {
+            if (SharedConfig.appLocked || SharedConfig.isWaitingForPasscodeEnter) {
+                AndroidUtilities.runOnUIThread(this::tellHeld, HELD_AFTER); // not over the passcode
+                return;
+            }
+            final ArrayList<String> texts = new ArrayList<>(held);
+            held.clear();
+            for (String text : texts) {
+                TGHubSyncUi.alert(account, text);
+            }
+        }
     }
 
     @Override

@@ -22,7 +22,7 @@ import java.util.Locale;
 
 /**
  * "Работать в фоне" (Settings ▸ TGHub ▸ "Поведение", docs/spec/background.md): {@link TGHubBackgroundService} keeps the
- * process, so that what is deleted and edited is saved while TGHub is closed. A choice of this device:
+ * process, so that what is deleted and edited is saved and Sync goes on while TGHub is closed. A choice of this device:
  * Sync does not pass it on.
  *
  * <p>The application stays "paused" for Telegram ({@code ConnectionsManager.setAppPaused}): nobody sees "online". The
@@ -67,6 +67,7 @@ public final class TGHubBackground {
             connections.setPushConnectionEnabled(connections.isPushConnectionEnabled());
         }
         ApplicationLoader.startPushService();
+        TGHubSync.onBackground();
     }
 
     /**
