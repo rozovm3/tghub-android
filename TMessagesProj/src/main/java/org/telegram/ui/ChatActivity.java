@@ -10764,6 +10764,7 @@ public class ChatActivity extends BaseFragment implements
                 avatarContainer.checkAndUpdateAvatar();
             }
             topicsTabs.setCurrentTopic(getTopicId());
+            if (chatMode == 0 && !paused) getNotificationsController().setOpenedDialogId(dialog_id, getTopicId()); // TGHub: the other topics notify
             updateTopPanel(true);
             updateBottomOverlay(true);
             getMessagesController().setForumLastTopicId(-getDialogId(), getTopicId());

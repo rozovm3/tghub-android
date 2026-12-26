@@ -19,6 +19,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.Utilities;
 import org.telegram.messenger.support.LongSparseIntArray;
 import org.telegram.tgnet.TLRPC;
 
@@ -573,9 +574,10 @@ public final class TGHubSeen {
 
     /**
      * For the unread messages loaded at a start (storage queue): a condition that leaves out those up to the chats'
-     * marks. The marks of these chats are counted here, so that the numbers of the notification are right at once.
+     * marks, and those of topics that are read ({@link #topicNotRead}). The marks of these chats are counted here, so
+     * that the numbers of the notification are right at once.
      */
-    public static String notSeen(int account, LongSparseArray<Integer> dialogs) {
+    public static String notSeen(int account, LongSparseArray<Integer> dialogs, Utilities.CallbackReturn<Long, Boolean> isForum) {
         final Map<String, Integer> all = marks(account);
         for (String key : all.keySet()) {
             if (!key.startsWith("c") && !counts[account].containsKey(key) && dialogs.indexOfKey(dialogOf(key)) >= 0) {
@@ -592,7 +594,34 @@ public final class TGHubSeen {
             }
         }
         return (ids.length() == 0 ? "" : " AND mid > CASE uid" + ids + " ELSE mid - 1 END")
-            + (dates.length() == 0 ? "" : " AND date > CASE uid" + dates + " ELSE date - 1 END");
+            + (dates.length() == 0 ? "" : " AND date > CASE uid" + dates + " ELSE date - 1 END") + topicNotRead(account, dialogs, isForum);
+    }
+
+    /**
+     * A read topic of a group leaves its messages unread in {@code messages_v2} while another topic is not read: only
+     * the topic knows. With or without Ghost Mode.
+     */
+    private static String topicNotRead(int account, LongSparseArray<Integer> dialogs, Utilities.CallbackReturn<Long, Boolean> isForum) {
+        final StringBuilder forums = new StringBuilder();
+        SQLiteCursor cursor = null;
+        try {
+            cursor = MessagesStorage.getInstance(account).getDatabase().queryFinalized("SELECT DISTINCT did FROM topics WHERE did < 0");
+            while (cursor.next()) {
+                final long dialogId = cursor.longValue(0);
+                if (dialogs.indexOfKey(dialogId) >= 0 && isForum.run(dialogId)) {
+                    forums.append(forums.length() == 0 ? "" : ",").append(dialogId);
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+            return "";
+        } finally {
+            if (cursor != null) {
+                cursor.dispose();
+            }
+        }
+        return forums.length() == 0 ? "" : " AND NOT (uid IN (" + forums + ") AND EXISTS(SELECT 1 FROM messages_topics AS m JOIN topics AS t ON t.did = m.uid AND t.topic_id = m.topic_id"
+            + " WHERE m.mid = messages_v2.mid AND m.uid = messages_v2.uid AND m.mid <= t.max_read_id))";
     }
 
     /** Whether the user has seen this message, in its chat or topic. Any thread. */

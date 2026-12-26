@@ -4656,7 +4656,7 @@ public class MessagesStorage extends BaseController {
                 ArrayList<TLRPC.EncryptedChat> encryptedChats = new ArrayList<>();
                 int maxDate = 0;
                 if (ids.length() > 0) {
-                    cursor = database.queryFinalized("SELECT read_state, data, send_state, mid, date, uid, replydata FROM messages_v2 WHERE rowid IN (SELECT rowid FROM messages_v2 WHERE uid IN (" + ids.toString() + ") AND out = 0 AND read_state IN(0,2)" + org.telegram.tghub.TGHubSeen.notSeen(currentAccount, pushDialogs) /* TGHub: Ghost Mode, seen: not notified again */ + " ORDER BY date DESC LIMIT 50) ORDER BY date DESC, mid DESC");
+                    cursor = database.queryFinalized("SELECT read_state, data, send_state, mid, date, uid, replydata FROM messages_v2 WHERE rowid IN (SELECT rowid FROM messages_v2 WHERE uid IN (" + ids.toString() + ") AND out = 0 AND read_state IN(0,2)" + org.telegram.tghub.TGHubSeen.notSeen(currentAccount, pushDialogs, did -> isForum(did, FORUM_TYPE_CHAT)) /* TGHub: seen, or its topic read: not notified again */ + " ORDER BY date DESC LIMIT 50) ORDER BY date DESC, mid DESC");
                     while (cursor.next()) {
                         NativeByteBuffer data = cursor.byteBufferValue(1);
                         if (data != null) {
@@ -12649,6 +12649,8 @@ public class MessagesStorage extends BaseController {
             database.executeFast(String.format(Locale.US, "UPDATE messages_topics" + unreadTopicsIndexedBy + " SET read_state = read_state | 1 WHERE uid = %d AND topic_id = %d AND mid <= %d AND read_state IN(0, 2) AND out = 0", dialogId, mid, readMaxId)).stepThis().dispose();
             //mark mentions as read
             database.executeFast(String.format(Locale.US, "UPDATE messages_topics SET read_state = read_state | 2 WHERE uid = %d AND topic_id = %d AND mid <= %d AND read_state IN(0, 1) AND out = 0", dialogId, mid, readMaxId)).stepThis().dispose();
+
+            if (isForum(dialogId, FORUM_TYPE_CHAT)) getNotificationsController().tghubRemoveReadTopic(dialogId, mid, readMaxId); // TGHub
 
             int unreadMentionsCount = -1;
             if (unreadCount < 0) {

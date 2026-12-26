@@ -906,10 +906,26 @@ public class NotificationsController extends BaseController implements Notificat
      * go, and all up to {@code maxId}; what is left is shown again without a sound, once for all chats of a batch.
      */
     public void tghubRemoveSeen(long dialogId, int maxId) {
+        tghubRemove(dialogId, message -> message.getId() <= maxId || org.telegram.tghub.TGHubSeen.hides(currentAccount, message));
+    }
+
+    /** TGHub: a group's topic was read up to {@code maxId}, here or on another device: its notifications go, the other topics' stay. */
+    public void tghubRemoveReadTopic(long dialogId, long topicId, int maxId) {
+        tghubRemove(dialogId, message -> message.getId() <= maxId && MessageObject.getTopicId(currentAccount, message.messageOwner, true) == topicId);
+    }
+
+    /** TGHub: whether one topic of the open group is on the screen, and this is another one. Notifications queue. */
+    private boolean tghubOtherTopic(long dialogId, long topicId) {
+        return dialogId < 0 && openedTopicId != 0 && topicId != 0 && topicId != openedTopicId;
+    }
+
+    private boolean tghubTopicArrived; // a message of such a topic is to be shown
+
+    private void tghubRemove(long dialogId, Utilities.CallbackReturn<MessageObject, Boolean> which) {
         notificationsQueue.postRunnable(() -> {
             boolean any = false;
             for (MessageObject message : new ArrayList<>(pushMessages)) {
-                if (message.getDialogId() == dialogId && !message.isStoryReactionPush && (message.getId() <= maxId || org.telegram.tghub.TGHubSeen.hides(currentAccount, message))) {
+                if (message.getDialogId() == dialogId && !message.isStoryReactionPush && which.run(message)) {
                     final boolean secret = DialogObject.isEncryptedDialog(dialogId);
                     processReadMessages(null, dialogId, secret ? message.messageOwner.date : 0, secret ? 0 : message.getId(), true); // this one only
                     any = true;
@@ -1277,7 +1293,7 @@ public class NotificationsController extends BaseController implements Notificat
 
                 long originalDialogId = dialogId;
                 long topicId = MessageObject.getTopicId(currentAccount, messageObject.messageOwner, getMessagesController().isForum(messageObject));
-                if (dialogId == openedDialogId && ApplicationLoader.isScreenOn && !messageObject.isStoryReactionPush && !messageObject.isOauthPush) {
+                if (dialogId == openedDialogId && !tghubOtherTopic(dialogId, topicId) /* TGHub */ && ApplicationLoader.isScreenOn && !messageObject.isStoryReactionPush && !messageObject.isOauthPush) {
                     if (!isFcm) {
                         playInChatSound();
                     }
@@ -1336,6 +1352,7 @@ public class NotificationsController extends BaseController implements Notificat
                         hasScheduled = messageObject.messageOwner.from_scheduled;
                     }
                     delayedPushMessages.add(messageObject);
+                    tghubTopicArrived |= originalDialogId == openedDialogId && tghubOtherTopic(originalDialogId, topicId); // TGHub
                     appendMessage(messageObject);
                     if (mid != 0) {
                         if (sparseArray == null) {
@@ -1586,7 +1603,8 @@ public class NotificationsController extends BaseController implements Notificat
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.pushMessagesUpdated);
                 });
             }
-            if (old_unread_count != total_unread_count) {
+            if (old_unread_count != total_unread_count || tghubTopicArrived) { // TGHub: a group with topics counts as one, however many messages
+                tghubTopicArrived = false;
                 if (!notifyCheck) {
                     delayedPushMessages.clear();
                     showOrUpdateNotification(notifyCheck);
@@ -1666,7 +1684,7 @@ public class NotificationsController extends BaseController implements Notificat
                         }
                         settingsCache.put(dialog_id, value);
                     }
-                    if (!value || dialog_id == openedDialogId && ApplicationLoader.isScreenOn) {
+                    if (!value || dialog_id == openedDialogId && !tghubOtherTopic(dialog_id, topicId) /* TGHub */ && ApplicationLoader.isScreenOn) {
                         continue;
                     }
                     if (sparseArray == null) {
@@ -1744,7 +1762,7 @@ public class NotificationsController extends BaseController implements Notificat
                         }
                         settingsCache.put(dialogId, value);
                     }
-                    if (!value || dialogId == openedDialogId && ApplicationLoader.isScreenOn) {
+                    if (!value || dialogId == openedDialogId && !tghubOtherTopic(dialogId, topicId) /* TGHub */ && ApplicationLoader.isScreenOn) {
                         continue;
                     }
                     if (mid != 0) {
