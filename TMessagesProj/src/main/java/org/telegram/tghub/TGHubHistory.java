@@ -414,9 +414,7 @@ public final class TGHubHistory {
             }
         }
         if (ids != null && reason == REASON_SERVER) {
-            final ArrayList<TLRPC.Message> found = TGHubArrived.onDeleted(account, dialogId, ids, known);
-            messages.addAll(keptAnyway(account, found));
-            count(TGHubBackgroundStats.UNKNOWN, new HashSet<>(ids).size() - known.size() - found.size());
+            messages.addAll(keptAnyway(account, TGHubArrived.onDeleted(account, dialogId, ids, known)));
         }
         save(account, messages, reason);
     }
@@ -435,14 +433,10 @@ public final class TGHubHistory {
                 kept.add(message);
             }
         }
-        count(TGHubBackgroundStats.RESCUED, kept.size());
-        return kept;
-    }
-
-    private static void count(int what, int number) {
-        if (number > 0 && TGHubBackground.isOn()) {
-            TGHubBackgroundStats.add(what, number);
+        if (!kept.isEmpty() && TGHubBackground.isOn()) {
+            TGHubBackgroundStats.add(TGHubBackgroundStats.RESCUED, kept.size());
         }
+        return kept;
     }
 
     private static void save(int account, ArrayList<TLRPC.Message> messages, int reason) {
@@ -460,9 +454,9 @@ public final class TGHubHistory {
                     saved.put(message.dialog_id, list = new ArrayList<>());
                 }
                 list.add(message.id);
-                if (mediaKind(message) != TGHubHistoryStore.KIND_TEXT) {
-                    withMedia.add(message);
-                }
+            }
+            if (mediaKind(message) != TGHubHistoryStore.KIND_TEXT) {
+                withMedia.add(message); // saved before, too: its deletion may have come before Telegram dealt with it
             }
         }
         if (!withMedia.isEmpty()) {
@@ -505,8 +499,8 @@ public final class TGHubHistory {
         }
         final int chatType = TGHubHistorySettings.chatType(account, dialogId);
         final boolean added = TGHubHistoryStore.getInstance(account).insertDeleted(dialogId, 0, chatType, now, burned, !burned, kept, message, mediaPath, kind, mediaSize);
-        if (!added && mediaPath != null) {
-            new File(mediaPath).delete();
+        if (!added && mediaPath != null && !TGHubHistoryStore.getInstance(account).hasFile(mediaPath)) {
+            new File(mediaPath).delete(); // not the file of the message that was saved before
         }
         final ChatState state = state(account, dialogId);
         if (burned) {

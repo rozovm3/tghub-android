@@ -7,13 +7,16 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_update;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -22,6 +25,8 @@ import java.util.Set;
  * was deleted within these seconds, the answer has only the deletion, and nothing would be left to save. So what comes
  * is remembered here until it is written, and which deleted messages were not found, for content that comes after its
  * deletion. In memory only, for a short time; how Telegram keeps its state is not changed.
+ *
+ * <p>A deletion that came is not waited for either: it may be dropped like the message, and the answer may name neither.
  */
 public final class TGHubArrived {
 
@@ -51,6 +56,8 @@ public final class TGHubArrived {
     private final LinkedHashMap<String, Came> came = new LinkedHashMap<>();
     /** The deleted messages that nobody knew, and since when. */
     private final LinkedHashMap<String, Long> deleted = new LinkedHashMap<>();
+    /** The deleted messages that were found, and since when: a deletion may be named twice. */
+    private final LinkedHashMap<String, Long> saved = new LinkedHashMap<>();
 
     TGHubArrived() {
     }
@@ -68,6 +75,15 @@ public final class TGHubArrived {
                 saveLate(account, of(account).onCame(messages, SystemClock.elapsedRealtime()));
             }
             of(account).onEdited(edited(updates));
+            final HashMap<Long, ArrayList<Integer>> deletions = deletions(updates);
+            if (!deletions.isEmpty()) {
+                // After Telegram has dealt with these updates: usually the messages are saved and deleted by then.
+                Utilities.stageQueue.postRunnable(() -> MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+                    for (Map.Entry<Long, ArrayList<Integer>> deletion : deletions.entrySet()) {
+                        TGHubHistory.captureInStorage(account, deletion.getKey(), deletion.getValue(), TGHubHistory.REASON_SERVER);
+                    }
+                }));
+            }
         } catch (RuntimeException e) {
             FileLog.e(e); // the messages themselves are more important
         }
@@ -95,7 +111,13 @@ public final class TGHubArrived {
      * {@code dialogId} as in the deletion: 0 for private chats and basic groups.
      */
     static ArrayList<TLRPC.Message> onDeleted(int account, long dialogId, List<Integer> ids, Set<Integer> known) {
-        return of(account).onDeleted(dialogId, ids, known, SystemClock.elapsedRealtime());
+        final TGHubArrived arrived = of(account);
+        final int[] unknown = new int[1];
+        final ArrayList<TLRPC.Message> found = arrived.onDeleted(dialogId, ids, known, SystemClock.elapsedRealtime(), unknown);
+        if (unknown[0] > 0 && TGHubBackground.isOn()) {
+            TGHubBackgroundStats.add(TGHubBackgroundStats.UNKNOWN, unknown[0]);
+        }
+        return found;
     }
 
     /** What the user deletes here is not saved from memory. {@code dialogId} is the chat itself. */
@@ -111,6 +133,7 @@ public final class TGHubArrived {
                 arrived.user = user;
                 arrived.came.clear();
                 arrived.deleted.clear();
+                arrived.saved.clear();
             }
         }
         return arrived;
@@ -125,8 +148,9 @@ public final class TGHubArrived {
         for (TLRPC.Message message : messages) {
             final String key = key(message);
             if (deleted.remove(key) != null) {
+                saved.put(key, now);
                 late.add(message);
-            } else {
+            } else if (!saved.containsKey(key)) {
                 came.remove(key); // to the end
                 came.put(key, new Came(message, now));
             }
@@ -158,6 +182,7 @@ public final class TGHubArrived {
                 final String key = key(message);
                 came.remove(key);
                 if (deleted.remove(key) != null) {
+                    saved.put(key, now);
                     late.add(message);
                 }
             }
@@ -165,19 +190,25 @@ public final class TGHubArrived {
         return late;
     }
 
-    synchronized ArrayList<TLRPC.Message> onDeleted(long dialogId, List<Integer> ids, Set<Integer> known, long now) {
+    /** Adds to {@code unknown} how many never came. */
+    synchronized ArrayList<TLRPC.Message> onDeleted(long dialogId, List<Integer> ids, Set<Integer> known, long now, int[] unknown) {
         final ArrayList<TLRPC.Message> found = new ArrayList<>();
         forgetOld(now);
         for (Integer id : ids) {
             final String key = dialogId + "_" + id;
             final Came message = came.remove(key);
             if (known.contains(id)) {
+                deleted.remove(key);
+                saved.put(key, now);
                 continue;
             }
             if (message != null) {
+                saved.put(key, now);
                 found.add(message.message);
-            } else {
-                deleted.remove(key);
+            } else if (!saved.containsKey(key)) {
+                if (deleted.remove(key) == null) {
+                    unknown[0]++;
+                }
                 deleted.put(key, now);
             }
         }
@@ -203,8 +234,13 @@ public final class TGHubArrived {
             }
             each.remove();
         }
-        for (Iterator<Long> each = deleted.values().iterator(); each.hasNext(); ) {
-            if (now - each.next() <= KEEP && deleted.size() <= DELETED) {
+        forgetOld(deleted, now);
+        forgetOld(saved, now);
+    }
+
+    private static void forgetOld(LinkedHashMap<String, Long> keys, long now) {
+        for (Iterator<Long> each = keys.values().iterator(); each.hasNext(); ) {
+            if (now - each.next() <= KEEP && keys.size() <= DELETED) {
                 break;
             }
             each.remove();
@@ -249,6 +285,38 @@ public final class TGHubArrived {
             }
         }
         return wanted(messages);
+    }
+
+    /** What they delete: the messages of each channel, and of all other chats together (0). */
+    static HashMap<Long, ArrayList<Integer>> deletions(TLRPC.Updates updates) {
+        final HashMap<Long, ArrayList<Integer>> deletions = new HashMap<>();
+        if (updates instanceof TLRPC.TL_updates || updates instanceof TLRPC.TL_updatesCombined) {
+            for (TLRPC.Update update : updates.updates) {
+                addDeleted(deletions, update);
+            }
+        } else if (updates instanceof TLRPC.TL_updateShort) {
+            addDeleted(deletions, updates.update);
+        }
+        return deletions;
+    }
+
+    private static void addDeleted(HashMap<Long, ArrayList<Integer>> deletions, TLRPC.Update update) {
+        final long dialogId;
+        final ArrayList<Integer> ids;
+        if (update instanceof TL_update.TL_updateDeleteMessages) {
+            dialogId = 0;
+            ids = ((TL_update.TL_updateDeleteMessages) update).messages;
+        } else if (update instanceof TL_update.TL_updateDeleteChannelMessages) {
+            dialogId = -((TL_update.TL_updateDeleteChannelMessages) update).channel_id;
+            ids = ((TL_update.TL_updateDeleteChannelMessages) update).messages;
+        } else {
+            return;
+        }
+        ArrayList<Integer> all = deletions.get(dialogId);
+        if (all == null) {
+            deletions.put(dialogId, all = new ArrayList<>());
+        }
+        all.addAll(ids);
     }
 
     private static ArrayList<TLRPC.Message> wanted(ArrayList<TLRPC.Message> messages) {
