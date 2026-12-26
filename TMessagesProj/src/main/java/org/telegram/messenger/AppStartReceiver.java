@@ -24,6 +24,8 @@ public class AppStartReceiver extends BroadcastReceiver {
                 }
                 ApplicationLoader.startPushService();
             });
+        } else if (intent != null && Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction()) && org.telegram.tghub.TGHubBackground.isOn()) { // TGHub
+            AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService);
         }
     }
 }

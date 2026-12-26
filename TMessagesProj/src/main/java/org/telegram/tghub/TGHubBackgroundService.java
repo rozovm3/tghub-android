@@ -1,0 +1,106 @@
+package org.telegram.tghub;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Intent;
+import android.os.Build;
+import android.os.IBinder;
+
+import androidx.core.app.NotificationCompat;
+
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.R;
+import org.telegram.ui.LaunchActivity;
+
+/**
+ * Keeps the process while "Работать в фоне" is on ({@link TGHubBackground}). It does nothing else: the accounts are
+ * loaded as at any start without a screen, and no interface is said to be open. One quiet notification that never
+ * changes and says nothing of accounts or messages.
+ */
+public class TGHubBackgroundService extends Service {
+
+    private static final String CHANNEL = "tghub_background";
+    private static final int NOTIFICATION = 909;
+    private static final String TURN_OFF = "org.telegram.tghub.BACKGROUND_OFF";
+
+    private static volatile boolean running;
+
+    static boolean isRunning() {
+        return running;
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        try {
+            startForeground(NOTIFICATION, notification()); // of the type the manifest names
+            running = true;
+        } catch (Exception e) {
+            FileLog.e(e); // the system does not allow it now
+            stopSelf();
+            return;
+        }
+        ApplicationLoader.postInitApplication(); // takes long: only now
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && TURN_OFF.equals(intent.getAction())) {
+            TGHubBackground.set(false);
+        }
+        if (!running || !TGHubBackground.isOn()) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        return START_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        running = false;
+        TGHubBackground.onEnded();
+        super.onDestroy();
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    private Notification notification() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            // A channel of its own: the user can hide it without losing the others. Not IMPORTANCE_MIN: the system
+            // would add a notification of its own.
+            final NotificationChannel channel = new NotificationChannel(CHANNEL, TGHubStrings.background(), NotificationManager.IMPORTANCE_LOW);
+            channel.setSound(null, null);
+            channel.enableVibration(false);
+            channel.enableLights(false);
+            channel.setShowBadge(false);
+            getSystemService(NotificationManager.class).createNotificationChannel(channel);
+        }
+        final Intent open = new Intent(this, LaunchActivity.class).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        final Intent off = new Intent(this, TGHubBackgroundService.class).setAction(TURN_OFF);
+        return new NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.notification)
+            .setContentTitle(TGHubStrings.backgroundRunning())
+            .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+            .addAction(new NotificationCompat.Action.Builder(0, TGHubStrings.backgroundTurnOff(),
+                PendingIntent.getService(this, 0, off, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+                .setAuthenticationRequired(true) // not by somebody who has only the locked phone
+                .build())
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setOngoing(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setLocalOnly(true)
+            .build();
+    }
+}

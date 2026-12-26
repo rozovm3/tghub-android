@@ -24,6 +24,9 @@ public class TGHubBehaviorActivity extends UniversalFragment {
     private static final int ID_MENU_ITEMS = 1;
     private static final int ID_TRANSLATE_TO = 2;
     private static final int ID_TRANSLATION_SETTINGS = 3;
+    private static final int ID_BACKGROUND = 4;
+    private static final int ID_BACKGROUND_BATTERY = 5;
+    private static final int ID_BACKGROUND_AUTOSTART = 6;
     private static final int ID_OPTION = 100; // + TGHubInterface.Option.ordinal()
 
     private boolean expanded;
@@ -80,6 +83,20 @@ public class TGHubBehaviorActivity extends UniversalFragment {
         items.add(check(TGHubInterface.Option.VIBRATION, TGHubStrings.vibration()));
         items.add(UItem.asShadow(null));
 
+        items.add(TGHubNoteCheckCell.Factory.of(ID_BACKGROUND, TGHubStrings.background(), TGHubStrings.backgroundInfo(), TGHubBackground.isOn()));
+        String hint = null;
+        if (TGHubBackground.isOn()) {
+            if (TGHubBackground.isRestricted()) {
+                items.add(UItem.asButton(ID_BACKGROUND_BATTERY, TGHubStrings.backgroundBattery()));
+                hint = TGHubStrings.backgroundRestricted();
+            }
+            if (TGHubBackground.hasAutostart()) {
+                items.add(UItem.asButton(ID_BACKGROUND_AUTOSTART, TGHubStrings.backgroundAutostart()));
+                hint = (hint == null ? "" : hint + "\n\n") + TGHubStrings.backgroundAutostartInfo();
+            }
+        }
+        items.add(UItem.asShadow(hint));
+
         items.add(UItem.asHeader(TGHubStrings.sectionTranslation()));
         final String language = chosenLanguage();
         items.add(UItem.asButton(ID_TRANSLATE_TO, TGHubStrings.translateTo(), language == null ? TGHubStrings.appLanguage() : languageName(language)));
@@ -123,6 +140,19 @@ public class TGHubBehaviorActivity extends UniversalFragment {
         if (item.id == ID_MENU_ITEMS) {
             expanded = !expanded;
             listView.adapter.update(true);
+            return;
+        } else if (item.id == ID_BACKGROUND) {
+            TGHubBackground.set(!TGHubBackground.isOn());
+            listView.adapter.update(true);
+            if (TGHubBackground.isOn() && TGHubBackground.isRestricted()) {
+                TGHubBackground.askUnrestricted(getParentActivity());
+            }
+            return;
+        } else if (item.id == ID_BACKGROUND_BATTERY) {
+            TGHubBackground.askUnrestricted(getParentActivity());
+            return;
+        } else if (item.id == ID_BACKGROUND_AUTOSTART) {
+            TGHubBackground.openAutostart(getParentActivity());
             return;
         } else if (item.id == ID_TRANSLATE_TO) {
             chooseLanguage(view);

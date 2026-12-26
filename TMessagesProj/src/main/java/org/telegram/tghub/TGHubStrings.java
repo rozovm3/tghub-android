@@ -651,6 +651,45 @@ public final class TGHubStrings {
         return pick("Вибрация в приложении", "In-app vibration");
     }
 
+    public static String background() {
+        return pick("Работать в фоне", "Work in the background");
+    }
+
+    public static String backgroundInfo() {
+        return pick("Удалённые сообщения сохраняются и Sync работает, даже когда TGHub закрыт. Вверху будет постоянное уведомление, батарея тратится немного больше.",
+            "Deleted messages are saved and Sync works even when TGHub is closed. There will be a permanent notification at the top, and the battery is used a little more.");
+    }
+
+    public static String backgroundRunning() {
+        return pick("Работает в фоне", "Working in the background");
+    }
+
+    public static String backgroundTurnOff() {
+        return pick("Выключить", "Turn off");
+    }
+
+    public static String backgroundBattery() {
+        return pick("Снять ограничение батареи", "Lift the battery restriction");
+    }
+
+    public static String backgroundAutostart() {
+        return pick("Разрешить автозапуск", "Allow autostart");
+    }
+
+    public static String backgroundRestricted() {
+        return pick("Телефон может закрывать TGHub, чтобы беречь батарею. Разрешите ему работать без ограничений.",
+            "The phone may close TGHub to save the battery. Allow it to work without restrictions.");
+    }
+
+    public static String backgroundAutostartInfo() {
+        return pick("Без автозапуска телефон может не вернуть TGHub после перезагрузки или закрытия. Если нужная страница не открылась, найдите «Автозапуск» в настройках телефона.",
+            "Without autostart the phone may not bring TGHub back after a reboot or after it was closed. If the right page did not open, look for \"Autostart\" in the phone's settings.");
+    }
+
+    public static String backgroundKeepsOn() {
+        return pick("Включено, пока TGHub работает в фоне: «Настройки ▸ TGHub ▸ Поведение»", "On while TGHub works in the background: Settings ▸ TGHub ▸ Behavior");
+    }
+
     public static String translateTo() {
         return pick("Целевой язык", "Translate to");
     }

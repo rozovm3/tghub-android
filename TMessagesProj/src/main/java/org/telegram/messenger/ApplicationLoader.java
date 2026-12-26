@@ -390,6 +390,7 @@ public class ApplicationLoader extends Application {
     });
 
     public static void startPushService() {
+        org.telegram.tghub.TGHubBackground.update(); // TGHub: "Work in the background"; first, for the other service takes long to start
         SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
         boolean enabled;
         if (preferences.contains("pushService")) {
@@ -397,7 +398,7 @@ public class ApplicationLoader extends Application {
         } else {
             enabled = MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("keepAliveService", false);
         }
-        if (enabled) {
+        if (enabled || org.telegram.tghub.TGHubBackground.isOn()) { // TGHub
             try {
                 applicationContext.startService(new Intent(applicationContext, NotificationsService.class));
             } catch (Throwable ignore) {
