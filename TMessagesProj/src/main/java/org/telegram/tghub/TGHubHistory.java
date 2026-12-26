@@ -300,6 +300,7 @@ public final class TGHubHistory {
         if (ids == null || ids.isEmpty()) {
             return;
         }
+        TGHubArrived.onOwnDeletion(account, dialogId, ids);
         final ArrayList<Integer> kept = new ArrayList<>();
         final ArrayList<Integer> savedCopies = new ArrayList<>();
         final ArrayList<Integer> erased = new ArrayList<>();
@@ -360,7 +361,7 @@ public final class TGHubHistory {
             return;
         }
         final String where = dialogId != 0 ? "uid = " + dialogId : "is_channel = 0";
-        capture(account, String.format(Locale.US, "SELECT uid, data, mid FROM messages_v2 WHERE mid IN(%s) AND %s", TextUtils.join(",", positive), where), reason);
+        capture(account, String.format(Locale.US, "SELECT uid, data, mid FROM messages_v2 WHERE mid IN(%s) AND %s", TextUtils.join(",", positive), where), reason, dialogId, positive);
     }
 
     /** Hook before {@code updateChannelAvailableMessages} clears a channel's history up to {@code maxId}. */
@@ -368,10 +369,11 @@ public final class TGHubHistory {
         if (!TGHubHistorySettings.saveDeletedAnywhere(account)) {
             return;
         }
-        capture(account, String.format(Locale.US, "SELECT uid, data, mid FROM messages_v2 WHERE uid = %d AND mid <= %d AND mid > 0", -channelId, maxId), REASON_SERVER);
+        capture(account, String.format(Locale.US, "SELECT uid, data, mid FROM messages_v2 WHERE uid = %d AND mid <= %d AND mid > 0", -channelId, maxId), REASON_SERVER, 0, null);
     }
 
-    private static void capture(int account, String query, int reason) {
+    /** {@code dialogId} and {@code ids}: the deletion, if it names its messages. */
+    private static void capture(int account, String query, int reason, long dialogId, ArrayList<Integer> ids) {
         final MessagesStorage storage = MessagesStorage.getInstance(account);
         final SQLiteDatabase database = storage.getDatabase();
         if (database == null) {
@@ -379,11 +381,13 @@ public final class TGHubHistory {
         }
         final long selfId = UserConfig.getInstance(account).getClientUserId();
         final ArrayList<TLRPC.Message> messages = new ArrayList<>();
+        final HashSet<Integer> known = new HashSet<>();
         SQLiteCursor cursor = null;
         try {
             cursor = database.queryFinalized(query);
             while (cursor.next()) {
                 final long did = cursor.longValue(0);
+                known.add(cursor.intValue(2));
                 if (DialogObject.isEncryptedDialog(did) || reason != REASON_OWN_KEPT && !TGHubHistorySettings.keepsDeleted(account, did)) {
                     continue;
                 }
@@ -409,9 +413,34 @@ public final class TGHubHistory {
                 cursor.dispose();
             }
         }
+        if (ids != null && reason == REASON_SERVER) {
+            messages.addAll(keptAnyway(account, TGHubArrived.onDeleted(account, dialogId, ids, known)));
+        }
+        save(account, messages, reason);
+    }
+
+    /** Messages whose deletion came before them ({@link TGHubArrived}). Storage queue. */
+    static void saveLate(int account, ArrayList<TLRPC.Message> messages) {
+        save(account, keptAnyway(account, messages), REASON_SERVER);
+    }
+
+    /** Of deleted messages that Telegram's database does not have: those to be saved. */
+    private static ArrayList<TLRPC.Message> keptAnyway(int account, ArrayList<TLRPC.Message> messages) {
+        final ArrayList<TLRPC.Message> kept = new ArrayList<>();
+        for (TLRPC.Message message : messages) {
+            final long dialogId = MessageObject.getDialogId(message);
+            if (dialogId != 0 && TGHubHistorySettings.keepsDeleted(account, dialogId) && !TGHubHistoryStore.getInstance(account).isSavedDeleted(dialogId, message.id)) {
+                kept.add(message);
+            }
+        }
+        return kept;
+    }
+
+    private static void save(int account, ArrayList<TLRPC.Message> messages, int reason) {
         if (messages.isEmpty()) {
             return;
         }
+        final MessagesStorage storage = MessagesStorage.getInstance(account);
         final int now = ConnectionsManager.getInstance(account).getCurrentTime();
         final HashMap<Long, ArrayList<Integer>> saved = new HashMap<>();
         final ArrayList<TLRPC.Message> withMedia = new ArrayList<>();

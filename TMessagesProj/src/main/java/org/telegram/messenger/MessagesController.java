@@ -16123,6 +16123,9 @@ public class MessagesController extends BaseController implements NotificationCe
                 return;
             }
         }
+        if (!fromQueue) {
+            org.telegram.tghub.TGHubArrived.onUpdates(currentAccount, updates); // TGHub: message history
+        }
         ArrayList<Long> needGetChannelsDiff = null;
         boolean needGetDiff = false;
         boolean needReceivedQueue = false;

@@ -14220,6 +14220,7 @@ public class MessagesStorage extends BaseController {
                     int downloadMediaMaskFinal = downloadMediaMask;
                     AndroidUtilities.runOnUIThread(() -> getDownloadController().newDownloadObjectsAvailable(downloadMediaMaskFinal));
                 }
+                org.telegram.tghub.TGHubArrived.onWritten(currentAccount, messages); // TGHub: message history
                 updateWidgets(dids);
                 if (changedSavedMessages != null) {
                     final ArrayList<TLRPC.Message> finalChangedSavedMessages = changedSavedMessages;
