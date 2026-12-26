@@ -226,6 +226,11 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         isHasCounterErrorAnimator.setValue(isError, animated);
     }
 
+    @Override
+    protected boolean verifyDrawable(@NonNull Drawable who) {
+        return who == counter || super.verifyDrawable(who); // TGHub: else a changed number is not drawn until something else is
+    }
+
     public void setPremiumBadge(boolean usePremiumBadge) {
         usePremiumCounter = usePremiumBadge;
     }
