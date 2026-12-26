@@ -584,6 +584,7 @@ public class FileLoader extends BaseController {
 
     public void cancelLoadFiles(ArrayList<String> fileNames) {
         for (int a = 0, N = fileNames.size(); a < N; a++) {
+            if (org.telegram.tghub.TGHubMediaAhead.holds(currentAccount, fileNames.get(a))) continue; // TGHub: message history, the saved copy waits for it
             cancelLoadFile(null, null, null, null, null, fileNames.get(a), true);
         }
     }

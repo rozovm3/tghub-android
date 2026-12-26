@@ -1269,6 +1269,16 @@ final class TGHubSyncStore {
         return result;
     }
 
+    /** This device's file has come late: if the server has a smaller one of it, that was not the whole, and ours takes its place. */
+    void replaceSmaller(String table, String where, long size) {
+        final long row = number("SELECT rowid FROM " + table + " WHERE " + where);
+        final Medium medium = medium(table, row);
+        final Records.StoredFile known = medium == null ? null : file(medium.target);
+        if (known != null && known.size < size) {
+            uploaded(table, row, -2);
+        }
+    }
+
     void uploaded(String table, long row, int state) {
         db().execSQL("UPDATE " + table + " SET upload = " + state + " WHERE rowid = " + row);
     }

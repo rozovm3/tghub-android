@@ -15005,6 +15005,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                         AndroidUtilities.runOnUIThread(() -> getNotificationsController().processNewMessages(pushMessages, true, false, null));
                                     }
                                     getMessagesStorage().putMessages(res.new_messages, true, false, false, getDownloadController().getAutodownloadMask(), 0, 0);
+                                    org.telegram.tghub.TGHubMediaAhead.onArrived(currentAccount, res.new_messages); // TGHub: "Download at once"
                                 });
                             }
 
@@ -15278,6 +15279,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                         AndroidUtilities.runOnUIThread(() -> getNotificationsController().processNewMessages(pushMessages, !(res instanceof TLRPC.TL_updates_differenceSlice), false, null));
                                     }
                                     getMessagesStorage().putMessages(res.new_messages, true, false, false, getDownloadController().getAutodownloadMask(), 0, 0);
+                                    org.telegram.tghub.TGHubMediaAhead.onArrived(currentAccount, res.new_messages); // TGHub: "Download at once"
 
                                     for (int a = 0; a < messages.size(); a++) {
                                         long dialogId = messages.keyAt(a);
@@ -18050,6 +18052,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (messagesArr != null) {
             getStatsController().incrementReceivedItemsCount(ApplicationLoader.getCurrentNetworkType(), StatsController.TYPE_MESSAGES, messagesArr.size());
             getMessagesStorage().putMessages(messagesArr, true, true, false, getDownloadController().getAutodownloadMask(), 0, 0);
+            org.telegram.tghub.TGHubMediaAhead.onArrived(currentAccount, messagesArr); // TGHub: "Download at once"
         }
 
         if (ephemeralUpdates != null) {

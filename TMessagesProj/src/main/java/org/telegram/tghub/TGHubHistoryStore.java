@@ -267,7 +267,8 @@ public final class TGHubHistoryStore {
         }
     }
 
-    public void insertEdit(long dialogId, int chatType, int savedAt, TLRPC.Message message, String mediaPath, int mediaKind, long mediaSize) {
+    /** Returns the row, or -1. */
+    public long insertEdit(long dialogId, int chatType, int savedAt, TLRPC.Message message, String mediaPath, int mediaKind, long mediaSize) {
         try {
             final ContentValues values = new ContentValues();
             values.put("dialog_id", dialogId);
@@ -285,10 +286,46 @@ public final class TGHubHistoryStore {
                     removeEdit(other.rowId); // it had come from another device before
                 }
             }
-            db().insert("edits", null, values);
+            final long row = db().insert("edits", null, values);
             TGHubSync.changed(account);
+            return row;
         } catch (Exception e) {
             FileLog.e(e);
+            return -1;
+        }
+    }
+
+    /** Whether a saved message or version uses this file; true also when that cannot be told. */
+    boolean hasFile(String path) {
+        try (Cursor cursor = db().rawQuery("SELECT 1 FROM deleted WHERE media_path = ?1 UNION ALL SELECT 1 FROM edits WHERE media_path = ?1 LIMIT 1", new String[]{path})) {
+            return cursor.moveToNext();
+        } catch (Exception e) {
+            FileLog.e(e);
+            return true;
+        }
+    }
+
+    /**
+     * The file of a deleted message (row 0) or of an earlier version that was saved without it. False: it is not there any
+     * more, has a file, or its media was cleared or erased meanwhile.
+     */
+    boolean setFile(long dialogId, int mid, long row, String path, long size) {
+        try {
+            final ContentValues values = new ContentValues();
+            values.put("media_path", path);
+            values.put("media_size", size);
+            values.put("passed", 0); // to the other devices: its record once more, then the file
+            values.put("upload", 0);
+            final String table = row == 0 ? "deleted" : "edits", where = row == 0 ? "dialog_id = " + dialogId + " AND mid = " + mid : "rowid = " + row;
+            final boolean set = db().update(table, values, where + " AND media_path IS NULL AND received = 0 AND hidden = 0 AND media_hidden = 0 AND media_cleared = 0", null) > 0;
+            if (set) {
+                sync.replaceSmaller(table, where, size);
+                TGHubSync.changed(account);
+            }
+            return set;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
         }
     }
 

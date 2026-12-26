@@ -453,6 +453,7 @@ public final class TGHubHistory {
         }
         String mediaPath = null;
         long mediaSize = 0;
+        boolean unfinished = false;
         final int kind = mediaKind(message);
         if (kind != TGHubHistoryStore.KIND_TEXT && (burned || TGHubHistorySettings.keepsMedia(account, dialogId, TGHubHistorySettings.mediaBit(kind)))) {
             // a kept self-destructing medium is the point of keeping it: its file is copied whatever "Сохранять медиа" says
@@ -460,6 +461,8 @@ public final class TGHubHistory {
             if (copy != null) {
                 mediaPath = copy.getAbsolutePath();
                 mediaSize = copy.length();
+            } else if (!burned) {
+                unfinished = true;
             }
         }
         final int chatType = TGHubHistorySettings.chatType(account, dialogId);
@@ -472,6 +475,10 @@ public final class TGHubHistory {
             state.burned.add(message.id);
         } else {
             state.deleted.add(message.id);
+        }
+        if (unfinished) {
+            original.dialog_id = dialogId;
+            TGHubMediaAhead.onMissing(account, original, 0);
         }
         return added;
     }
@@ -1050,16 +1057,22 @@ public final class TGHubHistory {
                 }
                 String mediaPath = null;
                 long mediaSize = 0;
+                boolean unfinished = false;
                 final int kind = mediaKind(version);
                 if (kind != TGHubHistoryStore.KIND_TEXT && !sameMedia(old.media, message.media) && TGHubHistorySettings.keepsMedia(account, did, TGHubHistorySettings.mediaBit(kind))) {
                     final File copy = copyMedia(account, did, old, "e" + now);
                     if (copy != null) {
                         mediaPath = copy.getAbsolutePath();
                         mediaSize = copy.length();
+                    } else {
+                        unfinished = true;
                     }
                 }
-                TGHubHistoryStore.getInstance(account).insertEdit(did, TGHubHistorySettings.chatType(account, did), now, version, mediaPath, kind, mediaSize);
+                final long row = TGHubHistoryStore.getInstance(account).insertEdit(did, TGHubHistorySettings.chatType(account, did), now, version, mediaPath, kind, mediaSize);
                 state(account, did).edited.add(message.id);
+                if (unfinished && row > 0) {
+                    TGHubMediaAhead.onMissing(account, old, row);
+                }
                 changed = true;
             }
             if (changed) {
@@ -1169,7 +1182,7 @@ public final class TGHubHistory {
 
     // --- media ---
 
-    private static int mediaKind(TLRPC.Message message) {
+    static int mediaKind(TLRPC.Message message) {
         final TLRPC.MessageMedia media = MessageObject.getMedia(message);
         if (media instanceof TLRPC.TL_messageMediaPhoto && media.photo != null) {
             return TGHubHistoryStore.KIND_PHOTO;
@@ -1209,6 +1222,29 @@ public final class TGHubHistory {
             }
         }
         return null;
+    }
+
+    static boolean hasFile(int account, TLRPC.Message message) {
+        return sourceFile(account, message) != null;
+    }
+
+    /**
+     * The file of a message that was saved without it has come after all: it is copied now, and passed on to the user's
+     * other devices. {@code row}: the saved version, 0 for a deleted message. Storage queue.
+     */
+    static void onFileCame(int account, TLRPC.Message message, long row) {
+        final File copy = copyMedia(account, message.dialog_id, message, row == 0 ? "d" : "e" + row);
+        if (copy == null) {
+            return;
+        }
+        final TGHubHistoryStore store = TGHubHistoryStore.getInstance(account);
+        if (!store.setFile(message.dialog_id, message.id, row, copy.getAbsolutePath(), copy.length())) {
+            if (!store.hasFile(copy.getAbsolutePath())) {
+                copy.delete(); // the message was cleared or erased meanwhile
+            }
+            return;
+        }
+        AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_MESSAGE_TEXT));
     }
 
     private static File copyMedia(int account, long dialogId, TLRPC.Message message, String tag) {

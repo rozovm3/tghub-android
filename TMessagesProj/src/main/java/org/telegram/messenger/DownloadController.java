@@ -531,6 +531,7 @@ public class DownloadController extends BaseController implements NotificationCe
     }
 
     public void checkAutodownloadSettings() {
+        org.telegram.tghub.TGHubMediaAhead.onSettings(currentAccount); // TGHub: "Download at once"
         int currentMask = getCurrentDownloadMask();
         if (currentMask == lastCheckMask) {
             return;
@@ -1120,11 +1121,13 @@ public class DownloadController extends BaseController implements NotificationCe
             }
             if (downloadObject.object instanceof TLRPC.Document) {
                 TLRPC.Document document = (TLRPC.Document) downloadObject.object;
+                if (org.telegram.tghub.TGHubMediaAhead.holds(currentAccount, FileLoader.getAttachFileName(document))) continue; // TGHub: message history
                 getFileLoader().cancelLoadFile(document, true);
             } else if (downloadObject.object instanceof TLRPC.Photo) {
                 TLRPC.Photo photo = (TLRPC.Photo) downloadObject.object;
                 TLRPC.PhotoSize photoSize = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, AndroidUtilities.getPhotoSize());
                 if (photoSize != null) {
+                    if (org.telegram.tghub.TGHubMediaAhead.holds(currentAccount, FileLoader.getAttachFileName(photoSize))) continue; // TGHub: message history
                     getFileLoader().cancelLoadFile(photoSize, true);
                 }
             }
