@@ -16,10 +16,13 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
 import org.telegram.ui.LaunchActivity;
 
+import java.io.FileDescriptor;
+import java.io.PrintWriter;
+
 /**
- * Keeps the process while "Работать в фоне" is on ({@link TGHubBackground}). It does nothing else: the accounts are
- * loaded as at any start without a screen, and no interface is said to be open. One quiet notification that never
- * changes and says nothing of accounts or messages.
+ * Keeps the process while "Работать в фоне" is on ({@link TGHubBackground}). It does nothing else: the accounts are loaded as at any start without a screen,
+ * and no interface is said to be open. One quiet notification that never changes and says nothing of accounts or
+ * messages. {@code dumpsys activity service} shows what it costs.
  */
 public class TGHubBackgroundService extends Service {
 
@@ -45,6 +48,11 @@ public class TGHubBackgroundService extends Service {
             return;
         }
         ApplicationLoader.postInitApplication(); // takes long: only now
+    }
+
+    @Override
+    protected void dump(FileDescriptor file, PrintWriter out, String[] args) {
+        TGHubBackgroundConnection.print(out);
     }
 
     @Override

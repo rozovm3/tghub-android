@@ -1006,6 +1006,7 @@ public class FileLoader extends BaseController {
                     checkDownloadQueue(operation, operation.getQueue(), 0);
                     return;
                 }
+                org.telegram.tghub.TGHubBackgroundConnection.onLoaded(currentAccount, fileName); // TGHub
                 FilePathDatabase.FileMeta fileMeta = getFileMetadataFromParent(currentAccount, parentObject);
                 if (fileMeta != null) {
                     getFileLoader().getFileDatabase().saveFileDialogId(finalFile, fileMeta);
@@ -1029,6 +1030,7 @@ public class FileLoader extends BaseController {
 
             @Override
             public void didFailedLoadingFile(FileLoadOperation operation, int reason) {
+                org.telegram.tghub.TGHubBackgroundConnection.onLoaded(currentAccount, fileName); // TGHub
                 loadOperationPathsUI.remove(fileName);
                 checkDownloadQueue(operation, operation.getQueue());
                 if (delegate != null) {
@@ -1065,6 +1067,9 @@ public class FileLoader extends BaseController {
             }
         };
         operation.setDelegate(fileLoadOperationDelegate);
+        if (location != null) {
+            org.telegram.tghub.TGHubBackgroundConnection.onPhoto(currentAccount, fileName); // TGHub: "Work in the background"
+        }
 
         loadOperationPaths.put(finalFileName, operation);
         operation.setPriority(priority);

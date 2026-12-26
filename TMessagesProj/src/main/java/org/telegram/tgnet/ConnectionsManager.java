@@ -849,6 +849,7 @@ public class ConnectionsManager extends BaseController {
 
     @Keep
     public static void onUnparsedMessageReceived(long address, final int currentAccount, long messageId) {
+        org.telegram.tghub.TGHubBackgroundConnection.onUpdate(currentAccount); // TGHub: "Work in the background"
         try {
             NativeByteBuffer buff = NativeByteBuffer.wrap(address);
             buff.setDataSourceType(TLDataSourceType.NETWORK);
@@ -1000,6 +1001,9 @@ public class ConnectionsManager extends BaseController {
     }
 
     public static void onInternalPushReceived(final int currentAccount) {
+        if (org.telegram.tghub.TGHubBackgroundConnection.onPush(currentAccount)) { // TGHub: "Work in the background"
+            return;
+        }
         KeepAliveJob.startJob();
     }
 
