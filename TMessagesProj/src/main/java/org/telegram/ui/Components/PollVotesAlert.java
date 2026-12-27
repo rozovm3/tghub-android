@@ -601,6 +601,7 @@ public class PollVotesAlert extends BottomSheet {
                 if (response != null) {
                     TLRPC.TL_messages_votesList res = (TLRPC.TL_messages_votesList) response;
                     getMessagesController().putUsers(res.users, false);
+                    org.telegram.tghub.TGHubLastSeen.onList(currentAccount, res.votes); // TGHub
                     if (!res.votes.isEmpty()) {
                         loadedVoters.add(new VotesList(res, answerVoters.option));
                     }
@@ -918,6 +919,7 @@ public class PollVotesAlert extends BottomSheet {
                     if (response != null) {
                         final TLRPC.TL_messages_votesList res = (TLRPC.TL_messages_votesList) response;
                         getMessagesController().putUsers(res.users, false);
+                        org.telegram.tghub.TGHubLastSeen.onList(currentAccount, res.votes); // TGHub
                         votesList.votes.addAll(res.votes);
                         votesList.next_offset = res.next_offset;
                         animateSectionUpdates(null);

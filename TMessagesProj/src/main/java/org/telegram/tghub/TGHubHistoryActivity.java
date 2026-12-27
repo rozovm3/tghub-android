@@ -39,6 +39,7 @@ public class TGHubHistoryActivity extends UniversalFragment {
     private static final int ID_RETENTION = 11;
     private static final int ID_STORAGE = 12;
     private static final int ID_READ_DATES = 13;
+    private static final int ID_LAST_SEEN = 14;
     private static final int ID_TIMES_CLEAR = 15;
     private static final int ID_DELETED_TYPE = 100; // + chat type
     private static final int ID_EDITS_TYPE = 200; // + chat type
@@ -127,7 +128,8 @@ public class TGHubHistoryActivity extends UniversalFragment {
         items.add(UItem.asShadow(TGHubStrings.messageHistoryFooter() + "\n\n" + TGHubStrings.saveWhatFooter()));
 
         items.add(UItem.asCheck(ID_READ_DATES, TGHubStrings.saveReadDates()).setChecked(TGHubHistorySettings.saveReadDates(account)));
-        if (TGHubReadDates.any(account)) {
+        items.add(UItem.asCheck(ID_LAST_SEEN, TGHubStrings.saveLastSeen()).setChecked(TGHubHistorySettings.saveLastSeen(account)));
+        if (TGHubReadDates.any(account) || TGHubLastSeen.any(account)) {
             items.add(UItem.asButton(ID_TIMES_CLEAR, R.drawable.msg_clear, TGHubStrings.clearTimes()).red());
         }
         items.add(UItem.asShadow(TGHubStrings.timesFooter()));
@@ -217,6 +219,9 @@ public class TGHubHistoryActivity extends UniversalFragment {
             TGHubHistorySettings.setSaveInBots(account, !TGHubHistorySettings.saveInBots(account));
         } else if (id == ID_READ_DATES) {
             TGHubHistorySettings.setSaveReadDates(account, !TGHubHistorySettings.saveReadDates(account));
+        } else if (id == ID_LAST_SEEN) {
+            TGHubHistorySettings.setSaveLastSeen(account, !TGHubHistorySettings.saveLastSeen(account));
+            TGHubReadDates.refresh(account);
         } else if (id == ID_TIMES_CLEAR) {
             confirmClearTimes();
             return;

@@ -463,6 +463,7 @@ public class StoriesController {
         }
         MessagesController.getInstance(currentAccount).putUsers(storiesResponse.users, fromCache);
         MessagesController.getInstance(currentAccount).putChats(storiesResponse.chats, fromCache);
+        org.telegram.tghub.TGHubLastSeen.onList(currentAccount, storiesResponse.peer_stories); // TGHub
 
         final int now = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
         for (int i = 0; i < storiesResponse.peer_stories.size(); i++) {
@@ -1103,6 +1104,7 @@ public class StoriesController {
             MessagesController.getInstance(currentAccount).putUsers(stories_userStories.users, false);
             TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(user_id);
             TL_stories.PeerStories stories = stories_userStories.stories;
+            org.telegram.tghub.TGHubLastSeen.onList(currentAccount, Collections.singletonList(stories)); // TGHub
             long dialogId = DialogObject.getPeerDialogId(stories.peer);
             allStoriesMap.put(dialogId, stories);
             if (user != null && (isContactOrService(user) || user.self)) {

@@ -383,9 +383,87 @@ public final class TGHubStrings {
         return pick("Сохранять дату чтения", "Save read time");
     }
 
+    public static String saveLastSeen() {
+        return pick("Сохранять последний онлайн", "Save last seen");
+    }
+
+    public static String seenNotBefore(String time) {
+        return pick("был(а) не раньше " + time, "last seen no earlier than " + time);
+    }
+
+    public static String youHideYours() {
+        return pick("Вы скрыли своё время, поэтому не видите чужое", "You hide your time, so you do not see that of others");
+    }
+
+    public static String telegramSays(String status) {
+        return "Telegram: " + status;
+    }
+
+    /** By what it is known ({@link TGHubLastSeen}). */
+    public static String seenBy(int reason) {
+        switch (reason) {
+            case TGHubLastSeen.MESSAGE:
+                return pick("написал(а) сообщение", "wrote a message");
+            case TGHubLastSeen.EDIT:
+                return pick("изменил(а) сообщение", "edited a message");
+            case TGHubLastSeen.REACTION:
+                return pick("поставил(а) реакцию", "reacted to a message");
+            case TGHubLastSeen.TYPING:
+                return pick("печатал(а)", "was typing");
+            case TGHubLastSeen.RECORDING:
+                return pick("записывал(а) сообщение", "was recording a message");
+            case TGHubLastSeen.READ:
+                return pick("прочитал(а) ваше сообщение", "read your message");
+            case TGHubLastSeen.ONLINE:
+                return pick("был(а) в сети до того, как время скрыли", "was online before the time was hidden");
+            case TGHubLastSeen.STORY:
+                return pick("опубликовал(а) историю", "posted a story");
+            case TGHubLastSeen.CALLED:
+                return pick("звонил(а) вам", "called you");
+            case TGHubLastSeen.ANSWERED:
+                return pick("ответил(а) на ваш звонок", "answered your call");
+            case TGHubLastSeen.DECLINED:
+                return pick("сбросил(а) ваш звонок", "declined your call");
+            case TGHubLastSeen.VIDEO_CHAT:
+                return pick("вошёл(ла) в видеочат группы", "joined a video chat of a group");
+            case TGHubLastSeen.JOINED:
+                return pick("вступил(а) в группу", "joined a group");
+            case TGHubLastSeen.LEFT:
+                return pick("вышел(ла) из группы", "left a group");
+            case TGHubLastSeen.PINNED:
+                return pick("закрепил(а) сообщение", "pinned a message");
+            case TGHubLastSeen.THEME:
+                return pick("сменил(а) тему чата", "changed the chat theme");
+            case TGHubLastSeen.TIMER:
+                return pick("сменил(а) таймер чата", "changed the chat timer");
+            case TGHubLastSeen.SCREENSHOT:
+                return pick("сделал(а) снимок экрана", "took a screenshot");
+            case TGHubLastSeen.PHOTO:
+                return pick("сменил(а) фото профиля", "changed the profile photo");
+            case TGHubLastSeen.NAME:
+                return pick("сменил(а) имя", "changed the name");
+            case TGHubLastSeen.EMOJI_STATUS:
+                return pick("сменил(а) эмодзи-статус", "changed the emoji status");
+            case TGHubLastSeen.STORY_VIEW:
+                return pick("посмотрел(а) вашу историю", "viewed your story");
+            case TGHubLastSeen.VOTE:
+                return pick("проголосовал(а) в опросе", "voted in a poll");
+            case TGHubLastSeen.GROUP_READ:
+                return pick("прочитал(а) сообщение в группе", "read a message in a group");
+            case TGHubLastSeen.GIFT:
+                return pick("подарил(а) подарок", "sent a gift");
+            case TGHubLastSeen.PAYMENT:
+                return pick("прислал(а) платёж", "sent a payment");
+            case TGHubLastSeen.GAME:
+                return pick("сыграл(а) в игру", "played a game");
+            default:
+                return pick("пользовался(лась) Telegram", "used Telegram");
+        }
+    }
+
     public static String timesFooter() {
-        return pick("Когда собеседник прочитал ваше сообщение — для случаев, когда Telegram этого не показывает. TGHub запоминает только то, что Telegram и так прислал этому устройству, и ничего дополнительно не запрашивает. Одна последняя запись на человека, только на этом устройстве. Выключение прячет записи, «Очистить» удаляет.",
-                "When the other person read your message, for the cases when Telegram does not show it. TGHub remembers only what Telegram has sent to this device anyway and asks for nothing more. One last record per person, on this device only. Switching off hides the records, \u201cClear\u201d deletes them.");
+        return pick("Когда собеседник прочитал ваше сообщение и когда он точно пользовался Telegram — для случаев, когда Telegram этого не показывает. TGHub запоминает только то, что Telegram и так прислал этому устройству, и ничего дополнительно не запрашивает. Одна последняя запись на человека, только на этом устройстве. Выключение прячет записи, «Очистить» удаляет.",
+                "When the other person read your message and when they certainly used Telegram, for the cases when Telegram does not show it. TGHub remembers only what Telegram has sent to this device anyway and asks for nothing more. One last record per person, on this device only. Switching off hides the records, \u201cClear\u201d deletes them.");
     }
 
     public static String clearTimes() {

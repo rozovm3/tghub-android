@@ -1148,6 +1148,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             printString = TextUtils.replace(printString, new String[]{"..."}, new String[]{""});
         }
         CharSequence newSubtitle;
+        TLRPC.User tghubStatusOf = null; // TGHub: whose status it is
         boolean useOnlineColor = false;
         if (printString == null || printString.length() == 0 || ChatObject.isChannel(chat) && !chat.megagroup) {
             if (parentFragment.isThreadChat() && !parentFragment.isTopic) {
@@ -1258,6 +1259,8 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                 } else {
                     isOnline[0] = false;
                     newStatus = LocaleController.formatUserStatus(currentAccount, user, isOnline, allowShorterStatus ? statusMadeShorter : null);
+                    newStatus = org.telegram.tghub.TGHubLastSeen.status(currentAccount, user, isOnline[0], newStatus.toString()); // TGHub
+                    tghubStatusOf = user;
                     useOnlineColor = isOnline[0];
                 }
                 newSubtitle = newStatus;
@@ -1300,6 +1303,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             useOnlineColor = true;
             setTypingAnimation(true);
         }
+        org.telegram.tghub.TGHubLastSeen.setClick(getSubtitleTextView(), parentFragment, currentAccount, tghubStatusOf, useOnlineColor, false, false); // TGHub
         lastSubtitleColorKey = useOnlineColor ? Theme.key_chat_status : Theme.key_actionBarDefaultSubtitle;
         if (lastSubtitle == null) {
             if (subtitleTextView != null) {

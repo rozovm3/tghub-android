@@ -2675,6 +2675,7 @@ public class ContactsController extends BaseController {
                             }
 
                             TLRPC.User user = getMessagesController().getUser(status.user_id);
+                            org.telegram.tghub.TGHubLastSeen.onStatus(currentAccount, user, status.status); // TGHub
                             if (user != null) {
                                 user.status = status.status;
                             }

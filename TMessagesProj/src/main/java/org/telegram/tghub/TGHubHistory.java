@@ -1549,6 +1549,7 @@ public final class TGHubHistory {
         TGHubDeletedPreview.forget(account);
         TGHubChatExceptions.forget(account); // the chat exceptions live in the same database
         TGHubReadDates.forget(account);
+        TGHubLastSeen.forget(account);
     }
 
     // --- retention ---
@@ -1565,6 +1566,7 @@ public final class TGHubHistory {
     public static void onStorageSettled(int account) {
         TGHubSeen.preload(account);
         TGHubReadDates.preload(account);
+        TGHubLastSeen.preload(account);
         checkRetention(account);
     }
 

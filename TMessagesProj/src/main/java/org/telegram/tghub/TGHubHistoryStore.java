@@ -141,6 +141,7 @@ public final class TGHubHistoryStore {
             TGHubSyncStore.addTimes(database); // version 6
             // version 7: docs/spec/read-date-last-seen.md, one row per person, on this device only
             database.execSQL("CREATE TABLE IF NOT EXISTS read_dates (user_id INTEGER PRIMARY KEY, min_id INTEGER, max_id INTEGER, after INTEGER, date INTEGER)");
+            database.execSQL("CREATE TABLE IF NOT EXISTS last_seen (user_id INTEGER PRIMARY KEY, date INTEGER, reason INTEGER)");
             database.setVersion(VERSION);
             database.setTransactionSuccessful();
         } finally {
@@ -776,7 +777,7 @@ public final class TGHubHistoryStore {
         }
     }
 
-    // --- when people read, and were seen (TGHubReadDates) ---
+    // --- when people read, and were seen (TGHubReadDates, TGHubLastSeen) ---
 
     java.util.HashMap<Long, TGHubReadDates.Read> loadReadDates() {
         final java.util.HashMap<Long, TGHubReadDates.Read> result = new java.util.HashMap<>();
@@ -798,6 +799,26 @@ public final class TGHubHistoryStore {
         }
     }
 
+    java.util.HashMap<Long, int[]> loadLastSeen() {
+        final java.util.HashMap<Long, int[]> result = new java.util.HashMap<>();
+        try (Cursor cursor = db().rawQuery("SELECT user_id, date, reason FROM last_seen", null)) {
+            while (cursor.moveToNext()) {
+                result.put(cursor.getLong(0), new int[]{cursor.getInt(1), cursor.getInt(2)});
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return result;
+    }
+
+    void putLastSeen(long userId, int date, int reason) {
+        try {
+            db().execSQL("INSERT OR REPLACE INTO last_seen (user_id, date, reason) VALUES (?, ?, ?)", new Object[]{userId, date, reason});
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
     /** "Очистить" for these times: of one person, or (0) of all. */
     void clearTimes(long userId) {
         deleteTimes(userId == 0 ? "1 = 1" : "user_id = " + userId);
@@ -806,10 +827,12 @@ public final class TGHubHistoryStore {
     private void deleteTimes(String where) {
         try {
             db().execSQL("DELETE FROM read_dates WHERE " + where);
+            db().execSQL("DELETE FROM last_seen WHERE " + where);
         } catch (Exception e) {
             FileLog.e(e);
         }
         TGHubReadDates.forget(account);
+        TGHubLastSeen.forget(account);
         TGHubReadDates.refresh(account);
     }
 

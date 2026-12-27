@@ -188,6 +188,7 @@ public class RecentVotersCell extends FrameLayout {
                     completed = res.next_offset == null;
                     count = res.count;
                     votes.addAll(res.votes);
+                    org.telegram.tghub.TGHubLastSeen.onList(currentAccount, res.votes); // TGHub
 
                     if (onUpdate != null) {
                         onUpdate.run();

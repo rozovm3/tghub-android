@@ -4858,6 +4858,7 @@ public class MessagesController extends BaseController implements NotificationCe
             }
         } else {
             if (!fromCache) {
+                org.telegram.tghub.TGHubLastSeen.onStatus(currentAccount, oldUser, user.status); // TGHub
                 users.put(user.id, user);
                 if (user.id == getUserConfig().getClientUserId()) {
                     getUserConfig().setCurrentUser(user);
@@ -5760,6 +5761,7 @@ public class MessagesController extends BaseController implements NotificationCe
             if (error == null) {
                 TLRPC.TL_users_userFull res = (TLRPC.TL_users_userFull) response;
                 TLRPC.UserFull userFull = res.full_user;
+                org.telegram.tghub.TGHubLastSeen.onProfile(currentAccount, userFull); // TGHub
                 for (int a = 0, N = res.users.size(); a < N; a++) {
                     final TLRPC.User u = res.users.get(a);
                     if (u != null && u.id == user.id && u.bot && !u.min) {
@@ -15006,10 +15008,12 @@ public class MessagesController extends BaseController implements NotificationCe
                                     }
                                     getMessagesStorage().putMessages(res.new_messages, true, false, false, getDownloadController().getAutodownloadMask(), 0, 0);
                                     org.telegram.tghub.TGHubMediaAhead.onArrived(currentAccount, res.new_messages); // TGHub: "Download at once"
+                                    org.telegram.tghub.TGHubLastSeen.onMessages(currentAccount, res.new_messages); // TGHub
                                 });
                             }
 
                             if (!res.other_updates.isEmpty()) {
+                                org.telegram.tghub.TGHubLastSeen.onMissed(currentAccount, res.other_updates); // TGHub
                                 processUpdateArray(res.other_updates, res.users, res.chats, true, 0);
                             }
                             processChannelsUpdatesQueue(channelId, 1);
@@ -15281,6 +15285,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                     }
                                     getMessagesStorage().putMessages(res.new_messages, true, false, false, getDownloadController().getAutodownloadMask(), 0, 0);
                                     org.telegram.tghub.TGHubMediaAhead.onArrived(currentAccount, res.new_messages); // TGHub: "Download at once"
+                                    org.telegram.tghub.TGHubLastSeen.onMessages(currentAccount, res.new_messages); // TGHub
 
                                     for (int a = 0; a < messages.size(); a++) {
                                         long dialogId = messages.keyAt(a);
@@ -15298,6 +15303,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             }
 
                             if (!res.other_updates.isEmpty()) {
+                                org.telegram.tghub.TGHubLastSeen.onMissed(currentAccount, res.other_updates); // TGHub
                                 processUpdateArray(res.other_updates, res.users, res.chats, true, 0);
                             }
 
@@ -16127,6 +16133,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (!fromQueue) {
             org.telegram.tghub.TGHubArrived.onUpdates(currentAccount, updates); // TGHub: message history
             org.telegram.tghub.TGHubReadDates.onUpdates(currentAccount, updates); // TGHub
+            org.telegram.tghub.TGHubLastSeen.onUpdates(currentAccount, updates); // TGHub
         }
         ArrayList<Long> needGetChannelsDiff = null;
         boolean needGetDiff = false;
@@ -18058,6 +18065,7 @@ public class MessagesController extends BaseController implements NotificationCe
             getStatsController().incrementReceivedItemsCount(ApplicationLoader.getCurrentNetworkType(), StatsController.TYPE_MESSAGES, messagesArr.size());
             getMessagesStorage().putMessages(messagesArr, true, true, false, getDownloadController().getAutodownloadMask(), 0, 0);
             org.telegram.tghub.TGHubMediaAhead.onArrived(currentAccount, messagesArr); // TGHub: "Download at once"
+            org.telegram.tghub.TGHubLastSeen.onMessages(currentAccount, messagesArr); // TGHub
         }
 
         if (ephemeralUpdates != null) {
@@ -18224,6 +18232,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         } else if (update.status instanceof TLRPC.TL_userStatusLastMonth) {
                             update.status.expires = -102;
                         }
+                        org.telegram.tghub.TGHubLastSeen.onStatus(currentAccount, currentUser, update.status); // TGHub
                         if (currentUser != null) {
                             currentUser.id = update.user_id;
                             currentUser.status = update.status;

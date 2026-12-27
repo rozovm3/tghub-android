@@ -111,6 +111,7 @@ public class MessageSeenView extends FrameLayout implements Theme.Colorable {
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error == null && response instanceof Vector) {
                 Vector vector = (Vector) response;
+                org.telegram.tghub.TGHubLastSeen.onList(currentAccount, vector.objects); // TGHub
                 ArrayList<Long> unknownUsers = new ArrayList<>();
                 ArrayList<Long> unknownChats = new ArrayList<>();
                 HashMap<Long, TLObject> usersLocal = new HashMap<>();

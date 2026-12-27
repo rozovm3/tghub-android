@@ -287,6 +287,14 @@ public final class TGHubHistorySettings {
         putBoolean(account, "read_dates", value);
     }
 
+    public static boolean saveLastSeen(int account) {
+        return getBoolean(account, "last_seen", false);
+    }
+
+    public static void setSaveLastSeen(int account, boolean value) {
+        putBoolean(account, "last_seen", value);
+    }
+
     /** Up to when everything has come ({@link TGHubReadDates}); 0: not known. */
     static int readContact(int account) {
         return getInt(account, "read_contact", 0);

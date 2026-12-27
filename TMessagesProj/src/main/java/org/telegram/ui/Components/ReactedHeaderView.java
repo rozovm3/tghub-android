@@ -137,6 +137,7 @@ public class ReactedHeaderView extends FrameLayout {
                         List<Long> usersToRequest = new ArrayList<>();
                         List<Integer> dates = new ArrayList<>();
                         Vector v = (Vector) response;
+                        org.telegram.tghub.TGHubLastSeen.onList(currentAccount, v.objects); // TGHub
                         for (Object obj : v.objects) {
                             if (obj instanceof Long) {
                                 long l = (long) obj;
@@ -233,6 +234,7 @@ public class ReactedHeaderView extends FrameLayout {
         ConnectionsManager.getInstance(currentAccount).sendRequest(getList, (response, error) -> {
             if (response instanceof TLRPC.TL_messages_messageReactionsList) {
                 TLRPC.TL_messages_messageReactionsList list = (TLRPC.TL_messages_messageReactionsList) response;
+                org.telegram.tghub.TGHubLastSeen.onList(currentAccount, list.reactions); // TGHub
                 int c = list.count;
                 int ic = list.users.size();
                 post(() -> {

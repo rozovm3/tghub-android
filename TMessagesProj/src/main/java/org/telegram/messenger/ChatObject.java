@@ -338,6 +338,7 @@ public class ChatObject {
             currentAccount = account;
             call = TlUtils.applyGroupCallUpdate(call, groupCall.call);
             recording = call.record_start_date != 0;
+            org.telegram.tghub.TGHubLastSeen.onList(account.getCurrentAccount(), groupCall.participants); // TGHub
             int date = Integer.MAX_VALUE;
             for (int a = 0, N = groupCall.participants.size(); a < N; a++) {
                 TLRPC.GroupCallParticipant participant = groupCall.participants.get(a);
@@ -470,6 +471,7 @@ public class ChatObject {
 
         private void onParticipantsLoad(ArrayList<TLRPC.GroupCallParticipant> loadedParticipants, boolean fromBegin, String reqOffset, String nextOffset, int version, int participantCount) {
             participantsReceivedTime = System.currentTimeMillis();
+            org.telegram.tghub.TGHubLastSeen.onList(currentAccount.getCurrentAccount(), loadedParticipants); // TGHub
             LongSparseArray<TLRPC.GroupCallParticipant> old = null;
             long selfId = getSelfId();
             TLRPC.GroupCallParticipant oldSelf = participants.get(selfId);
