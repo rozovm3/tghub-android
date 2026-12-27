@@ -70,6 +70,7 @@ public class MessagePrivateSeenView extends FrameLayout {
     private final Runnable dismiss;
 
     private final int messageDiff;
+    private String tghubRead; // TGHub: our own record of when it was read
 
     public MessagePrivateSeenView(Context context, int type, @NonNull MessageObject messageObject, Runnable dismiss, Theme.ResourcesProvider resourcesProvider) {
         super(context);
@@ -152,6 +153,14 @@ public class MessagePrivateSeenView extends FrameLayout {
         valueLayout.setAlpha(0f);
         loadingView.setAlpha(1f);
         premiumTextView.setVisibility(View.VISIBLE);
+        tghubRead = org.telegram.tghub.TGHubReadDates.text(currentAccount, dialogId, messageId, sent_date); // TGHub
+        if (tghubRead != null && org.telegram.tghub.TGHubReadDates.telegramDoesNotAsk(currentAccount, dialogId, sent_date)) { // TGHub
+            valueLayout.setAlpha(1f);
+            loadingView.setAlpha(0f);
+            premiumTextView.setVisibility(View.GONE);
+            valueTextView.setText(tghubRead);
+            return;
+        }
 
         TLRPC.TL_messages_getOutboxReadDate req = new TLRPC.TL_messages_getOutboxReadDate();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
@@ -165,10 +174,15 @@ public class MessagePrivateSeenView extends FrameLayout {
                     isPremiumLocked = true;
                     valueTextView.setText(LocaleController.getString(R.string.PmRead));
                     premiumTextView.setText(LocaleController.getString(R.string.PmReadShowWhen));
+                } else if (tghubRead != null) { // TGHub
+                    premiumTextView.setVisibility(View.GONE);
                 } else {
                     valueTextView.setText(LocaleController.getString("UnknownError"));
                     premiumTextView.setVisibility(View.GONE);
                     BulletinFactory.of(Bulletin.BulletinWindow.make(getContext()), resourcesProvider).showForError(err);
+                }
+                if (tghubRead != null) { // TGHub: only where Telegram does not say it
+                    valueTextView.setText(tghubRead);
                 }
             } else if (res instanceof TLRPC.TL_outboxReadDate) {
                 TLRPC.TL_outboxReadDate r = (TLRPC.TL_outboxReadDate) res;
@@ -372,6 +386,9 @@ public class MessagePrivateSeenView extends FrameLayout {
                 minWidth = Math.max(minWidth, dp(40 + 8) + valueTextView.getPaint().measureText(LocaleController.getString(R.string.PmReadUnknown)));
                 minWidth = Math.max(minWidth, dp(40 + 16 + 8) + valueTextView.getPaint().measureText(LocaleController.getString(R.string.PmRead) + premiumTextView.getPaint().measureText(LocaleController.getString(R.string.PmReadShowWhen))));
                 minWidth = Math.max(minWidth, dp(40 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadTodayAt, LocaleController.getInstance().getFormatterDay(date).format(new Date(date)))));
+                if (tghubRead != null) { // TGHub
+                    minWidth = Math.max(minWidth, dp(40 + 16 + 8) + valueTextView.getPaint().measureText(tghubRead) + (premiumTextView.getVisibility() == View.GONE ? 0 : premiumTextView.getPaint().measureText(LocaleController.getString(R.string.PmReadShowWhen))));
+                }
                 if (messageDiff > 60 * 60 * 24) {
                     minWidth = Math.max(minWidth, dp(40 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadYesterdayAt, LocaleController.getInstance().getFormatterDay(date).format(new Date(date)))));
                 }

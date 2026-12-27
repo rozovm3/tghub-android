@@ -15128,6 +15128,7 @@ public class MessagesController extends BaseController implements NotificationCe
         org.telegram.tghub.TGHubBackgroundConnection.onAsked(currentAccount); // TGHub: "Work in the background"
         getConnectionsManager().sendRequest(req, (response, error) -> {
             org.telegram.tghub.TGHubBackgroundConnection.onAnswer(currentAccount, error); // TGHub
+            org.telegram.tghub.TGHubReadDates.onDifference(currentAccount, response, date); // TGHub
             if (error == null) {
                 TLRPC.updates_Difference res = (TLRPC.updates_Difference) response;
                 if (res instanceof TLRPC.TL_updates_differenceTooLong) {
@@ -16125,6 +16126,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         if (!fromQueue) {
             org.telegram.tghub.TGHubArrived.onUpdates(currentAccount, updates); // TGHub: message history
+            org.telegram.tghub.TGHubReadDates.onUpdates(currentAccount, updates); // TGHub
         }
         ArrayList<Long> needGetChannelsDiff = null;
         boolean needGetDiff = false;

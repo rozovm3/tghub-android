@@ -1548,6 +1548,7 @@ public final class TGHubHistory {
         TGHubHistoryStore.getInstance(account).wipe();
         TGHubDeletedPreview.forget(account);
         TGHubChatExceptions.forget(account); // the chat exceptions live in the same database
+        TGHubReadDates.forget(account);
     }
 
     // --- retention ---
@@ -1563,6 +1564,7 @@ public final class TGHubHistory {
     /** The same a little later, when the application has started: the retention check, at start and once a day. */
     public static void onStorageSettled(int account) {
         TGHubSeen.preload(account);
+        TGHubReadDates.preload(account);
         checkRetention(account);
     }
 

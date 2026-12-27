@@ -379,6 +379,34 @@ public final class TGHubStrings {
         }
     }
 
+    public static String saveReadDates() {
+        return pick("Сохранять дату чтения", "Save read time");
+    }
+
+    public static String timesFooter() {
+        return pick("Когда собеседник прочитал ваше сообщение — для случаев, когда Telegram этого не показывает. TGHub запоминает только то, что Telegram и так прислал этому устройству, и ничего дополнительно не запрашивает. Одна последняя запись на человека, только на этом устройстве. Выключение прячет записи, «Очистить» удаляет.",
+                "When the other person read your message, for the cases when Telegram does not show it. TGHub remembers only what Telegram has sent to this device anyway and asks for nothing more. One last record per person, on this device only. Switching off hides the records, \u201cClear\u201d deletes them.");
+    }
+
+    public static String clearTimes() {
+        return pick("Очистить", "Clear");
+    }
+
+    public static String clearTimesConfirm() {
+        return pick("Удалить сохранённые времена всех людей?", "Delete the saved times of all people?");
+    }
+
+    /** {@code day} null: today. */
+    public static String readAt(String day, String time) {
+        return day == null ? pick("Прочитано в " + time, "Read at " + time) : pick("Прочитано " + day + " в " + time, "Read on " + day + " at " + time);
+    }
+
+    /** {@code day} null: today, or the times have their days. */
+    public static String readBetween(String day, String from, String to) {
+        return day == null ? pick("Прочитано между " + from + " и " + to, "Read between " + from + " and " + to)
+            : pick("Прочитано " + day + " между " + from + " и " + to, "Read on " + day + " between " + from + " and " + to);
+    }
+
     public static String clearSelected() {
         return pick("Очистить выбранное", "Clear selected");
     }

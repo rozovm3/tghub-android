@@ -277,6 +277,25 @@ public final class TGHubHistorySettings {
         putBoolean(account, "icons", value);
     }
 
+    // --- times of other people (spec docs/spec/read-date-last-seen.md): this device's own, off at first ---
+
+    public static boolean saveReadDates(int account) {
+        return getBoolean(account, "read_dates", false);
+    }
+
+    public static void setSaveReadDates(int account, boolean value) {
+        putBoolean(account, "read_dates", value);
+    }
+
+    /** Up to when everything has come ({@link TGHubReadDates}); 0: not known. */
+    static int readContact(int account) {
+        return getInt(account, "read_contact", 0);
+    }
+
+    static void setReadContact(int account, int date) {
+        putInt(account, "read_contact", date);
+    }
+
     // --- marks ---
 
     /** The mark next to a deleted message's time: "" for none. */

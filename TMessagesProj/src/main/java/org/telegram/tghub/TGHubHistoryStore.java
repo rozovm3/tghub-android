@@ -36,7 +36,7 @@ public final class TGHubHistoryStore {
     public static final int KIND_GIF = 6;
     public static final int KIND_COUNT = 7;
 
-    static final int VERSION = 6;
+    static final int VERSION = 7;
     private static final TGHubHistoryStore[] instances = new TGHubHistoryStore[UserConfig.MAX_ACCOUNT_COUNT];
 
     public static TGHubHistoryStore getInstance(int account) {
@@ -139,6 +139,8 @@ public final class TGHubHistoryStore {
                 TGHubSyncStore.addDevices(database);
             }
             TGHubSyncStore.addTimes(database); // version 6
+            // version 7: docs/spec/read-date-last-seen.md, one row per person, on this device only
+            database.execSQL("CREATE TABLE IF NOT EXISTS read_dates (user_id INTEGER PRIMARY KEY, min_id INTEGER, max_id INTEGER, after INTEGER, date INTEGER)");
             database.setVersion(VERSION);
             database.setTransactionSuccessful();
         } finally {
@@ -615,6 +617,9 @@ public final class TGHubHistoryStore {
             FileLog.e(e);
             return 0;
         }
+        if (chatType == TGHubHistorySettings.CHAT_PRIVATE) {
+            deleteTimes("date < " + before);
+        }
         final String where = "chat_type = ? AND saved_at < ? AND hidden = 0"; // what another device erased waits for its own deletion
         final String[] args = {Integer.toString(chatType), Integer.toString(before)};
         dropSecretOriginals(where, args);
@@ -703,6 +708,9 @@ public final class TGHubHistoryStore {
             }
         }
         if (kinds[KIND_TEXT]) {
+            if (dialogId >= 0) {
+                clearTimes(dialogId);
+            }
             final String where = "1 = 1" + chat;
             erasing(where, where, null, everywhere, true);
             dropSecretOriginals(where, null);
@@ -766,6 +774,43 @@ public final class TGHubHistoryStore {
         } catch (Exception e) {
             FileLog.e(e);
         }
+    }
+
+    // --- when people read, and were seen (TGHubReadDates) ---
+
+    java.util.HashMap<Long, TGHubReadDates.Read> loadReadDates() {
+        final java.util.HashMap<Long, TGHubReadDates.Read> result = new java.util.HashMap<>();
+        try (Cursor cursor = db().rawQuery("SELECT user_id, min_id, max_id, after, date FROM read_dates", null)) {
+            while (cursor.moveToNext()) {
+                result.put(cursor.getLong(0), new TGHubReadDates.Read(cursor.getInt(1), cursor.getInt(2), cursor.getInt(3), cursor.getInt(4)));
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return result;
+    }
+
+    void putReadDate(long userId, TGHubReadDates.Read read) {
+        try {
+            db().execSQL("INSERT OR REPLACE INTO read_dates (user_id, min_id, max_id, after, date) VALUES (?, ?, ?, ?, ?)", new Object[]{userId, read.minId, read.maxId, read.after, read.date});
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    /** "Очистить" for these times: of one person, or (0) of all. */
+    void clearTimes(long userId) {
+        deleteTimes(userId == 0 ? "1 = 1" : "user_id = " + userId);
+    }
+
+    private void deleteTimes(String where) {
+        try {
+            db().execSQL("DELETE FROM read_dates WHERE " + where);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        TGHubReadDates.forget(account);
+        TGHubReadDates.refresh(account);
     }
 
     /** The account logged out (or a new one logs in to its slot): all of it goes. */

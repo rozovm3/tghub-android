@@ -26,6 +26,7 @@ public final class TGHubAccount {
             return;
         }
         TGHubAccountOrder.forget(userId);
+        TGHubReadDates.forgetContact(userId);
         final String prefix = userId + "_";
         for (String name : PREFERENCES) {
             final SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE);
