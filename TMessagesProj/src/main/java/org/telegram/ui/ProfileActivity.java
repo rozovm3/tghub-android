@@ -15740,6 +15740,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     new SearchResult(402, getString(R.string.AskAQuestion), getString(R.string.SettingsHelp), R.drawable.msg2_help, () -> f.showDialog(AlertsCreator.createSupportAlert(f, null))).withLink("tg://settings/ask-question"),
                     new SearchResult(403, getString(R.string.TelegramFAQ), getString(R.string.SettingsHelp), R.drawable.msg2_help, () -> Browser.openUrl(f.getParentActivity(), getString(R.string.TelegramFaqUrl))).withLink("tg://settings/faq"),
                     new SearchResult(404, getString(R.string.PrivacyPolicy), getString(R.string.SettingsHelp), R.drawable.msg2_help, () -> Browser.openUrl(f.getParentActivity(), getString(R.string.PrivacyPolicyUrl))).withLink("tg://settings/privacy-policy"),
+                    // TGHub: "Онлайн и прочтение" and its two switches
+                    org.telegram.tghub.TGHubBehaviorActivity.searchResult(f, null), org.telegram.tghub.TGHubBehaviorActivity.searchResult(f, org.telegram.tghub.TGHubInterface.Option.SAVE_LAST_SEEN), org.telegram.tghub.TGHubBehaviorActivity.searchResult(f, org.telegram.tghub.TGHubInterface.Option.SAVE_READ_DATES),
             };
         }
 

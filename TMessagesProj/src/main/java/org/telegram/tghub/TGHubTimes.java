@@ -1,11 +1,17 @@
 package org.telegram.tghub;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MessagesStorage;
+import org.telegram.messenger.UserConfig;
 
 import java.util.Calendar;
 import java.util.Date;
 
-/** Times as TGHub writes them where the day matters only when it is not today. Seconds since 1970. */
+/**
+ * Times as TGHub writes them where the day matters only when it is not today. Seconds since 1970. And what the
+ * switches of "Онлайн и прочтение" do in all accounts at once; the records stay in each account's own database.
+ */
 final class TGHubTimes {
 
     private TGHubTimes() {
@@ -47,5 +53,39 @@ final class TGHubTimes {
     static String dayAndTime(int date) {
         final String day = day(date);
         return day == null ? time(date) : day + ", " + time(date);
+    }
+
+    // --- all accounts ---
+
+    /** Whether an account has a record. */
+    static boolean any() {
+        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            if (UserConfig.getInstance(account).isClientActivated() && (TGHubReadDates.any(account) || TGHubLastSeen.any(account))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** "Очистить": the records of all accounts, each on its own queue. {@code cleared}: on the UI thread, after each. */
+    static void clear(Runnable cleared) {
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            final int account = a;
+            if (UserConfig.getInstance(account).isClientActivated()) {
+                MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+                    TGHubHistoryStore.getInstance(account).clearTimes(0);
+                    AndroidUtilities.runOnUIThread(cleared);
+                });
+            }
+        }
+    }
+
+    /** What shows them is drawn again. */
+    static void refresh() {
+        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            if (UserConfig.getInstance(account).isClientActivated()) {
+                TGHubReadDates.refresh(account);
+            }
+        }
     }
 }

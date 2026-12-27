@@ -42,7 +42,10 @@ public final class TGHubInterface {
         ARCHIVE_ON_PULL("openArchiveOnPull", false),
         NO_UNARCHIVE_SWIPE("disableUnarchiveSwipe", true),
         INSTANT_NOTIFICATIONS("notificationsWithoutDelay", true),
-        VIBRATION("inAppVibration", true);
+        VIBRATION("inAppVibration", true),
+        // "Онлайн и прочтение" (docs/spec/read-date-last-seen.md): the records themselves are each account's own
+        SAVE_LAST_SEEN("saveLastSeen", false),
+        SAVE_READ_DATES("saveReadDates", false);
 
         private final String key;
         private final boolean def;
@@ -96,10 +99,20 @@ public final class TGHubInterface {
                 values.options[option.ordinal()] = preferences != null ? preferences.getBoolean(option.key, option.def) : option.def;
             }
             if (preferences != null) {
+                takeOver(preferences, values, Option.SAVE_LAST_SEEN, "last_seen");
+                takeOver(preferences, values, Option.SAVE_READ_DATES, "read_dates");
                 values.idMode = preferences.getInt(KEY_ID_MODE, ID_TELEGRAM_API);
                 loaded = values;
             }
             return values;
+        }
+    }
+
+    /** What each account used to have for itself: on if it was on in any. Once, so an account that comes later changes nothing. */
+    private static void takeOver(SharedPreferences preferences, Values values, Option option, String name) {
+        if (!preferences.contains(option.key)) {
+            values.options[option.ordinal()] = TGHubHistorySettings.wasOnInAny(name);
+            preferences.edit().putBoolean(option.key, values.options[option.ordinal()]).apply();
         }
     }
 
@@ -114,6 +127,8 @@ public final class TGHubInterface {
             redraw();
         } else if (option == Option.HIDE_ARCHIVE) {
             reloadDialogs();
+        } else if (option == Option.SAVE_LAST_SEEN || option == Option.SAVE_READ_DATES) {
+            TGHubTimes.refresh();
         }
         changed(option.key);
     }

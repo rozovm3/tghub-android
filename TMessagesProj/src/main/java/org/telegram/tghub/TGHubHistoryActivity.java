@@ -38,9 +38,6 @@ public class TGHubHistoryActivity extends UniversalFragment {
     private static final int ID_TRANSLUCENT = 10;
     private static final int ID_RETENTION = 11;
     private static final int ID_STORAGE = 12;
-    private static final int ID_READ_DATES = 13;
-    private static final int ID_LAST_SEEN = 14;
-    private static final int ID_TIMES_CLEAR = 15;
     private static final int ID_EXCEPTIONS = 16;
     private static final int ID_DELETED_TYPE = 100; // + chat type
     private static final int ID_EDITS_TYPE = 200; // + chat type
@@ -128,13 +125,6 @@ public class TGHubHistoryActivity extends UniversalFragment {
         items.add(UItem.asCheck(ID_BOTS, TGHubStrings.saveInBots()).setChecked(TGHubHistorySettings.saveInBots(account)));
         items.add(exceptions(ID_EXCEPTIONS, account));
         items.add(UItem.asShadow(TGHubStrings.messageHistoryFooter() + "\n\n" + TGHubStrings.saveWhatFooter()));
-
-        items.add(UItem.asCheck(ID_READ_DATES, TGHubStrings.saveReadDates()).setChecked(TGHubHistorySettings.saveReadDates(account)));
-        items.add(UItem.asCheck(ID_LAST_SEEN, TGHubStrings.saveLastSeen()).setChecked(TGHubHistorySettings.saveLastSeen(account)));
-        if (TGHubReadDates.any(account) || TGHubLastSeen.any(account)) {
-            items.add(UItem.asButton(ID_TIMES_CLEAR, R.drawable.msg_clear, TGHubStrings.clearTimes()).red());
-        }
-        items.add(UItem.asShadow(TGHubStrings.timesFooter()));
 
         items.add(UItem.asHeader(TGHubStrings.marksHeader()));
         final String deletedMark = TGHubHistorySettings.deletedMark(account);
@@ -228,14 +218,6 @@ public class TGHubHistoryActivity extends UniversalFragment {
             TGHubHistorySettings.setSaveReactions(account, !TGHubHistorySettings.saveReactions(account));
         } else if (id == ID_BOTS) {
             TGHubHistorySettings.setSaveInBots(account, !TGHubHistorySettings.saveInBots(account));
-        } else if (id == ID_READ_DATES) {
-            TGHubHistorySettings.setSaveReadDates(account, !TGHubHistorySettings.saveReadDates(account));
-        } else if (id == ID_LAST_SEEN) {
-            TGHubHistorySettings.setSaveLastSeen(account, !TGHubHistorySettings.saveLastSeen(account));
-            TGHubReadDates.refresh(account);
-        } else if (id == ID_TIMES_CLEAR) {
-            confirmClearTimes();
-            return;
         } else if (id == ID_ICONS) {
             TGHubHistorySettings.setIconsInsteadOfMarks(account, !TGHubHistorySettings.iconsInsteadOfMarks(account));
         } else if (id == ID_TRANSLUCENT) {
@@ -258,28 +240,6 @@ public class TGHubHistoryActivity extends UniversalFragment {
     @Override
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
         return false;
-    }
-
-    private void confirmClearTimes() {
-        if (getParentActivity() == null) {
-            return;
-        }
-        final int account = currentAccount;
-        final AlertDialog dialog = new AlertDialog.Builder(getParentActivity())
-            .setTitle(TGHubStrings.clearTimes())
-            .setMessage(TGHubStrings.clearTimesConfirm())
-            .setPositiveButton(TGHubStrings.clearTimes(), (d, which) -> org.telegram.messenger.MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
-                TGHubHistoryStore.getInstance(account).clearTimes(0);
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (listView != null) {
-                        listView.adapter.update(true);
-                    }
-                });
-            }))
-            .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
-            .create();
-        showDialog(dialog);
-        dialog.redPositive();
     }
 
     private void showRetention(int chatType) {

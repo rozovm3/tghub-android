@@ -478,8 +478,8 @@ public final class TGHubStrings {
     }
 
     public static String timesFooter() {
-        return pick("Когда собеседник прочитал ваше сообщение и когда он точно пользовался Telegram — для случаев, когда Telegram этого не показывает. TGHub запоминает только то, что Telegram и так прислал этому устройству, и ничего дополнительно не запрашивает. Одна последняя запись на человека, только на этом устройстве. Выключение прячет записи, «Очистить» удаляет.",
-                "When the other person read your message and when they certainly used Telegram, for the cases when Telegram does not show it. TGHub remembers only what Telegram has sent to this device anyway and asks for nothing more. One last record per person, on this device only. Switching off hides the records, \u201cClear\u201d deletes them.");
+        return pick("Когда собеседник прочитал ваше сообщение и когда он точно пользовался Telegram — для случаев, когда Telegram этого не показывает. TGHub запоминает только то, что Telegram и так прислал этому устройству, и ничего дополнительно не запрашивает. Одна последняя запись на человека, только на этом устройстве. Настройка общая, записи у каждого аккаунта свои. Выключение прячет записи, «Очистить» удаляет их во всех аккаунтах.",
+                "When the other person read your message and when they certainly used Telegram, for the cases when Telegram does not show it. TGHub remembers only what Telegram has sent to this device anyway and asks for nothing more. One last record per person, on this device only. The setting is shared, each account has its own records. Switching off hides the records, \u201cClear\u201d deletes them in all accounts.");
     }
 
     public static String clearTimes() {
@@ -487,7 +487,7 @@ public final class TGHubStrings {
     }
 
     public static String clearTimesConfirm() {
-        return pick("Удалить сохранённые времена всех людей?", "Delete the saved times of all people?");
+        return pick("Удалить сохранённые времена всех людей во всех аккаунтах?", "Delete the saved times of all people in all accounts?");
     }
 
     /** {@code day} null: today. */
@@ -726,6 +726,10 @@ public final class TGHubStrings {
 
     public static String sectionNotifications() {
         return pick("Уведомления и вибрация", "Notifications and vibration");
+    }
+
+    public static String sectionTimes() {
+        return pick("Онлайн и прочтение", "Last Seen and Read Time");
     }
 
     public static String sectionTranslation() {

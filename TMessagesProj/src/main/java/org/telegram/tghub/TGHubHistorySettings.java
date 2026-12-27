@@ -277,22 +277,25 @@ public final class TGHubHistorySettings {
         putBoolean(account, "icons", value);
     }
 
-    // --- times of other people (spec docs/spec/read-date-last-seen.md): this device's own, off at first ---
+    // --- times of other people (spec docs/spec/read-date-last-seen.md): one switch for all accounts, off at first ---
 
     public static boolean saveReadDates(int account) {
-        return getBoolean(account, "read_dates", false);
-    }
-
-    public static void setSaveReadDates(int account, boolean value) {
-        putBoolean(account, "read_dates", value);
+        return UserConfig.getInstance(account).getClientUserId() != 0 && TGHubInterface.is(TGHubInterface.Option.SAVE_READ_DATES);
     }
 
     public static boolean saveLastSeen(int account) {
-        return getBoolean(account, "last_seen", false);
+        return UserConfig.getInstance(account).getClientUserId() != 0 && TGHubInterface.is(TGHubInterface.Option.SAVE_LAST_SEEN);
     }
 
-    public static void setSaveLastSeen(int account, boolean value) {
-        putBoolean(account, "last_seen", value);
+    /** Whether one of the accounts here had this on, when each had its own ("read_dates", "last_seen"). */
+    static boolean wasOnInAny(String name) {
+        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            UserConfig.getInstance(account).loadConfig(); // does nothing where it is loaded
+            if (getBoolean(account, name, false)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Up to when everything has come ({@link TGHubReadDates}); 0: not known. */
