@@ -1451,6 +1451,11 @@ final class TGHubSyncStore {
         return files("state = " + KNOWN + " AND rowid > (SELECT IFNULL(MAX(rowid), -1) FROM sync_files WHERE state = " + LOADING + ")", 0, limit);
     }
 
+    /** What the engine was asked for, the newest first. */
+    ArrayList<Records.StoredFile> loading() {
+        return files("state = " + LOADING, 0, Integer.MAX_VALUE);
+    }
+
     /** What is not here yet of a chat, also what is being fetched, the newest first. */
     ArrayList<Records.StoredFile> filesOf(long dialogId, int limit) {
         return files("state IN (" + KNOWN + ", " + LOADING + ")", dialogId, limit);

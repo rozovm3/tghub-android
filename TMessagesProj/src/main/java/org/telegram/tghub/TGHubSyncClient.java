@@ -164,6 +164,7 @@ final class TGHubSyncClient implements Host.Client {
                 return null; // no reason to delete anything: it is tried again
             }
             done = true;
+            host.post(this::resume);
             return engine;
         } finally {
             if (!done) {
@@ -538,12 +539,24 @@ final class TGHubSyncClient implements Host.Client {
             return false;
         }
         store.setFileState(file.target, TGHubSyncStore.LOADING);
+        ask(file);
+        return true;
+    }
+
+    /** What is said to be loading may not have been asked for any more before the end. Asked twice it goes on as it was. */
+    private void resume() {
+        final ArrayList<Records.StoredFile> files = store.loading();
+        for (int i = files.size() - 1; i >= 0; i--) { // the one asked for last comes first
+            ask(files.get(i));
+        }
+    }
+
+    private void ask(Records.StoredFile file) {
         host.send(Command.download(file), result -> {
             if (result != Host.OK) { // refused for good, or the engine takes none now: then it is asked again later
                 store.setFileState(file.target, result == Host.INVALID || result == Host.TOO_LONG ? TGHubSyncStore.FAILED : TGHubSyncStore.KNOWN);
             }
         });
-        return true;
     }
 
     /** The user wants this file. */
