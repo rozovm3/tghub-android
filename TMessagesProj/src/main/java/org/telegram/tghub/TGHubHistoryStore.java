@@ -689,17 +689,17 @@ public final class TGHubHistoryStore {
      */
     public void clear(long dialogId, boolean[] kinds, boolean everywhere) {
         final String chat = " AND hidden = 0" + (dialogId != 0 ? " AND dialog_id = " + dialogId : "");
+        if (everywhere && !kinds[KIND_TEXT]) { // all kinds at once: what stays of a message depends on all of them
+            try {
+                sync.erasingMedia(dialogId, kinds, now(), UserConfig.getInstance(account).getClientUserId());
+                TGHubSync.changed(account);
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
         for (int kind = 1; kind < KIND_COUNT; kind++) {
             if (!kinds[kind]) {
                 continue;
-            }
-            if (everywhere && !kinds[KIND_TEXT]) {
-                try {
-                    sync.erasingMedia("media_kind = " + kind + chat, kind, now(), UserConfig.getInstance(account).getClientUserId());
-                    TGHubSync.changed(account);
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
             }
             for (String table : new String[]{"deleted", "edits"}) {
                 deleteFilesOf(table, "media_kind = " + kind + chat, null);

@@ -703,24 +703,64 @@ final class TGHubSyncStore {
         }
     }
 
-    /** Before the user erases the media of a kind on all devices; the messages stay. */
-    void erasingMedia(String where, int kind, Long until, long self) {
-        final ArrayList<Integer> kinds = kindsOf(kind);
+    /**
+     * Before the user erases the media of these kinds on all devices, of one chat or (dialogId 0) of all; the messages stay.
+     * A message that is named loses <b>all</b> its media, of each version and of the copy. So one that has media of another
+     * kind too is not named: the kinds, which go with each record, reach the others of it.
+     */
+    void erasingMedia(long dialogId, boolean[] chosen, Long until, long self) {
+        final ArrayList<Integer> kinds = new ArrayList<>();
+        final StringBuilder here = new StringBuilder();
+        for (int kind = TGHubHistoryStore.KIND_TEXT + 1; kind < TGHubHistoryStore.KIND_COUNT; kind++) {
+            if (chosen[kind]) {
+                kinds.addAll(kindsOf(kind));
+                here.append(here.length() == 0 ? "" : ", ").append(kind);
+            }
+        }
         if (kinds.isEmpty() || !connected()) {
             return;
         }
+        final String chat = dialogId != 0 ? "dialog_id = " + dialogId + " AND " : "", wanted = chat + "media_kind IN (" + here + ")";
         final HashMap<Records.Peer, ArrayList<Records.MsgId>> messages = new HashMap<>();
+        final HashSet<Records.MsgKey> mixed = new HashSet<>();
         for (String table : new String[]{"deleted", "edits"}) {
-            forEach(table, where, null, self, (id, message) -> {
+            forEach(table, wanted, null, self, (id, message) -> {
                 final Records.MsgKey key = Translator.key(message);
                 add(messages, key.peer, key.within());
+                if (isOther(message, kinds)) {
+                    mixed.add(key);
+                }
             });
+            // Also what is hidden or cleared here: the others may show it
+            try (Cursor cursor = db().rawQuery("SELECT dialog_id, data FROM " + table + " WHERE " + chat + "IFNULL(media_kind, 0) NOT IN (" + here + ") AND mid IN (SELECT mid FROM deleted WHERE "
+                + wanted + " UNION SELECT mid FROM edits WHERE " + wanted + ")", null)) {
+                while (cursor.moveToNext()) {
+                    final TLRPC.Message message = message(cursor.getLong(0), cursor.getBlob(1));
+                    if (message != null && isOther(message, kinds)) {
+                        mixed.add(Translator.key(message));
+                    }
+                }
+            }
         }
         for (Map.Entry<Records.Peer, ArrayList<Records.MsgId>> entry : messages.entrySet()) {
-            for (List<Records.MsgId> part : parts(Records.sorted(entry.getValue()), MESSAGES)) {
+            final ArrayList<Records.MsgId> named = new ArrayList<>();
+            for (Records.MsgId id : Records.sorted(entry.getValue())) {
+                if (!mixed.contains(new Records.MsgKey(entry.getKey(), id.date, id.id))) {
+                    named.add(id);
+                }
+            }
+            if (named.isEmpty()) {
+                post(Command.record(new Records.EraseMedia(entry.getKey(), named, kinds, until)));
+            }
+            for (List<Records.MsgId> part : parts(named, MESSAGES)) {
                 post(Command.record(new Records.EraseMedia(entry.getKey(), part, kinds, until)));
             }
         }
+    }
+
+    private static boolean isOther(TLRPC.Message message, List<Integer> kinds) {
+        final Records.Media media = Translator.media(message);
+        return media != null && !kinds.contains(media.kind);
     }
 
     private static <T> void add(HashMap<Records.Peer, ArrayList<T>> map, Records.Peer peer, T item) {
