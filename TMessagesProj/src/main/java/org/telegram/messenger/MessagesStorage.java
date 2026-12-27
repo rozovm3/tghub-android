@@ -10239,6 +10239,9 @@ public class MessagesStorage extends BaseController {
                         }
                     }
 
+                    if (load_type == LOAD_FROM_UNREAD && (threadMessageId == 0 || isTopic)) { // TGHub: deleted before it was seen
+                        org.telegram.tghub.TGHubUnseen.onOpening(currentAccount, database, res, dialogId, threadMessageId);
+                    }
                     if (threadMessageId != 0) {
                         cursor = database.queryFinalized(String.format(Locale.US, "SELECT start FROM messages_holes_topics WHERE uid = %d AND topic_id = %d AND start IN (0, 1)", dialogId, threadMessageId));
                     } else {

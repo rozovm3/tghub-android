@@ -22489,7 +22489,7 @@ public class ChatActivity extends BaseFragment implements
                 int after = 0;
                 for (int a = 0, N = messArr.size(); a < N; a++) {
                     final MessageObject object = messArr.get(a);
-                    if (object.getId() > tghubMark && !object.isOut() && object.getDialogId() == dialog_id) {
+                    if (object.getId() > tghubMark && !object.isOut() && object.getDialogId() == dialog_id && !org.telegram.tghub.TGHubUnseen.passed(currentAccount, dialog_id, object.getId())) {
                         after++;
                         firstAfter = firstAfter == 0 ? object.getId() : Math.min(firstAfter, object.getId());
                     }

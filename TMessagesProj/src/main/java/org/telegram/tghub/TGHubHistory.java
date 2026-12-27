@@ -912,6 +912,8 @@ public final class TGHubHistory {
             }
         } else if (loadType == 1 && fromId > 0) {
             minId = Math.min(minId, fromId + 1);
+        } else if (loadType == MessagesController.LOAD_FROM_UNREAD && (threadMessageId == 0 || isTopic)) {
+            minId = TGHubUnseen.from(account, res, dialogId, threadMessageId, fromId, size < count, minId);
         }
         final TLRPC.Dialog dialog = MessagesController.getInstance(account).dialogs_dict.get(dialogId);
         if (dialog != null && maxId >= dialog.top_message) {

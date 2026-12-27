@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -131,16 +132,70 @@ public final class TGHubUnseen {
 
     /**
      * Where the unread messages begin on the page a chat or topic opens with ({@code MessagesController.processLoadedMessages}):
-     * {@code firstUnread} by Telegram, and where it has nothing unread the oldest unseen copy, if it is on the page.
+     * {@code firstUnread} by Telegram or the oldest unseen copy, if it is on the page: the older of the two.
      */
     public static int firstUnread(int account, long dialogId, long topicId, int unread, int firstUnread, ArrayList<TLRPC.Message> page) {
-        final int first = unread > 0 ? 0 : first(account, dialogId, topicId);
+        final int first = first(account, dialogId, topicId);
         for (int i = 0; first != 0 && i < page.size(); i++) {
             if (page.get(i).id == first) {
-                return first;
+                return unread > 0 && firstUnread > 0 ? Math.min(first, firstUnread) : first;
             }
         }
         return firstUnread;
+    }
+
+    /**
+     * For a page that is read from Telegram's database: the oldest unseen copy (0: none), and how far down the page has to
+     * reach for nothing to lie between them: to the next message, before the next gap (nobody knows what is in a gap).
+     */
+    private static final Map<TLRPC.messages_Messages, int[]> openings = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /**
+     * Hook in {@code MessagesStorage.getMessagesInternal}, a chat or topic opens where its unread messages begin and its
+     * page is about to be read. Before Telegram notes a gap in front of the oldest message it has: in a chat that was
+     * never opened that is the first message left, and the copies would be in the gap. Storage queue.
+     */
+    public static void onOpening(int account, SQLiteDatabase database, TLRPC.messages_Messages page, long dialogId, long topicId) {
+        final int first = first(account, dialogId, topicId);
+        int reach = 0;
+        if (first != 0) {
+            final String where = " WHERE uid = " + dialogId + (topicId != 0 ? " AND topic_id = " + topicId : "");
+            final String messages = topicId != 0 ? "messages_topics" : "messages_v2";
+            final String gaps = topicId != 0 ? "messages_holes_topics" : "messages_holes";
+            try {
+                reach = Math.min(least(database, "SELECT min(mid) FROM " + messages + where + " AND mid > " + first),
+                    least(database, "SELECT min(start) FROM " + gaps + where + " AND end > " + first));
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
+        openings.put(page, new int[]{first, reach});
+    }
+
+    private static int least(SQLiteDatabase database, String query) throws Exception {
+        final SQLiteCursor cursor = database.queryFinalized(query);
+        try {
+            return cursor.next() && !cursor.isNull(0) ? cursor.intValue(0) : Integer.MAX_VALUE;
+        } finally {
+            cursor.dispose();
+        }
+    }
+
+    /**
+     * From which id on the page a chat or topic opens with shows saved copies: its own first message {@code from}, or the
+     * oldest unseen copy where nothing else can lie between them, no other message and no gap. Without it a copy older
+     * than everything that is left would be missing on the page, and the unread messages would seem to begin after it.
+     *
+     * @param askedFrom the message the server was asked from, 0: from the end
+     * @param all there is nothing older than this page, if it came from the server
+     */
+    static int from(int account, TLRPC.messages_Messages page, long dialogId, long topicId, int askedFrom, boolean all, int from) {
+        final int[] opening = openings.remove(page);
+        if (opening == null) { // from the server: it answers with some older than the asked one, if there are any
+            final int first = first(account, dialogId, topicId);
+            return first != 0 && (askedFrom > 0 ? from >= askedFrom : all) ? Math.min(first, from) : from;
+        }
+        return opening[0] != 0 && from <= opening[1] ? Math.min(opening[0], from) : from;
     }
 
     /** The last message of what the open chat shows with this one: of its album. */
