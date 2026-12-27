@@ -17518,7 +17518,7 @@ public class ChatActivity extends BaseFragment implements
             tghubShowUnseen(inLayout);
         }
         if (!firstLoading && !paused && !inPreviewMode && (chatMode == 0 || chatMode == MODE_SUGGESTIONS) && !getMessagesController().ignoreSetOnline
-                && !org.telegram.tghub.TGHubGhostRead.holdsVisibleRead(currentAccount, dialog_id, getTopicId() != 0, maxPositiveUnreadId, maxUnreadDate)) { // TGHub: Ghost Mode
+                && !org.telegram.tghub.TGHubGhostRead.holdsVisibleRead(currentAccount, dialog_id, threadMessageId != 0, maxPositiveUnreadId, maxUnreadDate)) { // TGHub: Ghost Mode
             int scheduledRead = 0;
             if ((maxPositiveUnreadId != Integer.MIN_VALUE || maxNegativeUnreadId != Integer.MAX_VALUE)) {
                 int counterDecrement = 0;

@@ -53,10 +53,11 @@ public final class TGHubGhostRead {
     /**
      * The open chat's read of what is on screen ({@code ChatActivity.updateMessagesVisiblePart}).
      * When it is held, the notifications shown for the messages up to {@code maxId} are dismissed; in a secret chat,
-     * which reads by date, those up to {@code maxDate}. A topic's go with its mark ({@link TGHubSeen}): those of the
-     * other topics stay.
+     * which reads by date, those up to {@code maxDate}. Not where only a {@code part} of the chat is open: a topic's
+     * go with its mark ({@link TGHubSeen}) and those of the other topics stay, and the comments of a post take none
+     * away from their group, as in Telegram.
      */
-    public static boolean holdsVisibleRead(int account, long dialogId, boolean topic, int maxId, int maxDate) {
+    public static boolean holdsVisibleRead(int account, long dialogId, boolean part, int maxId, int maxDate) {
         if (!holdsAutomaticRead(account, dialogId)) {
             return false;
         }
@@ -74,7 +75,7 @@ public final class TGHubGhostRead {
             }
             return true;
         }
-        if (maxId > 0 && !topic) {
+        if (maxId > 0 && !part) {
             LongSparseArray<Integer> dismissed = dismissedUpTo[account];
             if (dismissed == null) {
                 dismissed = dismissedUpTo[account] = new LongSparseArray<>();
@@ -135,7 +136,9 @@ public final class TGHubGhostRead {
         final int maxId = target.getId();
         final long dialogId = chat.getDialogId();
         final long threadId = chat.getThreadId();
-        TGHubUnseen.onShown(chat.getCurrentAccount(), dialogId, chat.getTopicId(), maxId);
+        if (threadId == 0 || chat.getTopicId() != 0) { // the comments of a post say nothing about the rest of their group
+            TGHubUnseen.onShown(chat.getCurrentAccount(), dialogId, chat.getTopicId(), maxId);
+        }
 
         int read = 0;
         int unreadLeft = 0;
