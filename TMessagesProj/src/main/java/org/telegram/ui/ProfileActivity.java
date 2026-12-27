@@ -14538,6 +14538,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         detailCell.setImage(null);
                         detailCell.setImageClickListener(null);
                     }
+                    org.telegram.tghub.TGHubRegistration.bind(ProfileActivity.this, detailCell, position == tghubIdRow ? userId : 0, dontApplyPeerColor(getContentColor(Theme.key_switch2TrackChecked), false)); // TGHub: when the account was created
                     detailCell.setTag(position);
                     detailCell.textView.setLoading(loadingSpan);
                     detailCell.valueTextView.setLoading(loadingSpan);

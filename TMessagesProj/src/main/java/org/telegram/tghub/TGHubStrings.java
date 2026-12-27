@@ -916,6 +916,43 @@ public final class TGHubStrings {
         return pick("Размер", "Size");
     }
 
+    /** Where Telegram's data center is; null for one that is not known. */
+    public static String dcCity(int dc) {
+        switch (dc) {
+            case 1:
+            case 3:
+                return pick("Майами", "Miami");
+            case 2:
+            case 4:
+                return pick("Амстердам", "Amsterdam");
+            case 5:
+                return pick("Сингапур", "Singapore");
+            default:
+                return null;
+        }
+    }
+
+    public static String accountCreatedTitle() {
+        return pick("Когда создан аккаунт", "When the account was created");
+    }
+
+    /** {@code month} from 1. */
+    public static String accountCreated(String name, int month, int year) {
+        final String[] ru = {"январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе", "сентябре", "октябре", "ноябре", "декабре"};
+        final String[] en = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
+        return pick(name + " создал(а) аккаунт в " + ru[month - 1] + " " + year, "Account created " + en[month - 1] + " " + year);
+    }
+
+    /** {@code country} null: an anonymous number. {@code date} 0: Telegram says it now, otherwise when it said so last. */
+    public static String phoneCountry(String country, int date) {
+        final String text = country == null ? pick("Анонимный номер", "Anonymous number") : pick("Страна номера: " + country, "Phone number country: " + country);
+        if (date == 0) {
+            return text;
+        }
+        final String day = new java.text.SimpleDateFormat(pick("d MMM yyyy", "MMM d, yyyy"), isRussian() ? new Locale("ru") : Locale.US).format(new java.util.Date(date * 1000L));
+        return text + pick(" (по данным от " + day + ")", " (as of " + day + ")");
+    }
+
     public static String fileDc() {
         return pick("DC файла", "File DC");
     }

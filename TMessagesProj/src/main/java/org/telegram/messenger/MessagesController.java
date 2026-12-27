@@ -6039,6 +6039,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (settings == null) {
             return;
         }
+        org.telegram.tghub.TGHubRegistration.onPeerSettings(currentAccount, dialogId, settings); // TGHub: what Telegram stops sending later
         final SharedPreferences.Editor editor = notificationsPreferences.edit();
         if (settings.business_bot_id != 0) {
             editor.putLong("dialog_botid" + dialogId, settings.business_bot_id);

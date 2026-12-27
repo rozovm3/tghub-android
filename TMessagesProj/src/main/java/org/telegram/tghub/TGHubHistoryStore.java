@@ -36,7 +36,7 @@ public final class TGHubHistoryStore {
     public static final int KIND_GIF = 6;
     public static final int KIND_COUNT = 7;
 
-    static final int VERSION = 7;
+    static final int VERSION = 8;
     private static final TGHubHistoryStore[] instances = new TGHubHistoryStore[UserConfig.MAX_ACCOUNT_COUNT];
 
     public static TGHubHistoryStore getInstance(int account) {
@@ -142,6 +142,8 @@ public final class TGHubHistoryStore {
             // version 7: docs/spec/read-date-last-seen.md, one row per person, on this device only
             database.execSQL("CREATE TABLE IF NOT EXISTS read_dates (user_id INTEGER PRIMARY KEY, min_id INTEGER, max_id INTEGER, after INTEGER, date INTEGER)");
             database.execSQL("CREATE TABLE IF NOT EXISTS last_seen (user_id INTEGER PRIMARY KEY, date INTEGER, reason INTEGER)");
+            // version 8: docs/spec/interface.md, "Дата создания аккаунта и город DC", one row per person, on this device only
+            database.execSQL("CREATE TABLE IF NOT EXISTS registrations (user_id INTEGER PRIMARY KEY, month TEXT, month_date INTEGER, country TEXT, country_date INTEGER)");
             database.setVersion(VERSION);
             database.setTransactionSuccessful();
         } finally {
@@ -711,6 +713,7 @@ public final class TGHubHistoryStore {
         if (kinds[KIND_TEXT]) {
             if (dialogId >= 0) {
                 clearTimes(dialogId);
+                clearRegistrations(dialogId);
             }
             final String where = "1 = 1" + chat;
             erasing(where, where, null, everywhere, true);
@@ -834,6 +837,38 @@ public final class TGHubHistoryStore {
         TGHubReadDates.forget(account);
         TGHubLastSeen.forget(account);
         TGHubReadDates.refresh(account);
+    }
+
+    // --- when an account was created, and the country of its number (TGHubRegistration) ---
+
+    java.util.HashMap<Long, TGHubRegistration.Known> loadRegistrations() {
+        final java.util.HashMap<Long, TGHubRegistration.Known> result = new java.util.HashMap<>();
+        try (Cursor cursor = db().rawQuery("SELECT user_id, month, month_date, country, country_date FROM registrations", null)) {
+            while (cursor.moveToNext()) {
+                result.put(cursor.getLong(0), new TGHubRegistration.Known(cursor.isNull(1) ? null : cursor.getString(1), cursor.getInt(2), cursor.isNull(3) ? null : cursor.getString(3), cursor.getInt(4)));
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return result;
+    }
+
+    void putRegistration(long userId, TGHubRegistration.Known known) {
+        try {
+            db().execSQL("INSERT OR REPLACE INTO registrations (user_id, month, month_date, country, country_date) VALUES (?, ?, ?, ?, ?)", new Object[]{userId, known.month, known.monthDate, known.country, known.countryDate});
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    /** Of one person, or (0) of all. */
+    private void clearRegistrations(long userId) {
+        try {
+            db().execSQL("DELETE FROM registrations" + (userId == 0 ? "" : " WHERE user_id = " + userId));
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        TGHubRegistration.forget(account);
     }
 
     /** The account logged out (or a new one logs in to its slot): all of it goes. */

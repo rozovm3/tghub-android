@@ -49,6 +49,10 @@ public final class TGHubPeerId {
         } else if (chat != null) {
             dc = chat.photo != null ? chat.photo.dc_id : 0;
         }
-        return dc > 0 ? "ID • DC " + dc : "ID";
+        if (dc <= 0) {
+            return "ID";
+        }
+        final String city = TGHubStrings.dcCity(dc);
+        return "ID • DC " + dc + (city == null ? "" : ", " + city);
     }
 }
