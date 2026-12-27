@@ -479,14 +479,16 @@ public final class TGHubLastSeen {
 
     /**
      * The same in a chat's header, as long as the room beside the call button allows: "был(а) ≈ 23:18", "был(а) ≈ вчера в
-     * 23:18", "≈ 26 дек.". A tap tells the rest, and screen readers say it ({@link #setClick}).
+     * 23:18", "≈ 26 дек.". Screen readers say the full line. A tap there opens the profile, as in Telegram: what is known
+     * is told in the profile only ({@link #setClick}).
      */
-    public static String header(int account, TLRPC.User user, boolean online, String status, Paint paint) {
+    public static String header(int account, TLRPC.User user, boolean online, String status, View view) {
         final int[] seen = online ? null : shown(account, user);
-        if (seen == null) {
-            return status;
-        }
-        final String[] forms = headerForms(seen[0]);
+        view.setAccessibilityDelegate(seen == null ? null : new Spoken(TGHubStrings.seenNotBefore(TGHubTimes.dayAndTime(seen[0]))));
+        return seen == null ? status : fitting(headerForms(seen[0]), view instanceof SimpleTextView ? ((SimpleTextView) view).getTextPaint() : ((AnimatedTextView) view).getPaint());
+    }
+
+    static String fitting(String[] forms, Paint paint) {
         final float room = headerRoom();
         for (String form : forms) {
             if (paint.measureText(form) <= room) {
@@ -536,27 +538,23 @@ public final class TGHubLastSeen {
     }
 
     /**
-     * A tap on that status says how it is known, and Telegram's own status; in the profile also without a record, when
+     * A tap on the status in the profile says how it is known, and Telegram's own status; also without a record, when
      * Telegram gives no time because I hide mine. {@code button}: Telegram would show its "when?" there, which explains
      * the same; with a record it moves into the message, as the line has only one tap. Returns whether the tap is ours.
      */
-    public static boolean setClick(View view, BaseFragment fragment, int account, TLRPC.User user, boolean online, boolean profile, boolean button) {
+    public static boolean setClick(View view, BaseFragment fragment, int account, TLRPC.User user, boolean online, boolean button) {
         final int[] seen = online ? null : shown(account, user);
         final boolean mine = user != null && user.status != null && user.status.by_me && isHidden(user.status) && !online && TGHubHistorySettings.saveLastSeen(account);
-        if (seen == null && !(profile && mine && !button)) {
+        if (seen == null && !(mine && !button)) {
             if (clickable.remove(view) != null) {
                 view.setOnClickListener(null);
                 view.setClickable(false);
-                view.setAccessibilityDelegate(null);
             }
             return false;
         }
         final String title = seen == null ? TGHubStrings.youHideYours() : TGHubStrings.seenBy(seen[1]);
         final String telegram = TGHubStrings.telegramSays(LocaleController.formatUserStatus(account, user));
-        final String own = seen != null && mine ? telegram + "\n" + TGHubStrings.youHideYours() : telegram;
-        final String full = seen != null && !profile ? TGHubStrings.seenNotBefore(TGHubTimes.dayAndTime(seen[0])) : null; // the header has no room for all of it
-        final String text = full != null ? full + "\n" + own : own;
-        view.setAccessibilityDelegate(full != null ? new Spoken(full) : null);
+        final String text = seen != null && mine ? telegram + "\n" + TGHubStrings.youHideYours() : telegram;
         clickable.put(view, true);
         view.setOnClickListener(v -> {
             if (button) {

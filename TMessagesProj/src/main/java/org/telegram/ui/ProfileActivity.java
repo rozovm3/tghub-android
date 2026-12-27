@@ -12454,7 +12454,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 newString2 = LocaleController.formatUserStatus(currentAccount, user, isOnline, shortStatus ? new boolean[1] : null);
                 newString2 = org.telegram.tghub.TGHubLastSeen.status(currentAccount, user, isOnline[0], newString2); // TGHub
                 hiddenStatusButton = user != null && !isOnline[0] && !getUserConfig().isPremium() && user.status != null && (user.status instanceof TLRPC.TL_userStatusRecently || user.status instanceof TLRPC.TL_userStatusLastMonth || user.status instanceof TLRPC.TL_userStatusLastWeek) && user.status.by_me;
-                hiddenStatusButton = !org.telegram.tghub.TGHubLastSeen.setClick(onlineTextView, this, currentAccount, user, isOnline[0], true, hiddenStatusButton) && hiddenStatusButton; // TGHub
+                hiddenStatusButton = !org.telegram.tghub.TGHubLastSeen.setClick(onlineTextView, this, currentAccount, user, isOnline[0], hiddenStatusButton) && hiddenStatusButton; // TGHub
                 if (onlineTextView != null && !mediaHeaderVisible) {
                     int key = isOnline[0] && peerColor == null ? Theme.key_profile_status : Theme.key_actionBarDefaultSubtitle;
                     onlineTextView.setTag(key);
