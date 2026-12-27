@@ -102,6 +102,8 @@ final class TGHubSyncClient implements Host.Client {
     // On the queue
     private final HashSet<Records.Target> hashing = new HashSet<>();
     private final HashMap<Records.Target, Long> started = new HashMap<>();
+    /** Whether the engine has saved anything since this was last set to false. */
+    private boolean changed;
     private final ArrayList<Records.Target> missing = new ArrayList<>();
     private final ArrayList<Records.Target> cancelled = new ArrayList<>();
     private final ArrayList<Records.Target> redrawn = new ArrayList<>();
@@ -194,6 +196,7 @@ final class TGHubSyncClient implements Host.Client {
 
     @Override
     public void save(Output.Change change) throws Exception {
+        changed = true;
         final boolean secret = change.kind == Output.Change.SECRET && change.value != null;
         store.saveRow(change.key, secret ? env.wrap(change.key, change.value) : change.value, change.kind);
     }
@@ -490,6 +493,7 @@ final class TGHubSyncClient implements Host.Client {
                 }
                 // At once: a larger one that came in between would give way to this one
                 final boolean again = asked || medium.whole && store.file(medium.target) != null;
+                changed = false;
                 host.sendNow(Command.upload(medium.target, size, hash, again), result -> {
                     if (result != Host.OK && result != Host.INVALID && result != Host.TOO_LONG) {
                         return; // the engine takes none now: it stays in the list until the engine is opened again
@@ -498,11 +502,12 @@ final class TGHubSyncClient implements Host.Client {
                         return;
                     }
                     if (result == Host.OK) {
-                        if (store.file(medium.target) == null || again) {
+                        // It says nothing if there is nothing to do, e.g. for media another device has erased by its kind
+                        if (changed && (store.file(medium.target) == null || again)) {
                             store.uploaded(medium.table, medium.row, 1);
                             started.put(medium.target, System.nanoTime());
                         } else {
-                            store.uploaded(medium.table, medium.row, TGHubSyncStore.NEVER); // it is there
+                            store.uploaded(medium.table, medium.row, TGHubSyncStore.NEVER);
                         }
                     } else {
                         store.uploaded(medium.table, medium.row, TGHubSyncStore.NEVER);
