@@ -769,7 +769,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                         list = new ArrayList<>(selectedTopics);
                         for (int i = 0; i < list.size(); ++i) {
                             topic = topicsController.findTopic(chatId, list.get(i));
-                            if (topic != null) {
+                            if (topic != null && !org.telegram.tghub.TGHubUnseen.onMarkRead(currentAccount, -chatId, topic) /* TGHub */) {
                                 getMessagesController().markMentionsAsRead(-chatId, topic.id);
                                 getMessagesController().markDialogAsRead(-chatId, topic.top_message, 0, topic.topMessage != null ? topic.topMessage.date : 0, false, topic.id, 0, true, 0);
                                 getMessagesStorage().updateRepliesMaxReadId(chatId, topic.id, topic.top_message, 0, true);
@@ -2254,7 +2254,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                     int topicId = iterator.next();
                     TLRPC.TL_forumTopic topic = topicsController.findTopic(chatId, topicId);
                     if (topic != null) {
-                        if (topic.unread_count != 0) {
+                        if (topic.unread_count != 0 || org.telegram.tghub.TGHubUnseen.count(currentAccount, -chatId, topic.id) > 0 /* TGHub */) {
                             unreadCount++;
                         } else {
                             readCount++;

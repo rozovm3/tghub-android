@@ -118,7 +118,19 @@ public class ChatActivitySideControlsButtonsLayout extends FrameLayout implement
         holder.visibilityAnimator.setValue(show, animated);
     }
 
+    private int tghubUnread, tghubUnseen;
+
+    /** TGHub: the deleted messages the user has not seen ({@code TGHubUnseen}), beside the unread ones of {@link #setButtonCount}. */
+    public void tghubSetUnseen(int count, boolean animated) {
+        tghubUnseen = count;
+        setButtonCount(BUTTON_PAGE_DOWN, tghubUnread, animated);
+    }
+
     public void setButtonCount(final int buttonId, int count, boolean animated) {
+        if (buttonId == BUTTON_PAGE_DOWN) { // TGHub
+            tghubUnread = count;
+            count += tghubUnseen;
+        }
         getOrCreatePendingState(buttonId).count = count;
         final ButtonHolder holder = buttonHolders[buttonId];
         if (holder != null) {

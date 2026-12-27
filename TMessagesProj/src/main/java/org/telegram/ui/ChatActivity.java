@@ -16853,6 +16853,7 @@ public class ChatActivity extends BaseFragment implements
         boolean previousThreadMessageVisible = threadMessageVisible;
         int previousPinnedMessageId = currentPinnedMessageId;
         int maxVisibleId = Integer.MIN_VALUE;
+        int tghubShownId = 0; // TGHub: the last message the user has got to
         MessageObject maxVisibleMessageObject = null;
         threadMessageVisible = firstLoading;
 
@@ -17142,6 +17143,9 @@ public class ChatActivity extends BaseFragment implements
             }
             if (chatMode != MODE_SCHEDULED && messageObject != null) {
                 int id = messageObject.getId();
+                if (visibleToBeRead && id > 0 && messageObject.getDialogId() == dialog_id) { // TGHub
+                    tghubShownId = Math.max(tghubShownId, org.telegram.tghub.TGHubUnseen.lastOf(messageObject, getValidGroupedMessage(messageObject)));
+                }
                 if (
                     !isThreadChat() && visibleToBeRead && (!messageObject.isOut() && messageObject.isUnread() || messageObject.messageOwner.from_scheduled && id > currentReadMaxId) ||
                      (isThreadChat() || ChatObject.isMonoForum(currentChat)) && id > 0 && id > currentReadMaxId && id > replyMaxReadId
@@ -17509,6 +17513,10 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
         }
+        if (!firstLoading && !paused && !inPreviewMode && tghubCountsUnseen()) { // TGHub: deleted before it was seen, with or without Ghost Mode
+            org.telegram.tghub.TGHubUnseen.onShown(currentAccount, dialog_id, getTopicId(), tghubIsEnd(tghubShownId) ? Integer.MAX_VALUE : tghubShownId);
+            tghubShowUnseen(inLayout);
+        }
         if (!firstLoading && !paused && !inPreviewMode && (chatMode == 0 || chatMode == MODE_SUGGESTIONS) && !getMessagesController().ignoreSetOnline
                 && !org.telegram.tghub.TGHubGhostRead.holdsVisibleRead(currentAccount, dialog_id, getTopicId() != 0, maxPositiveUnreadId, maxUnreadDate)) { // TGHub: Ghost Mode
             int scheduledRead = 0;
@@ -17615,11 +17623,45 @@ public class ChatActivity extends BaseFragment implements
             if (id <= maxVisibleId) {
                 break; // newest first
             }
-            if (message.getDialogId() == dialog_id && !message.isOut() && !message.scheduled) {
-                count++;
+            if (message.getDialogId() == dialog_id && !message.isOut() && !message.scheduled && (message.isUnread() || !org.telegram.tghub.TGHubHistory.isDeleted(message))) {
+                count++; // a saved deleted message is counted by tghubShowUnseen
             }
         }
         return count;
+    }
+
+    /** TGHub: the chat or topic whose unseen deleted messages ({@code TGHubUnseen}) this screen shows. */
+    private boolean tghubCountsUnseen() {
+        return currentEncryptedChat == null && (chatMode == 0 && (threadMessageId == 0 || isTopic) || chatMode == MODE_SUGGESTIONS && ChatObject.isMonoForum(currentChat));
+    }
+
+    /** TGHub: whether nothing newer than {@code id} is to be reached in this chat. */
+    private boolean tghubIsEnd(int id) {
+        if (!forwardEndReached[0] || id <= 0) {
+            return false;
+        }
+        for (int a = 0, N = messages.size(); a < N; a++) {
+            if (messages.get(a).getId() > 0) { // newest first, after the separators and what is being sent
+                return id >= messages.get(a).getId();
+            }
+        }
+        return false;
+    }
+
+    private int tghubUnseen;
+
+    /** TGHub: the unseen deleted messages on the "to the end" button, beside Telegram's unread ones. */
+    private void tghubShowUnseen(boolean inLayout) {
+        final int unseen = tghubCountsUnseen() ? org.telegram.tghub.TGHubUnseen.more(currentAccount, dialog_id, getTopicId(), messagesDict[0]) : 0;
+        if (unseen == tghubUnseen || sideControlsButtonsLayout == null) {
+            return;
+        }
+        tghubUnseen = unseen;
+        if (inLayout) {
+            AndroidUtilities.runOnUIThread(() -> sideControlsButtonsLayout.tghubSetUnseen(tghubUnseen, openAnimationEnded));
+        } else {
+            sideControlsButtonsLayout.tghubSetUnseen(tghubUnseen, openAnimationEnded);
+        }
     }
 
     private float getServiceTop(View view) {
@@ -22408,9 +22450,12 @@ public class ChatActivity extends BaseFragment implements
                 first_unread_id = 0;
             } else {
                 if (isTopic) {
+                    if (first_unread_id == 0 && (Integer) args[6] == 0 && org.telegram.tghub.TGHubUnseen.is(currentAccount, dialog_id, fnid)) { // TGHub: only deleted ones are unseen
+                        first_unread_id = fnid;
+                    }
                     if (first_unread_id == 0) {
                         for (int i = messArr.size() - 1; i >= 0; i--) {
-                            if (messArr.get(i).getId() > threadMaxInboxReadId) {
+                            if (messArr.get(i).getId() > threadMaxInboxReadId && !org.telegram.tghub.TGHubUnseen.passed(currentAccount, dialog_id, messArr.get(i).getId()) /* TGHub */) {
                                 first_unread_id = messArr.get(i).getId();
                                 break;
                             }
@@ -22452,7 +22497,7 @@ public class ChatActivity extends BaseFragment implements
                 if (first_unread_id != 0 && first_unread_id <= tghubMark) {
                     first_unread_id = firstAfter;
                 }
-                unread_to_load = isTopic ? org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog_id, getTopicId(), unread_to_load) : Math.min(unread_to_load, after);
+                unread_to_load = isTopic ? org.telegram.tghub.TGHubSeen.live(currentAccount, dialog_id, getTopicId(), unread_to_load) : Math.min(unread_to_load, after);
             }
         }
         int newRowsCount = 0;
@@ -23594,6 +23639,9 @@ public class ChatActivity extends BaseFragment implements
             }
             if ((updateMask & MessagesController.UPDATE_MASK_MESSAGE_TEXT) != 0) {
                 updateVisibleRows(); // TGHub: message history marks
+            }
+            if ((updateMask & MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE) != 0) {
+                tghubShowUnseen(false);
             }
             if ((updateMask & MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE) != 0 && chatMode == 0 && (threadMessageId == 0 || isTopic) && newUnreadMessageCount > 0) { // TGHub: seen, perhaps on another device
                 final int mark = currentEncryptedChat != null ? 0 : org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialog_id, getTopicId());
@@ -26818,7 +26866,7 @@ public class ChatActivity extends BaseFragment implements
             if (chatAdapter != null && chatAdapter.loadingDownRow < 0) {
                 chatAdapter.notifyItemInserted(0);
             }
-            newUnreadMessageCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialog_id, 0, differenceTooLong.dialog.unread_count); // TGHub: Ghost Mode v1.1, what was seen stays read
+            newUnreadMessageCount = org.telegram.tghub.TGHubSeen.live(currentAccount, dialog_id, 0, differenceTooLong.dialog.unread_count); // TGHub: Ghost Mode v1.1, what was seen stays read
             newMentionsCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialog_id, 0, differenceTooLong.dialog.unread_count, differenceTooLong.dialog.unread_mentions_count);
             if (prevSetUnreadCount != newUnreadMessageCount) {
                 if (sideControlsButtonsLayout != null) {

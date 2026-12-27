@@ -2195,7 +2195,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                         } else if (SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_READ) {
                                             ArrayList<Long> selectedDialogs = new ArrayList<>();
                                             selectedDialogs.add(dialogId);
-                                            canReadCount = dialog.unread_count > 0 || dialog.unread_mark ? 1 : 0;
+                                            canReadCount = dialog.unread_count > 0 || dialog.unread_mark || org.telegram.tghub.TGHubUnseen.count(currentAccount, dialogId, 0) > 0 /* TGHub */ ? 1 : 0;
                                             performSelectedDialogsAction(selectedDialogs, read, true, false);
                                         } else if (SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_MUTE) {
                                             if (!getMessagesController().isDialogMuted(dialogId, 0)) {
@@ -2508,7 +2508,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 if (!getMessagesController().isPromoDialog(dialogId, false) && folderId == 0 && SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_READ) {
                     ArrayList<Long> selectedDialogs = new ArrayList<>();
                     selectedDialogs.add(dialogId);
-                    canReadCount = dialog.unread_count > 0 || dialog.unread_mark ? 1 : 0;
+                    canReadCount = dialog.unread_count > 0 || dialog.unread_mark || org.telegram.tghub.TGHubUnseen.count(currentAccount, dialogId, 0) > 0 /* TGHub */ ? 1 : 0;
                     performSelectedDialogsAction(selectedDialogs, read, true, false);
                     return;
                 }
@@ -3705,7 +3705,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     }
                     final boolean unreadOnly = unreadOnlyFilter != null && getMessagesController().filterHidesRead(unreadOnlyFilter);
                     for (int i = 0; i < dialogs.size(); i++) {
-                        if (dialogs.get(i).unread_mark || dialogs.get(i).unread_count > 0) {
+                        if (dialogs.get(i).unread_mark || dialogs.get(i).unread_count > 0 || org.telegram.tghub.TGHubUnseen.count(currentAccount, dialogs.get(i).id, 0) > 0 /* TGHub */) {
                             hasUnread = true;
                         }
                     }
@@ -9732,12 +9732,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         }
+        if (!org.telegram.tghub.TGHubUnseen.onMarkRead(currentAccount, dialog)) { // TGHub: only deleted messages were unread, Telegram has nothing to read
         if (getMessagesController().isForum(did) || getMessagesController().isMonoForumWithManageRights(did)) {
             getMessagesController().markAllTopicsAsRead(did);
         }
 
         getMessagesController().markMentionsAsRead(did, 0);
         getMessagesController().markDialogAsRead(did, dialog.top_message, dialog.top_message, dialog.last_message_date, false, 0, 0, true, 0);
+        }
 
         if (selectedDialogIndex >= 0) {
             frozenDialogsList.remove(selectedDialogIndex);
@@ -9777,6 +9779,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         for (int i = 0; i < dialogs.size(); i++) {
             long did = dialogs.get(i).id;
             TLRPC.Dialog dialog = dialogs.get(i);
+            if (org.telegram.tghub.TGHubUnseen.onMarkRead(currentAccount, dialog)) { // TGHub: only deleted messages were unread
+                continue;
+            }
             if (getMessagesController().isForum(did) || getMessagesController().isMonoForumWithManageRights(did)) {
                 getMessagesController().markAllTopicsAsRead(did);
             }
@@ -9948,7 +9953,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
             long selectedDialog = dialog.id;
             boolean pinned = isDialogPinned(dialog);
-            boolean hasUnread = dialog.unread_count != 0 || dialog.unread_mark;
+            boolean hasUnread = dialog.unread_count != 0 || dialog.unread_mark || org.telegram.tghub.TGHubUnseen.count(currentAccount, selectedDialog, 0) > 0; // TGHub
 
             if (getMessagesController().isForum(selectedDialog)) {
                 forumCount++;
