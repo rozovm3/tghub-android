@@ -164,15 +164,18 @@ public final class Host {
     }
 
     public void send(byte[] command, Result result) {
-        post(() -> {
-            if (engine == null && !open()) {
-                if (result != null) {
-                    result.on(CLOSED);
-                }
-                return;
+        post(() -> sendNow(command, result));
+    }
+
+    /** On the queue, not in a transaction: nothing comes in between. */
+    public void sendNow(byte[] command, Result result) {
+        if (engine == null && !open()) {
+            if (result != null) {
+                result.on(CLOSED);
             }
-            perform(command, result);
-        });
+            return;
+        }
+        perform(command, result);
     }
 
     /** Something new waits to be passed. */

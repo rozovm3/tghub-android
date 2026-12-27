@@ -258,6 +258,7 @@ final class TGHubSyncClient implements Host.Client {
         switch (event.kind) {
             case Output.Event.UPLOADED:
                 started.remove(event.file.target);
+                hashing.remove(event.file.target); // answered at once: the server had the same contents
                 store.stored(event.file);
                 store.setFileState(event.file.target, TGHubSyncStore.LOADED);
                 break;
@@ -457,7 +458,7 @@ final class TGHubSyncClient implements Host.Client {
         return kind == TGHubHistoryStore.KIND_VIDEO || kind == TGHubHistoryStore.KIND_FILE ? MOST_LARGE : MOST;
     }
 
-    private void upload(TGHubSyncStore.Medium medium, boolean again) {
+    private void upload(TGHubSyncStore.Medium medium, boolean asked) {
         if (medium == null || medium.path == null || !hashing.add(medium.target)) {
             return;
         }
@@ -466,17 +467,21 @@ final class TGHubSyncClient implements Host.Client {
             final long size = file.length();
             final byte[] hash = size > 0 && size <= limit(medium.kind) ? sha256(file) : null;
             host.post(() -> {
-                if (hash == null) {
+                if (hash == null || medium.whole && !asked && store.isThere(medium, size)) {
                     hashing.remove(medium.target);
                     store.uploaded(medium.table, medium.row, TGHubSyncStore.NEVER);
                     transfer();
                     return;
                 }
-                host.send(Command.upload(medium.target, size, hash, again), result -> {
+                // At once: a larger one that came in between would give way to this one
+                final boolean again = asked || medium.whole && store.file(medium.target) != null;
+                host.sendNow(Command.upload(medium.target, size, hash, again), result -> {
                     if (result != Host.OK && result != Host.INVALID && result != Host.TOO_LONG) {
                         return; // the engine takes none now: it stays in the list until the engine is opened again
                     }
-                    hashing.remove(medium.target);
+                    if (!hashing.remove(medium.target)) {
+                        return;
+                    }
                     if (result == Host.OK) {
                         if (store.file(medium.target) == null || again) {
                             store.uploaded(medium.table, medium.row, 1);

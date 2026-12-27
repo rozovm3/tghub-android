@@ -33,7 +33,7 @@ import java.util.TreeMap;
  * a former connection, until the new one has said what it knows ({@link #attempt}); {@code gone_at}, since when
  * that is so, 0 if it is not: it stays until the user decides; {@code gone_by}, the ids of the devices it may have come
  * from, one after another; {@code media_hidden}, 1 or 3, the same for the file alone; {@code upload}, the file (0 to do,
- * -1 to do though it was done, -2 also if the server should have it, 1 with the engine, 2 done or never); {@code fetched}, the file has come from the
+ * -1 to do though it was done, -2 also if the server should have it, {@link #WHOLE}, 1 with the engine, 2 done or never); {@code fetched}, the file has come from the
  * server; {@code words}, what stands before the text in place of a medium without a file; {@code viewed}, 2 if another device
  * has told the sender; {@code captured}, when it was saved first, as all devices
  * together know it: null, as {@code saved_at} says. A version that is received and never passed is the text another device
@@ -42,6 +42,8 @@ import java.util.TreeMap;
 final class TGHubSyncStore {
 
     static final int TO_PASS = 0, PASSED = 1, NEVER = 2;
+    /** The file has come late: to be uploaded, also in place of a smaller one on the server, for that was not the whole. */
+    static final int WHOLE = -3;
     static final int ERASED = 1, CLEARED = 2, GONE = 3;
     /** Of a file on the server: just heard of, being downloaded, done with, failed, only if the user wants it. */
     static final int KNOWN = 0, LOADING = 1, LOADED = 2, FAILED = 3, ON_DEMAND = 4,
@@ -292,7 +294,7 @@ final class TGHubSyncStore {
             db().execSQL("DELETE FROM " + table);
         }
         for (String table : new String[]{"deleted", "edits"}) {
-            db().execSQL("UPDATE " + table + " SET passed = 0, upload = 0 WHERE gone_at = 0 AND NOT (" + OTHER_TEXT + ")");
+            db().execSQL("UPDATE " + table + " SET passed = 0, upload = CASE upload WHEN " + WHOLE + " THEN upload ELSE 0 END WHERE gone_at = 0 AND NOT (" + OTHER_TEXT + ")");
             db().execSQL("UPDATE " + table + " SET captured = NULL WHERE captured IS NOT NULL"); // what the others knew of it
         }
     }
@@ -1284,6 +1286,8 @@ final class TGHubSyncStore {
         boolean gone;
         /** To be uploaded though the server should have it. */
         boolean again;
+        /** {@link #WHOLE}. */
+        boolean whole;
         Records.Target target;
     }
 
@@ -1301,6 +1305,7 @@ final class TGHubSyncStore {
             medium.cleared = cursor.getInt(3) != 0;
             medium.gone = cursor.getInt(5) != 0;
             medium.again = cursor.getInt(6) == -2;
+            medium.whole = cursor.getInt(6) == WHOLE;
             final TLRPC.Message message = message(medium.dialogId, cursor.getBlob(4));
             medium.target = message == null ? null : target(table, message);
             return medium.target == null ? null : medium;
@@ -1337,7 +1342,7 @@ final class TGHubSyncStore {
                     return result;
                 }
                 final Medium medium = medium(table, row);
-                if (medium == null || medium.kind == TGHubHistoryStore.KIND_TEXT || !Translator.travels(medium.dialogId, self) || file(medium.target) != null && number("SELECT upload FROM " + table + " WHERE rowid = " + row) == 0) {
+                if (medium == null || medium.kind == TGHubHistoryStore.KIND_TEXT || !Translator.travels(medium.dialogId, self) || (medium.whole ? isThere(medium, new File(medium.path).length()) : file(medium.target) != null && number("SELECT upload FROM " + table + " WHERE rowid = " + row) == 0)) {
                     uploaded(table, row, NEVER);
                 } else {
                     result.add(medium);
@@ -1360,14 +1365,10 @@ final class TGHubSyncStore {
         return (int) number("SELECT COUNT(*) FROM sync_files WHERE state IN (" + KNOWN + ", " + LOADING + ")");
     }
 
-    /** This device's file has come late: if the server has a smaller one of it, that was not the whole, and ours takes its place. */
-    void replaceSmaller(String table, String where, long size) {
-        final long row = number("SELECT rowid FROM " + table + " WHERE " + where);
-        final Medium medium = medium(table, row);
-        final Records.StoredFile known = medium == null ? null : file(medium.target);
-        if (known != null && known.size < size) {
-            uploaded(table, row, -2);
-        }
+    /** Whether the server has a file at least as large as this device's one of {@code size} bytes. */
+    boolean isThere(Medium medium, long size) {
+        final Records.StoredFile known = file(medium.target);
+        return known != null && known.size >= size;
     }
 
     void uploaded(String table, long row, int state) {
@@ -1392,7 +1393,7 @@ final class TGHubSyncStore {
             db().execSQL("INSERT OR REPLACE INTO sync_files(target, blob, file, state) VALUES(?, ?, ?, " + KNOWN + ")", new Object[]{target, file.blob, Cbor.encode(file)});
         }
         forTarget(file.target, (table, row) -> {
-            db().execSQL("UPDATE " + table + " SET upload = 2, media_hidden = CASE media_hidden WHEN " + GONE + " THEN 0 ELSE media_hidden END, gone_by = CASE WHEN gone_at > 0 THEN gone_by END WHERE rowid = " + row);
+            db().execSQL("UPDATE " + table + " SET upload = CASE WHEN upload = " + WHOLE + " AND media_path IS NOT NULL AND media_size > " + file.size + " THEN upload ELSE 2 END, media_hidden = CASE media_hidden WHEN " + GONE + " THEN 0 ELSE media_hidden END, gone_by = CASE WHEN gone_at > 0 THEN gone_by END WHERE rowid = " + row);
             changed(Translator.dialogId(file.target.message().peer));
         });
     }

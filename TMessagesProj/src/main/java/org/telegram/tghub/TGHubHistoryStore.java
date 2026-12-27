@@ -327,11 +327,10 @@ public final class TGHubHistoryStore {
             values.put("media_path", path);
             values.put("media_size", size);
             values.put("passed", 0); // to the other devices: its record once more, then the file
-            values.put("upload", 0);
+            values.put("upload", TGHubSyncStore.WHOLE); // in one step: the queue of Sync may look at the row right after it
             final String table = row == 0 ? "deleted" : "edits", where = row == 0 ? "dialog_id = " + dialogId + " AND mid = " + mid : "rowid = " + row;
             final boolean set = db().update(table, values, where + " AND media_path IS NULL AND received = 0 AND hidden = 0 AND media_hidden = 0 AND media_cleared = 0", null) > 0;
             if (set) {
-                sync.replaceSmaller(table, where, size);
                 TGHubSync.changed(account);
             }
             return set;
