@@ -32,6 +32,17 @@ final class TGHubTimes {
         return (Math.abs(now - date * 1000L) < 31536000000L ? locale.getFormatterDayMonth() : locale.getFormatterYear()).format(new Date(date * 1000L));
     }
 
+    /** Never with seconds, whatever the setting says. */
+    static String shortTime(int date) {
+        return LocaleController.getInstance().getFormatterDay().format(new Date(date * 1000L));
+    }
+
+    static boolean isYesterday(int date) {
+        final Calendar day = Calendar.getInstance();
+        day.add(Calendar.DAY_OF_YEAR, -1);
+        return sameDay(date, (int) (day.getTimeInMillis() / 1000));
+    }
+
     /** "26 дек., 23:18"; today only the time. */
     static String dayAndTime(int date) {
         final String day = day(date);

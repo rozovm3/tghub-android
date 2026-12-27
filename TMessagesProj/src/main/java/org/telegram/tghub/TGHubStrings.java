@@ -392,9 +392,19 @@ public final class TGHubStrings {
         return pick("был(а) не раньше " + time, "last seen no earlier than " + time);
     }
 
-    /** The same for a chat's header, where there is little room: a time of today, or a day. */
-    public static String seenNotBeforeShort(String time) {
-        return pick("не раньше " + time, "not before " + time);
+    /** Where there is little room, in a chat's header: the sign says that it is not exact. */
+    public static final String ABOUT = "\u2248";
+
+    public static String seenAbout(String when) {
+        return pick("был(а) " + ABOUT + " " + when, "last seen " + ABOUT + " " + when);
+    }
+
+    public static String yesterday() {
+        return pick("вчера", "yesterday");
+    }
+
+    public static String yesterdayAt(String time) {
+        return pick("вчера в " + time, "yesterday at " + time);
     }
 
     public static String youHideYours() {

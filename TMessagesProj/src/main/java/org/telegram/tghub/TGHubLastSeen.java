@@ -1,8 +1,11 @@
 package org.telegram.tghub;
 
+import android.graphics.Paint;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 
 import org.telegram.SQLite.SQLiteCursor;
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
@@ -17,6 +20,8 @@ import org.telegram.tgnet.tl.TL_phone;
 import org.telegram.tgnet.tl.TL_stories;
 import org.telegram.tgnet.tl.TL_update;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.SimpleTextView;
+import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.MessagePrivateSeenView;
 
@@ -473,16 +478,61 @@ public final class TGHubLastSeen {
     }
 
     /**
-     * The same in a chat's header, short enough for the room beside the call button: "не раньше 23:18", "не раньше 26 дек.".
-     * A tap tells the rest.
+     * The same in a chat's header, as long as the room beside the call button allows: "был(а) ≈ 23:18", "был(а) ≈ вчера в
+     * 23:18", "≈ 26 дек.". A tap tells the rest, and screen readers say it ({@link #setClick}).
      */
-    public static String header(int account, TLRPC.User user, boolean online, String status) {
+    public static String header(int account, TLRPC.User user, boolean online, String status, Paint paint) {
         final int[] seen = online ? null : shown(account, user);
         if (seen == null) {
             return status;
         }
-        final String day = TGHubTimes.day(seen[0]);
-        return TGHubStrings.seenNotBeforeShort(day == null ? TGHubTimes.time(seen[0]) : day);
+        final String[] forms = headerForms(seen[0]);
+        final float room = headerRoom();
+        for (String form : forms) {
+            if (paint.measureText(form) <= room) {
+                return form;
+            }
+        }
+        return forms[forms.length - 1];
+    }
+
+    /** The longest first. */
+    static String[] headerForms(int date) {
+        final String about = TGHubStrings.ABOUT + " ", time = TGHubTimes.shortTime(date), day = TGHubTimes.day(date);
+        if (day == null) {
+            return new String[]{TGHubStrings.seenAbout(time), about + time};
+        } else if (TGHubTimes.isYesterday(date)) {
+            final String at = TGHubStrings.yesterdayAt(time), yesterday = TGHubStrings.yesterday();
+            return new String[]{TGHubStrings.seenAbout(at), about + at, TGHubStrings.seenAbout(yesterday), about + yesterday};
+        }
+        return new String[]{TGHubStrings.seenAbout(day), about + day};
+    }
+
+    /**
+     * For the narrower side of the screen, so that it still fits after a turn: without the margins of the header (52 and 92
+     * dp with the call button), the photo and the paddings (70). A tablet's chat has only a part of the screen.
+     */
+    private static float headerRoom() {
+        final int side = Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y);
+        return (AndroidUtilities.isTablet() ? Math.min(side, AndroidUtilities.dp(360)) : side) - AndroidUtilities.dp(52 + 92 + 70 + 1);
+    }
+
+    /** Says the full line where the header shows the short one; not while it shows something else, as "connecting". */
+    private static final class Spoken extends View.AccessibilityDelegate {
+        private final String full;
+
+        Spoken(String full) {
+            this.full = full;
+        }
+
+        @Override
+        public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(host, info);
+            final CharSequence text = host instanceof SimpleTextView ? ((SimpleTextView) host).getText() : host instanceof AnimatedTextView ? ((AnimatedTextView) host).getText() : null;
+            if (text != null && text.toString().contains(TGHubStrings.ABOUT)) {
+                info.setContentDescription(full);
+            }
+        }
     }
 
     /**
@@ -497,13 +547,16 @@ public final class TGHubLastSeen {
             if (clickable.remove(view) != null) {
                 view.setOnClickListener(null);
                 view.setClickable(false);
+                view.setAccessibilityDelegate(null);
             }
             return false;
         }
         final String title = seen == null ? TGHubStrings.youHideYours() : TGHubStrings.seenBy(seen[1]);
         final String telegram = TGHubStrings.telegramSays(LocaleController.formatUserStatus(account, user));
         final String own = seen != null && mine ? telegram + "\n" + TGHubStrings.youHideYours() : telegram;
-        final String text = seen != null && !profile ? TGHubStrings.seenNotBefore(TGHubTimes.dayAndTime(seen[0])) + "\n" + own : own; // the header has no room for all of it
+        final String full = seen != null && !profile ? TGHubStrings.seenNotBefore(TGHubTimes.dayAndTime(seen[0])) : null; // the header has no room for all of it
+        final String text = full != null ? full + "\n" + own : own;
+        view.setAccessibilityDelegate(full != null ? new Spoken(full) : null);
         clickable.put(view, true);
         view.setOnClickListener(v -> {
             if (button) {
