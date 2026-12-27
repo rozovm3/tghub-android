@@ -392,6 +392,11 @@ public final class TGHubStrings {
         return pick("был(а) не раньше " + time, "last seen no earlier than " + time);
     }
 
+    /** The same for a chat's header, where there is little room: a time of today, or a day. */
+    public static String seenNotBeforeShort(String time) {
+        return pick("не раньше " + time, "not before " + time);
+    }
+
     public static String youHideYours() {
         return pick("Вы скрыли своё время, поэтому не видите чужое", "You hide your time, so you do not see that of others");
     }

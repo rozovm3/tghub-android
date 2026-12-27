@@ -466,10 +466,23 @@ public final class TGHubLastSeen {
         return status instanceof TLRPC.TL_userStatusRecently ? 3 : status instanceof TLRPC.TL_userStatusLastWeek ? 7 : status instanceof TLRPC.TL_userStatusLastMonth ? 31 : 10000;
     }
 
-    /** The status in a chat's header and in the profile: "был(а) не раньше 23:18", or Telegram's {@code status}. */
+    /** The status in the profile: "был(а) не раньше 26 дек., 23:18", or Telegram's {@code status}. */
     public static String status(int account, TLRPC.User user, boolean online, String status) {
         final int[] seen = online ? null : shown(account, user);
         return seen == null ? status : TGHubStrings.seenNotBefore(TGHubTimes.dayAndTime(seen[0]));
+    }
+
+    /**
+     * The same in a chat's header, short enough for the room beside the call button: "не раньше 23:18", "не раньше 26 дек.".
+     * A tap tells the rest.
+     */
+    public static String header(int account, TLRPC.User user, boolean online, String status) {
+        final int[] seen = online ? null : shown(account, user);
+        if (seen == null) {
+            return status;
+        }
+        final String day = TGHubTimes.day(seen[0]);
+        return TGHubStrings.seenNotBeforeShort(day == null ? TGHubTimes.time(seen[0]) : day);
     }
 
     /**
@@ -489,7 +502,8 @@ public final class TGHubLastSeen {
         }
         final String title = seen == null ? TGHubStrings.youHideYours() : TGHubStrings.seenBy(seen[1]);
         final String telegram = TGHubStrings.telegramSays(LocaleController.formatUserStatus(account, user));
-        final String text = seen != null && mine ? telegram + "\n" + TGHubStrings.youHideYours() : telegram;
+        final String own = seen != null && mine ? telegram + "\n" + TGHubStrings.youHideYours() : telegram;
+        final String text = seen != null && !profile ? TGHubStrings.seenNotBefore(TGHubTimes.dayAndTime(seen[0])) + "\n" + own : own; // the header has no room for all of it
         clickable.put(view, true);
         view.setOnClickListener(v -> {
             if (button) {

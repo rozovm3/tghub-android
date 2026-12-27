@@ -1259,7 +1259,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                 } else {
                     isOnline[0] = false;
                     newStatus = LocaleController.formatUserStatus(currentAccount, user, isOnline, allowShorterStatus ? statusMadeShorter : null);
-                    newStatus = org.telegram.tghub.TGHubLastSeen.status(currentAccount, user, isOnline[0], newStatus.toString()); // TGHub
+                    newStatus = org.telegram.tghub.TGHubLastSeen.header(currentAccount, user, isOnline[0], newStatus.toString()); // TGHub
                     tghubStatusOf = user;
                     useOnlineColor = isOnline[0];
                 }
