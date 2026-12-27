@@ -1508,6 +1508,7 @@ final class TGHubSyncStore {
         final boolean wanted = medium != null && (medium.path == null || better) && (medium.gone || !medium.cleared);
         if (wanted) {
             if (to.exists() || from.length() == file.size && from.renameTo(to)) {
+                from.delete(); // still there if a version of this message has brought the same file
                 if (better && !medium.path.equals(to.getAbsolutePath())) {
                     files.add(medium.path);
                 }
