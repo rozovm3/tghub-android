@@ -183,6 +183,9 @@ public final class TGHubDeletedPreview {
                 dialogIds = new HashSet<>(state.pending);
                 state.pending.clear();
             }
+            for (long changed : dialogIds) {
+                TGHubUnseen.onChanged(account, changed);
+            }
             if (dialogIds.remove(0L)) {
                 dialogIds.addAll(state.chats.keySet());
                 dialogIds.addAll(state.topics.keySet());
@@ -202,6 +205,7 @@ public final class TGHubDeletedPreview {
         state.topics.remove(dialogId);
         MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
             TGHubHistoryStore.getInstance(account).hidePreview(dialogId);
+            TGHubUnseen.onOwnClear(account, dialogId);
             read(account, Collections.singletonList(dialogId), true); // a copy saved in between
         });
     }

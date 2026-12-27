@@ -1354,6 +1354,9 @@ public class MessagesController extends BaseController implements NotificationCe
             final UnreadCounts counts = getCommunityUnreadCount(-d.id);
             return counts.unreadCount > 0 || counts.mentionCount > 0;
         }
+        if (org.telegram.tghub.TGHubUnseen.count(currentAccount, d.id, 0) > 0) { // TGHub: deleted before it was seen
+            return true;
+        }
         final TLRPC.Chat chat = d.id < 0 ? getChat(-d.id) : null;
         if (chat != null && (chat.forum || chat.monoforum && ChatObject.canManageMonoForum(currentAccount, chat))) {
             // like DialogCell: the forum's badge comes from its topics; until they load only the dialog's counter tells
@@ -9911,7 +9914,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                 final int tghubMark = threadMessageId == 0 ? org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialogId, 0) : 0;
                                 final boolean tghubSeen = tghubMark > dialog.read_inbox_max_id;
                                 final int tghubFirstUnread = tghubSeen && first_unread != 0 ? Math.max(first_unread, tghubMark + 1) : first_unread;
-                                final int tghubUnread = tghubSeen ? org.telegram.tghub.TGHubSeen.unread(currentAccount, dialogId, 0, dialog.unread_count) : dialog.unread_count;
+                                final int tghubUnread = tghubSeen ? org.telegram.tghub.TGHubSeen.live(currentAccount, dialogId, 0, dialog.unread_count) : dialog.unread_count;
                                 final int tghubMentions = tghubSeen ? org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialogId, 0, dialog.unread_count, dialog.unread_mentions_count) : dialog.unread_mentions_count;
                                 loadMessagesInternal(dialogId, mergeDialogId, loadInfo, count, max_id, offset_date, false, minDate, classGuid, load_type, dialog.top_message, 0, threadMessageId, loadIndex, tghubFirstUnread, tghubUnread, last_date, queryFromServer, tghubMentions, false, processMessages, isTopic, null, 0L);
                             }
@@ -10379,13 +10382,16 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (queryFromServer && load_type == LOAD_FROM_UNREAD) {
                     for (int a = 0; a < messagesRes.messages.size(); a++) {
                         TLRPC.Message message = messagesRes.messages.get(a);
-                        if ((!message.out || message.from_scheduled) && message.id > first_unread && message.id < first_unread_final) {
+                        if ((!message.out || message.from_scheduled) && message.id > first_unread && message.id < first_unread_final && !org.telegram.tghub.TGHubUnseen.passed(currentAccount, dialogId, message.id) /* TGHub */) {
                             first_unread_final = message.id;
                         }
                     }
                 }
                 if (first_unread_final == Integer.MAX_VALUE) {
                     first_unread_final = first_unread;
+                }
+                if (load_type == LOAD_FROM_UNREAD && mode != ChatActivity.MODE_SAVED && (threadMessageId == 0 || isTopic)) { // TGHub: deleted before it was seen
+                    first_unread_final = org.telegram.tghub.TGHubUnseen.firstUnread(currentAccount, dialogId, threadMessageId, unread_count, first_unread_final, messagesRes.messages);
                 }
             }
             if (mode == 1 && count == 1) {

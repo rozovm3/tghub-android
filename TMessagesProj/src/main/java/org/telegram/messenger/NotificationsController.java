@@ -5318,7 +5318,7 @@ public class NotificationsController extends BaseController implements Notificat
             if (count == null) {
                 count = 0;
             }
-            count = org.telegram.tghub.TGHubSeen.unread(currentAccount, dialogId, 0, count); // TGHub: Ghost Mode
+            count = org.telegram.tghub.TGHubSeen.live(currentAccount, dialogId, 0, count); // TGHub: Ghost Mode
             int n;
             if (dialogKey.story) {
                 n = storyPushMessages.size();

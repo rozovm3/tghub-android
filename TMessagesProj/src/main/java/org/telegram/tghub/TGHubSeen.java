@@ -25,6 +25,7 @@ import org.telegram.tgnet.TLRPC;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
@@ -108,8 +109,18 @@ public final class TGHubSeen {
         return topic.from_id != null && MessagesController.getInstance(account).isMonoForum(dialogId) ? DialogObject.getPeerDialogId(topic.from_id) : topic.id;
     }
 
-    /** The unread count to show for a chat ({@code topicId} 0) or a forum topic, from its real one. */
+    /**
+     * The unread count to show for a chat ({@code topicId} 0) or a forum topic, from its real one: what
+     * {@link #live} leaves of it, and the deleted messages the user has not seen ({@link TGHubUnseen}).
+     */
     public static int unread(int account, long dialogId, long topicId, int realUnread) {
+        final int copies = TGHubUnseen.count(account, dialogId, topicId);
+        final int live = live(account, dialogId, topicId, realUnread);
+        return copies == 0 ? live : Math.max(0, live) + copies;
+    }
+
+    /** Of the unread messages Telegram has, those to show: without what the user has seen. */
+    public static int live(int account, long dialogId, long topicId, int realUnread) {
         if (realUnread <= 0) {
             return realUnread;
         }
@@ -135,8 +146,9 @@ public final class TGHubSeen {
         if (dialog == null) {
             return 0;
         }
-        if (dialog.unread_count <= 0 || !active(account, dialog.id)) {
-            return dialog.unread_count;
+        final int copies = TGHubUnseen.count(account, dialog.id, 0);
+        if (copies == 0 && dialog.unread_count <= 0 || !active(account, dialog.id)) {
+            return copies == 0 ? dialog.unread_count : Math.max(0, dialog.unread_count) + copies;
         }
         final MessagesController controller = MessagesController.getInstance(account);
         final TLRPC.Chat chat = dialog.id < 0 ? controller.getChat(-dialog.id) : null;
@@ -144,7 +156,7 @@ public final class TGHubSeen {
             if (controller.getTopicsController().getTopics(chat.id) != null) {
                 return controller.getTopicsController().getForumUnreadCount(chat.id)[0];
             }
-            return lessTopics(account, dialog.id, dialog.unread_count);
+            return lessTopics(account, dialog.id, dialog.unread_count) + copies;
         }
         return unread(account, dialog.id, 0, dialog.unread_count);
     }
@@ -159,7 +171,7 @@ public final class TGHubSeen {
         if (topics != null) {
             for (TLRPC.TL_forumTopic topic : topics.toArray(new TLRPC.TL_forumTopic[0])) {
                 if (topic != null && topicId(account, dialogId, topic) != 0) {
-                    unread -= topic.unread_count - unread(account, dialogId, topic);
+                    unread -= topic.unread_count - live(account, dialogId, topicId(account, dialogId, topic), topic.unread_count);
                 }
             }
         } else {
@@ -179,9 +191,9 @@ public final class TGHubSeen {
         return topic == null ? 0 : unread(account, dialogId, topicId(account, dialogId, topic), topic.unread_count);
     }
 
-    /** Whether all of the chat's unread is what the user has seen. */
+    /** Whether all that Telegram has unread in the chat is what the user has seen. */
     public static boolean hidesAll(int account, long dialogId, long topicId, int realUnread) {
-        return realUnread > 0 && unread(account, dialogId, topicId, realUnread) == 0;
+        return realUnread > 0 && live(account, dialogId, topicId, realUnread) == 0;
     }
 
     /** The mentions count to show: those after the mark. ({@code realUnread} is not used.) */
@@ -251,6 +263,17 @@ public final class TGHubSeen {
             return; // a forum's unread is its topics', a channel's direct messages' (its admins) are their chats'
         }
         raise(account, key(dialogId, topicId), maxVisibleId, realUnread(account, dialogId, topicId), true);
+    }
+
+    /** What the user has seen by the mark alone, also where no reads are held. Any thread. */
+    static int mark(int account, long dialogId, long topicId) {
+        final Integer mark = marks(account).get(key(dialogId, topicId));
+        return mark == null ? 0 : mark;
+    }
+
+    /** The user has seen this saved deleted message ({@link TGHubUnseen}): the mark rises, also where no reads are held. UI thread. */
+    static void raiseForCopy(int account, long dialogId, long topicId, int id) {
+        raise(account, key(dialogId, topicId), id, realUnread(account, dialogId, topicId), true);
     }
 
     private static int realUnread(int account, long dialogId, long topicId) {
@@ -416,6 +439,15 @@ public final class TGHubSeen {
         }
     }
 
+    static int intQuery(int account, String sql) {
+        try {
+            return intQuery(MessagesStorage.getInstance(account).getDatabase(), sql);
+        } catch (Exception e) {
+            FileLog.e(e);
+            return 0;
+        }
+    }
+
     private static int intQuery(SQLiteDatabase database, String sql) throws Exception {
         final SQLiteCursor cursor = database.queryFinalized(sql);
         try {
@@ -498,6 +530,7 @@ public final class TGHubSeen {
     /**
      * The folder counters ({@code MessagesStorage}) change by deltas, which do not know what is hidden: when any of
      * the chats they change has a mark, it is counted again, and the folders in full, a little later (storage queue).
+     * Nor do they know of unseen deleted messages.
      */
     public static void onCountersChanged(int account, LongSparseIntArray dialogs, LongSparseIntArray mentions) {
         final HashSet<Long> changed = new HashSet<>();
@@ -506,17 +539,35 @@ public final class TGHubSeen {
                 changed.add(array.keyAt(i));
             }
         }
-        if (onDialogsChanged(account, changed)) {
+        if (countMarks(account, changed) || !Collections.disjoint(changed, TGHubUnseen.chats(account))) {
             recountLater(account);
         }
     }
 
     /**
      * Chats were loaded from the server again, or messages of theirs deleted: what is shown of those with a mark is
-     * counted anew, and when it changed, the folders too. True: some of them has a mark. Any thread.
+     * counted anew, and when it changed, the folders too. The real read may have moved: the same for unseen deleted
+     * messages. Any thread.
      */
-    public static boolean onDialogsChanged(int account, Collection<Long> dialogs) {
-        if (dialogs == null || dialogs.isEmpty() || !TGHubGhostRead.holdsAnywhere(account)) {
+    public static void onDialogsChanged(int account, Collection<Long> dialogs) {
+        if (dialogs == null || dialogs.isEmpty()) {
+            return;
+        }
+        countMarks(account, dialogs);
+        final HashSet<Long> copies = new HashSet<>(dialogs);
+        copies.retainAll(TGHubUnseen.chats(account));
+        if (!copies.isEmpty()) {
+            MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+                for (Long dialogId : copies) {
+                    TGHubUnseen.onRead(account, dialogId);
+                }
+            });
+        }
+    }
+
+    /** Counts what is shown of these chats anew. True: some of them has a mark. */
+    private static boolean countMarks(int account, Collection<Long> dialogs) {
+        if (dialogs.isEmpty() || !TGHubGhostRead.holdsAnywhere(account)) {
             return false;
         }
         boolean any = false;
@@ -537,6 +588,37 @@ public final class TGHubSeen {
      * hidden of the chats it counts ({@code pushDialogs}: chat to unread count; forums count as 1 there and stay).
      */
     public static int badge(int account, int total, LongSparseArray<Integer> pushDialogs) {
+        return hideSeen(account, total, pushDialogs) + badgeOfCopies(account, pushDialogs, false);
+    }
+
+    /**
+     * What the unseen deleted messages add to the badge: of the chats that are not muted, as in Telegram's sum, where a
+     * forum counts as one; counting chats, one for each that is not there already.
+     */
+    private static int badgeOfCopies(int account, LongSparseArray<Integer> pushDialogs, boolean countChats) {
+        int more = 0;
+        final MessagesController controller = MessagesController.getInstance(account);
+        for (Long dialogId : TGHubUnseen.chats(account)) {
+            if (dialogId < 0) {
+                final TLRPC.Chat chat = controller.getChat(-dialogId);
+                if (ChatObject.isNotInChat(chat) || ChatObject.isCommunity(chat)) {
+                    continue;
+                }
+            }
+            if (!TGHubUnseen.anyUnmuted(account, dialogId)) {
+                continue;
+            }
+            if (countChats || controller.isForum(dialogId)) {
+                final Integer real = pushDialogs.get(dialogId);
+                more += real != null && (real <= 0 || live(account, dialogId, 0, real) > 0) ? 0 : 1; // it is there already
+            } else {
+                more += TGHubUnseen.count(account, dialogId, 0);
+            }
+        }
+        return more;
+    }
+
+    private static int hideSeen(int account, int total, LongSparseArray<Integer> pushDialogs) {
         if (!TGHubGhostRead.holdsAnywhere(account) || marks(account).isEmpty()) {
             return total;
         }
@@ -545,7 +627,7 @@ public final class TGHubSeen {
             final long dialogId = pushDialogs.keyAt(i);
             final Integer count = pushDialogs.valueAt(i);
             if (count != null && count > 0) {
-                final int unread = unread(account, dialogId, 0, count);
+                final int unread = live(account, dialogId, 0, count);
                 // In Telegram's sum a forum counts as one
                 hidden += MessagesController.getInstance(account).isForum(dialogId) ? (unread == 0 ? 1 : 0) : count - unread;
             }
@@ -556,12 +638,12 @@ public final class TGHubSeen {
     /** The app badge counting chats ("count chats", muted ones left out): the chats with something unseen. */
     public static int badgeChats(int account, LongSparseArray<Integer> pushDialogs) {
         if (!TGHubGhostRead.holdsAnywhere(account) || marks(account).isEmpty()) {
-            return pushDialogs.size();
+            return pushDialogs.size() + badgeOfCopies(account, pushDialogs, true);
         }
-        int chats = 0;
+        int chats = badgeOfCopies(account, pushDialogs, true);
         for (int i = 0; i < pushDialogs.size(); i++) {
             final Integer count = pushDialogs.valueAt(i);
-            if (count == null || count <= 0 || unread(account, pushDialogs.keyAt(i), 0, count) > 0) {
+            if (count == null || count <= 0 || live(account, pushDialogs.keyAt(i), 0, count) > 0) {
                 chats++;
             }
         }
@@ -675,7 +757,7 @@ public final class TGHubSeen {
         for (int i = 0; i < dialogs.size(); i++) {
             final long dialogId = dialogs.keyAt(i);
             final int real = dialogs.valueAt(i) == null ? 0 : dialogs.valueAt(i);
-            int unread = unread(account, dialogId, 0, real);
+            int unread = live(account, dialogId, 0, real); // Telegram takes away the notification of a deleted message
             if (unread < real) {
                 int here = 0;
                 for (MessageObject message : notified) {
@@ -706,6 +788,33 @@ public final class TGHubSeen {
     /** "Don't read messages" or a chat's "Reading" changed: everything shows again by the current state. */
     public static void refresh(int account) {
         changed(account);
+        MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> { // while no reads were held, nothing was counted
+            for (String key : new ArrayList<>(marks(account).keySet())) {
+                count(account, key);
+            }
+            changed(account);
+        });
+    }
+
+    /**
+     * Unseen deleted messages of these chats have come or gone ({@link TGHubUnseen}, storage queue): everything shows it,
+     * once the task at work, which may be Telegram deleting them, is done.
+     */
+    static void countAgain(int account, Collection<Long> dialogs) {
+        final MessagesStorage storage = MessagesStorage.getInstance(account);
+        storage.getStorageQueue().postRunnable(() -> {
+            changed(account);
+            for (Long dialogId : dialogs) {
+                storage.updateWidgets(dialogId);
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                final MessagesController controller = MessagesController.getInstance(account);
+                if (controller.dialogsListsHideRead()) { // the chat comes into such a list, or leaves it
+                    controller.sortDialogs(null);
+                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.dialogsNeedReload);
+                }
+            });
+        });
     }
 
     private static void changed(int account) {
@@ -741,9 +850,11 @@ public final class TGHubSeen {
     /**
      * The mark all devices agree on, where reads are held in the chat; {@code known} is the one they agreed on before.
      * It may be a lower one: what a stolen device had marked does not count any more. A mark of this device that the
-     * others do not know yet stays. Display only, as every mark.
+     * others do not know yet stays. Display only, as every mark. For deleted messages it counts also where no reads
+     * are held ({@link TGHubUnseen}).
      */
     static void fromSync(int account, long dialogId, long topicId, int known, int id) {
+        MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> TGHubUnseen.onRead(account, dialogId));
         AndroidUtilities.runOnUIThread(() -> {
             final String key = key(dialogId, topicId);
             final Integer own = marks(account).get(key);

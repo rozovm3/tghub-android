@@ -768,6 +768,7 @@ public class TopicsController extends BaseController {
         if (topics != null) {
             for (int i = 0; i < topics.size(); i++) {
                 TLRPC.TL_forumTopic topic = topics.get(i);
+                org.telegram.tghub.TGHubUnseen.addTopic(currentAccount, -chatId, topic, countsTmp); // TGHub: deleted before it was seen
                 if (org.telegram.tghub.TGHubSeen.hidesAll(currentAccount, -chatId, org.telegram.tghub.TGHubSeen.topicId(currentAccount, -chatId, topic), topic.unread_count)) { // TGHub: Ghost Mode v1.1, seen topic
                     countsTmp[4] += topic.unread_poll_votes_count;
                     continue;

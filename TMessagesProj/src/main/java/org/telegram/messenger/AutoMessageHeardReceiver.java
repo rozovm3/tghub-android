@@ -25,6 +25,7 @@ public class AutoMessageHeardReceiver extends BroadcastReceiver {
         if (dialogId == 0 || maxId == 0 || !UserConfig.isValidAccount(currentAccount)) {
             return;
         }
+        org.telegram.tghub.TGHubUnseen.seeAll(currentAccount, dialogId, 0); // TGHub
         AccountInstance accountInstance = AccountInstance.getInstance(currentAccount);
         if (DialogObject.isUserDialog(dialogId)) {
             TLRPC.User user = accountInstance.getMessagesController().getUser(dialogId);

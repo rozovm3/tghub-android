@@ -471,6 +471,9 @@ public final class TGHubHistory {
                 }
             }));
         }
+        if (reason != REASON_OWN_KEPT) {
+            TGHubUnseen.onSaved(account, messages); // before Telegram takes them out of its counters; saved before, too: another device was first
+        }
         if (!saved.isEmpty()) {
             TGHubDeletedPreview.onSaved(account, saved.keySet(), false);
             AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_MESSAGE_TEXT));
@@ -567,7 +570,9 @@ public final class TGHubHistory {
             MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
                 if (!TGHubHistoryStore.getInstance(account).isSavedDeleted(dialogId, original.id)) {
                     original.dialog_id = dialogId;
-                    saveDeleted(account, dialogId, original, ConnectionsManager.getInstance(account).getCurrentTime(), false, false);
+                    if (saveDeleted(account, dialogId, original, ConnectionsManager.getInstance(account).getCurrentTime(), false, false)) {
+                        TGHubUnseen.onSaved(account, java.util.Collections.singletonList(original));
+                    }
                     TGHubDeletedPreview.onSaved(account, java.util.Collections.singletonList(dialogId), true);
                 }
             });
@@ -1460,6 +1465,7 @@ public final class TGHubHistory {
                 gone.clear();
             }
             TGHubDeletedPreview.onSynced(account, dialogId);
+            TGHubUnseen.onCame(account, dialogId);
             AndroidUtilities.runOnUIThread(() -> {
                 if (!gone.isEmpty()) {
                     final TLRPC.Chat chat = dialogId < 0 ? MessagesController.getInstance(account).getChat(-dialogId) : null;
@@ -1547,6 +1553,7 @@ public final class TGHubHistory {
         states(account).clear();
         TGHubHistoryStore.getInstance(account).wipe();
         TGHubDeletedPreview.forget(account);
+        TGHubUnseen.forget(account);
         TGHubChatExceptions.forget(account); // the chat exceptions live in the same database
         TGHubReadDates.forget(account);
         TGHubLastSeen.forget(account);
@@ -1560,6 +1567,7 @@ public final class TGHubHistory {
     /** Hook when the account's database opens (storage queue): what other devices have saved is fetched at once. */
     public static void onStorageOpened(int account) {
         TGHubChatExceptions.preload(account);
+        TGHubUnseen.load(account); // the chats list and the folders count with it from the start
         TGHubSync.onStorageOpened(account);
     }
 

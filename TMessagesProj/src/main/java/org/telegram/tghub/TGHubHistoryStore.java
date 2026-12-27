@@ -36,7 +36,7 @@ public final class TGHubHistoryStore {
     public static final int KIND_GIF = 6;
     public static final int KIND_COUNT = 7;
 
-    static final int VERSION = 8;
+    static final int VERSION = 9;
     private static final TGHubHistoryStore[] instances = new TGHubHistoryStore[UserConfig.MAX_ACCOUNT_COUNT];
 
     public static TGHubHistoryStore getInstance(int account) {
@@ -144,6 +144,10 @@ public final class TGHubHistoryStore {
             database.execSQL("CREATE TABLE IF NOT EXISTS last_seen (user_id INTEGER PRIMARY KEY, date INTEGER, reason INTEGER)");
             // version 8: docs/spec/interface.md, "Дата создания аккаунта и город DC", one row per person, on this device only
             database.execSQL("CREATE TABLE IF NOT EXISTS registrations (user_id INTEGER PRIMARY KEY, month TEXT, month_date INTEGER, country TEXT, country_date INTEGER)");
+            // version 9: docs/spec/message-history.md, "Непрочитанное удалённое"; what is there already counts as seen
+            addColumn(database, "deleted", "unseen", "INTEGER");
+            addColumn(database, "deleted", "unseen_topic", "INTEGER");
+            database.execSQL("CREATE INDEX IF NOT EXISTS deleted_unseen ON deleted(dialog_id) WHERE unseen = 1");
             database.setVersion(VERSION);
             database.setTransactionSuccessful();
         } finally {
@@ -767,6 +771,50 @@ public final class TGHubHistoryStore {
             FileLog.e(e);
         }
         TGHubDeletedPreview.onRemoved(account, dialogId);
+    }
+
+    // --- deleted before the user saw them (TGHubUnseen) ---
+
+    /** {id, topic} of the unseen ones of a chat, 0: of all chats. */
+    java.util.HashMap<Long, ArrayList<long[]>> unseen(long dialogId) {
+        final java.util.HashMap<Long, ArrayList<long[]>> result = new java.util.HashMap<>();
+        try (Cursor cursor = db().rawQuery("SELECT dialog_id, mid, unseen_topic FROM deleted WHERE unseen = 1 AND is_deleted = 1 AND hidden = 0" + (dialogId == 0 ? "" : " AND dialog_id = " + dialogId), null)) {
+            while (cursor.moveToNext()) {
+                ArrayList<long[]> chat = result.get(cursor.getLong(0));
+                if (chat == null) {
+                    result.put(cursor.getLong(0), chat = new ArrayList<>());
+                }
+                chat.add(new long[]{cursor.getLong(1), cursor.getLong(2)});
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return result;
+    }
+
+    void setUnseen(long dialogId, int mid, long topicId) {
+        setUnseen("unseen = 1, unseen_topic = " + topicId, "dialog_id = " + dialogId + " AND mid = " + mid);
+    }
+
+    void setSeen(long dialogId, int mid) {
+        setUnseen("unseen = NULL", "unseen = 1 AND dialog_id = " + dialogId + " AND mid = " + mid);
+    }
+
+    /** All of a topic (0: of a chat without topics) up to this id. */
+    void setSeen(long dialogId, long topicId, int maxId) {
+        setUnseen("unseen = NULL", "unseen = 1 AND dialog_id = " + dialogId + " AND COALESCE(unseen_topic, 0) = " + topicId + " AND mid <= " + maxId);
+    }
+
+    void setAllSeen(long dialogId) {
+        setUnseen("unseen = NULL", "unseen = 1 AND dialog_id = " + dialogId);
+    }
+
+    private void setUnseen(String values, String where) {
+        try {
+            db().execSQL("UPDATE deleted SET " + values + " WHERE " + where);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
     }
 
     // --- per-chat exceptions ---

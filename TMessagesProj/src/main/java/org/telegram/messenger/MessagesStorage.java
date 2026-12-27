@@ -2961,6 +2961,7 @@ public class MessagesStorage extends BaseController {
         storageQueue.postRunnable(() -> {
             try {
                 database.executeFast(String.format(Locale.US, "DELETE FROM topics WHERE did = %d AND topic_id = %d", dialogId, topicId)).stepThis().dispose();
+                org.telegram.tghub.TGHubUnseen.onRead(currentAccount, dialogId); // TGHub
                 database.executeFast(String.format(Locale.US,
                     "DELETE FROM messages_v2 WHERE uid = %d AND mid IN (" +
                             "SELECT mid FROM messages_topics WHERE uid = %d AND topic_id = %d" +
@@ -2978,6 +2979,7 @@ public class MessagesStorage extends BaseController {
             try {
                 String topics = TextUtils.join(", ", topicIds);
                 database.executeFast(String.format(Locale.US, "DELETE FROM topics WHERE did = %d AND topic_id IN (%s)", dialogId, topics)).stepThis().dispose();
+                org.telegram.tghub.TGHubUnseen.onRead(currentAccount, dialogId); // TGHub
                 try {
                     database.executeFast(String.format(Locale.US,
                         "DELETE FROM messages_v2 WHERE uid = %d AND mid IN (" +
@@ -3066,6 +3068,7 @@ public class MessagesStorage extends BaseController {
 
     public void readAllDialogs(int folderId) {
         storageQueue.postRunnable(() -> {
+            org.telegram.tghub.TGHubUnseen.seeAllOf(currentAccount, folderId); // TGHub
             SQLiteCursor cursor = null;
             try {
                 ArrayList<Long> usersToLoad = new ArrayList<>();
@@ -3564,6 +3567,7 @@ public class MessagesStorage extends BaseController {
                 }
             }
             cursor.dispose();
+            org.telegram.tghub.TGHubUnseen.addForums(currentAccount, forumUnreadCount); // TGHub: deleted before it was seen
 /*
             LongSparseIntArray monoForumUnreadCount = new LongSparseIntArray();
             cursor = database.queryFinalized("SELECT DISTINCT forumChatId FROM saved_dialogs WHERE unread_count > 0");
@@ -3575,8 +3579,8 @@ public class MessagesStorage extends BaseController {
             }
             cursor.dispose();
 */
-            cursor = database.queryFinalized("SELECT did, folder_id, unread_count, unread_count_i, flags FROM dialogs WHERE unread_count > 0 OR flags > 0 UNION ALL " +
-                    "SELECT did, folder_id, unread_count, unread_count_i, flags FROM dialogs WHERE unread_count_i > 0"); // TGHub: Ghost Mode v1.1, + flags
+            cursor = database.queryFinalized("SELECT did, folder_id, unread_count, unread_count_i, flags FROM dialogs WHERE unread_count > 0 OR flags > 0 OR did IN " + org.telegram.tghub.TGHubUnseen.chatsForQuery(currentAccount) + " UNION ALL " +
+                    "SELECT did, folder_id, unread_count, unread_count_i, flags FROM dialogs WHERE unread_count_i > 0"); // TGHub: Ghost Mode v1.1, + flags; + deleted before it was seen
             while (cursor.next()) {
                 int folderId = cursor.intValue(1);
                 long did = cursor.longValue(0);
@@ -7766,6 +7770,7 @@ public class MessagesStorage extends BaseController {
                         if (isForum(key, FORUM_TYPE_DIRECT | FORUM_TYPE_CHAT_TABS | FORUM_TYPE_BOT)) {
                             updateTopicsWithReadFromAllInternal(key, oldMaxId, messageId);
                         }
+                        org.telegram.tghub.TGHubUnseen.onRead(currentAccount, key); // TGHub
                     }
                 }
                 if (!isEmpty(mentions)) {
@@ -9194,6 +9199,7 @@ public class MessagesStorage extends BaseController {
                 if (isForum(dialogId, FORUM_TYPE_DIRECT | FORUM_TYPE_CHAT_TABS | FORUM_TYPE_BOT)) {
                     updateTopicsWithReadFromAllInternal(dialogId, oldMaxId, currentMaxId);
                 }
+                org.telegram.tghub.TGHubUnseen.onRead(currentAccount, dialogId); // TGHub
 
                 //TODO topics maybe read all topics when all messages read
                 if (prevUnreadCount != 0 && unreadCount == 0 && !isForum(dialogId, FORUM_TYPE_CHAT | FORUM_TYPE_BOT | FORUM_TYPE_DIRECT)) {
@@ -10102,7 +10108,7 @@ public class MessagesStorage extends BaseController {
                             final int tghubMark = org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialogId, threadMessageId);
                             if (tghubMark > 0 && (threadMessageId != 0 || tghubMark >= min_unread_id)) {
                                 mentions_unread = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialogId, threadMessageId, count_unread, mentions_unread);
-                                count_unread = Math.max(0, org.telegram.tghub.TGHubSeen.unread(currentAccount, dialogId, threadMessageId, count_unread));
+                                count_unread = Math.max(0, org.telegram.tghub.TGHubSeen.live(currentAccount, dialogId, threadMessageId, count_unread));
                                 if (threadMessageId == 0) {
                                     min_unread_id = tghubMark + 1;
                                 }
@@ -10141,7 +10147,7 @@ public class MessagesStorage extends BaseController {
                                 if (tghubMark > min_unread_id) {
                                     messageMaxId = max_id_query = min_unread_id = tghubMark;
                                     mentions_unread = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialogId, threadMessageId, count_unread, mentions_unread);
-                                    count_unread = Math.max(0, org.telegram.tghub.TGHubSeen.unread(currentAccount, dialogId, threadMessageId, count_unread));
+                                    count_unread = Math.max(0, org.telegram.tghub.TGHubSeen.live(currentAccount, dialogId, threadMessageId, count_unread));
                                 }
                             }
                             if (!queryFromServer) {
@@ -12706,6 +12712,7 @@ public class MessagesStorage extends BaseController {
                 });
 
                 resetForumBadgeIfNeed(dialogId);
+                org.telegram.tghub.TGHubUnseen.onRead(currentAccount, dialogId); // TGHub
             }
         } catch (Exception e) {
             checkSQLException(e);
@@ -16070,6 +16077,7 @@ public class MessagesStorage extends BaseController {
                     for (int i = 0; i < topicsToDelete.size(); i++) {
                         TopicKey topicKey = topicsToDelete.get(i);
                         database.executeFast(String.format(Locale.US, "DELETE FROM topics WHERE did = %d AND topic_id = %d", topicKey.dialogId, topicKey.topicId)).stepThis().dispose();
+                        org.telegram.tghub.TGHubUnseen.onRead(currentAccount, topicKey.dialogId); // TGHub
                     }
                     getMessagesController().getTopicsController().onTopicsDeletedServerSide(topicsToDelete);
                 }
@@ -20250,7 +20258,7 @@ public class MessagesStorage extends BaseController {
             || action instanceof TLRPC.TL_messageActionPollDeleteAnswer;
     }
 
-    private boolean isForum(long dialogId, int type) {
+    public boolean isForum(long dialogId, int type) { // TGHub: was private
         int value = getForumTypeFlags(dialogId);
         return (value & type) != 0;
     }

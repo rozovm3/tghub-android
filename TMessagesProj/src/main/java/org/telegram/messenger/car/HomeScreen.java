@@ -410,6 +410,7 @@ public class HomeScreen extends Screen
         @Override
         public void onMarkAsRead() {
             AndroidUtilities.runOnUIThread(() -> {
+                org.telegram.tghub.TGHubUnseen.seeAll(currentAccount, dialogId, 0); // TGHub
                 MessagesController.getInstance(currentAccount).markDialogAsRead(
                         dialogId, maxId, maxId, 0, false, 0, 0, true, 0);
                 MessagesController.getInstance(currentAccount).markReactionsAsRead(dialogId, 0);

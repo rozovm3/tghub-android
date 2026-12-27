@@ -135,6 +135,7 @@ public final class TGHubGhostRead {
         final int maxId = target.getId();
         final long dialogId = chat.getDialogId();
         final long threadId = chat.getThreadId();
+        TGHubUnseen.onShown(chat.getCurrentAccount(), dialogId, chat.getTopicId(), maxId);
 
         int read = 0;
         int unreadLeft = 0;

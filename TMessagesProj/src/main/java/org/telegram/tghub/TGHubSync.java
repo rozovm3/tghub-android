@@ -70,7 +70,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
     private static final String PENDING = TGHubSyncStore.PENDING;
     private static final byte[] CREATE = {1}, JOIN = {2};
     /** Connected to a space that was there before, whose history is not all here yet. */
-    private static final String CATCHING = "catching";
+    static final String CATCHING = "catching";
     /** What another device has turned off of Ghost Mode and the user has not seen yet. */
     private static final String GHOST_OFF = "ghost_off";
     /** The value all devices have of each of the five items of Ghost Mode: 0, 1, or -1 if none was ever set. */
@@ -1508,11 +1508,14 @@ public final class TGHubSync implements TGHubSyncClient.Env {
             return false;
         }
         final SQLiteCursor cursor = database.queryFinalized("SELECT data FROM " + (topic == 0 ? "messages_v2 WHERE " : "messages_topics WHERE topic_id = " + topic + " AND ") + "uid = " + dialogId + " AND mid = " + id);
-        final Records.MsgKey key;
+        Records.MsgKey key;
         try {
             key = cursor.next() ? key(cursor) : null;
         } finally {
             cursor.dispose();
+        }
+        if (key == null) {
+            key = store().deletedKey(dialogId, id); // the last one the user has seen was deleted
         }
         if (key == null) {
             return false;

@@ -903,6 +903,10 @@ final class TGHubSyncStore {
             values.put("viewed", viewed != 0 ? 2 : 0); // there, not here
             values.put("words", words);
             values.put("kept", (copy.flags & Records.KEPT_BY_ME) != 0 ? 1 : 0);
+            if (deleted != 0 && (copy.flags & Records.KEPT_BY_ME) == 0 && !message.out && state(TGHubSync.CATCHING) == null) {
+                values.put("unseen", 1); // unless the user has seen it: TGHubUnseen looks, once this is saved
+                values.put("unseen_topic", copy.content.topic == null ? 0 : copy.content.topic);
+            }
             db().insertOrThrow("deleted", null, values);
             reconsider(Records.Target.of(copy.key));
             changed(dialogId);
@@ -1596,6 +1600,12 @@ final class TGHubSyncStore {
             message.dialog_id = dialogId;
         }
         return message;
+    }
+
+    /** The key of a saved deleted message, null: there is none. */
+    Records.MsgKey deletedKey(long dialogId, int id) {
+        final TLRPC.Message message = message(dialogId, blob("SELECT data FROM deleted WHERE dialog_id = " + dialogId + " AND mid = " + id));
+        return message == null || message.peer_id == null || message.date <= 0 ? null : Translator.key(message);
     }
 
     private byte[] blob(String sql) {
