@@ -1,10 +1,12 @@
 package org.telegram.tghub;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Per-chat exceptions (spec docs/spec/chat-exceptions.md): saving, reading and typing of one chat as the user chooses
@@ -27,7 +29,19 @@ public final class TGHubChatExceptions {
     @SuppressWarnings("unchecked")
     private static final Map<Long, int[]>[] maps = new Map[UserConfig.MAX_ACCOUNT_COUNT];
 
+    /** Open screens that show them. */
+    private static final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
+
     private TGHubChatExceptions() {
+    }
+
+    /** {@code changed} runs on the interface thread after any change, wherever it came from, until {@link #unlisten}. */
+    static void listen(Runnable changed) {
+        listeners.add(changed);
+    }
+
+    static void unlisten(Runnable changed) {
+        listeners.remove(changed);
     }
 
     private static Map<Long, int[]> map(int account) {
@@ -87,6 +101,13 @@ public final class TGHubChatExceptions {
         if (kind == KIND_READ) {
             TGHubSeen.refresh(account); // the chat's look follows its reading again
         }
+        if (!listeners.isEmpty()) {
+            AndroidUtilities.runOnUIThread(() -> {
+                for (Runnable listener : listeners) {
+                    listener.run();
+                }
+            });
+        }
     }
 
     /** Whether any chat has this value for this kind (the global early checks). */
@@ -100,6 +121,11 @@ public final class TGHubChatExceptions {
             }
         }
         return false;
+    }
+
+    /** How many chats have any. */
+    static int count(int account) {
+        return UserConfig.getInstance(account).getClientUserId() == 0 ? 0 : map(account).size();
     }
 
     static Map<Long, int[]> all(int account) {

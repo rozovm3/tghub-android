@@ -611,6 +611,56 @@ public final class TGHubStrings {
         }
     }
 
+    // --- the list of chat exceptions (docs/spec/chat-exceptions.md, "Список исключений") ---
+
+    public static String chatExceptions() {
+        return pick("Исключения чатов", "Chat Exceptions");
+    }
+
+    public static String exceptionsAll() {
+        return pick("Все", "All");
+    }
+
+    public static String exceptionsNone() {
+        return pick("Исключений нет. Они задаются в самом чате: меню → «TGHub».",
+                "No exceptions. They are set in the chat itself: menu → “TGHub”.");
+    }
+
+    public static String unknownChat() {
+        return pick("Неизвестный чат", "Unknown Chat");
+    }
+
+    public static String openChat() {
+        return pick("Открыть чат", "Open Chat");
+    }
+
+    public static String exceptionReset() {
+        return pick("Вернуть «По умолчанию»", "Reset to Default");
+    }
+
+    public static String exceptionsResetAll() {
+        return pick("Сбросить все", "Reset All");
+    }
+
+    public static String exceptionsResetQuestion(int count) {
+        return pick("Сбросить исключения чатов: " + count + "?", "Reset the exceptions of " + (count == 1 ? "1 chat?" : count + " chats?"));
+    }
+
+    public static String exceptionsResetInfo() {
+        return pick("Для этих чатов снова будут действовать общие настройки «Сохранения сообщений» и «Режима призрака».",
+                "The general settings of Message Saving and Ghost Mode will apply to these chats again.");
+    }
+
+    public static String exceptionsResetWeaker(int count) {
+        return pick("После сброса чаты, которые вы открываете, снова будут отмечаться прочитанными, а «печатает» — отправляться: " + count + ".",
+                "After the reset, chats you open will be marked as read again, or “typing” will be sent: " + count + ".");
+    }
+
+    public static String exceptionsStayElsewhere() {
+        return pick("На других ваших устройствах исключения «Чтение» и «Печатает» останутся.",
+                "On your other devices the Reading and Typing exceptions stay.");
+    }
+
     public static String clearDeletedShort() {
         return pick("Очистить удалённые", "Clear deleted");
     }

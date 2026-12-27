@@ -22,6 +22,7 @@ public class TGHubGhostModeActivity extends UniversalFragment {
     private static final int ID_SCHEDULED = 3;
     private static final int ID_SUGGEST_STORIES = 4;
     private static final int ID_SHOW_IN_TITLE = 5;
+    private static final int ID_EXCEPTIONS = 6;
     private static final int ID_OPTION = 100; // + Option.ordinal()
     private static final int ID_SILENT = 200; // + TGHubGhostMode.SILENT_*
 
@@ -61,6 +62,14 @@ public class TGHubGhostModeActivity extends UniversalFragment {
     }
 
     @Override
+    public void onResume() {
+        super.onResume();
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(true); // the number of chat exceptions
+        }
+    }
+
+    @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         final TGHubGhostMode ghostMode = ghostMode();
         final TGHubGhostMode.Option[] options = TGHubGhostMode.Option.values();
@@ -88,6 +97,7 @@ public class TGHubGhostModeActivity extends UniversalFragment {
                     .setPad(1));
             }
         }
+        items.add(TGHubHistoryActivity.exceptions(ID_EXCEPTIONS, currentAccount));
         items.add(UItem.asShadow(TGHubStrings.lockHint() + "\n\n" + TGHubStrings.ghostModeFooter()));
 
         items.add(UItem.asCheck(ID_READ_AFTER_ACTION, TGHubStrings.readAfterAction()).setChecked(ghostMode.readAfterAction()));
@@ -116,6 +126,9 @@ public class TGHubGhostModeActivity extends UniversalFragment {
         final TGHubGhostMode.Option option = option(item);
         if (item.id == ID_GHOST_MODE) {
             expanded = !expanded;
+        } else if (item.id == ID_EXCEPTIONS) {
+            presentFragment(new TGHubChatExceptionsActivity());
+            return;
         } else if (option != null) {
             if (ghostMode.isEnabled(option)) {
                 TGHubSyncUi.askGhostOff(this, currentAccount, TGHubStrings.turnGhostOptionOffQuestion(title(option)), everywhere -> {

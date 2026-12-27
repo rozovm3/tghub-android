@@ -161,11 +161,10 @@ public final class TGHubHistoryUi {
         final TLRPC.Chat currentChat = chat.getCurrentChat();
         final TLRPC.User currentUser = chat.getCurrentUser();
         final boolean wholeChat = !chat.isTopic && chat.getThreadId() == 0 && !(currentUser != null && currentUser.self);
-        final boolean cannotPost = ChatObject.isChannelAndNotMegaGroup(currentChat) && !ChatObject.canPost(currentChat);
         final boolean[] exceptions = {
             wholeChat,
             wholeChat,
-            wholeChat && !cannotPost
+            wholeChat && TGHubExceptionList.canType(currentChat)
         };
         return new TGHubChatMenu(context, account, dialogId, true, exceptions, swipeBack, new TGHubChatMenu.Callback() {
             @Override

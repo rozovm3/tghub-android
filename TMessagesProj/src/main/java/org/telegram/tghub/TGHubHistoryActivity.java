@@ -41,6 +41,7 @@ public class TGHubHistoryActivity extends UniversalFragment {
     private static final int ID_READ_DATES = 13;
     private static final int ID_LAST_SEEN = 14;
     private static final int ID_TIMES_CLEAR = 15;
+    private static final int ID_EXCEPTIONS = 16;
     private static final int ID_DELETED_TYPE = 100; // + chat type
     private static final int ID_EDITS_TYPE = 200; // + chat type
     private static final int ID_RETENTION_TYPE = 400; // + chat type
@@ -125,6 +126,7 @@ public class TGHubHistoryActivity extends UniversalFragment {
         items.add(UItem.asCheck(ID_FORMATTING, TGHubStrings.saveFormatting()).setChecked(TGHubHistorySettings.saveFormatting(account)));
         items.add(UItem.asCheck(ID_REACTIONS, TGHubStrings.saveReactions()).setChecked(TGHubHistorySettings.saveReactions(account)));
         items.add(UItem.asCheck(ID_BOTS, TGHubStrings.saveInBots()).setChecked(TGHubHistorySettings.saveInBots(account)));
+        items.add(exceptions(ID_EXCEPTIONS, account));
         items.add(UItem.asShadow(TGHubStrings.messageHistoryFooter() + "\n\n" + TGHubStrings.saveWhatFooter()));
 
         items.add(UItem.asCheck(ID_READ_DATES, TGHubStrings.saveReadDates()).setChecked(TGHubHistorySettings.saveReadDates(account)));
@@ -159,6 +161,12 @@ public class TGHubHistoryActivity extends UniversalFragment {
 
         items.add(UItem.asButton(ID_STORAGE, R.drawable.msg_filled_storageusage, TGHubStrings.storageUsage()));
         items.add(UItem.asShadow(TGHubStrings.storageUsageInfo()));
+    }
+
+    /** The row that opens the list of chat exceptions, with their number. */
+    static UItem exceptions(int id, int account) {
+        final int count = TGHubChatExceptions.count(account);
+        return UItem.asButton(id, TGHubStrings.chatExceptions(), count == 0 ? "" : String.valueOf(count));
     }
 
     private boolean retentionLimited() {
@@ -199,6 +207,9 @@ public class TGHubHistoryActivity extends UniversalFragment {
             editsExpanded = !editsExpanded;
         } else if (id == ID_MEDIA) {
             presentFragment(new TGHubMediaActivity());
+            return;
+        } else if (id == ID_EXCEPTIONS) {
+            presentFragment(new TGHubChatExceptionsActivity());
             return;
         } else if (id == ID_RETENTION) {
             retentionExpanded = !retentionExpanded;
