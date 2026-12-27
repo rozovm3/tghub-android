@@ -666,6 +666,28 @@ public final class TGHubHistoryStore {
         return sizes;
     }
 
+    /**
+     * The kinds of which something is saved, of one chat or (dialogId 0) of all: also media whose file is not on this
+     * device, because it was never loaded. Not media that was cleared.
+     */
+    public boolean[] kinds(long dialogId) {
+        final boolean[] kinds = new boolean[KIND_COUNT];
+        for (String table : new String[]{"deleted", "edits"}) {
+            try (Cursor cursor = db().rawQuery("SELECT media_kind, SUM(media_cleared = 0) FROM " + table + " WHERE hidden = 0" + (dialogId != 0 ? " AND dialog_id = " + dialogId : "") + " GROUP BY media_kind", null)) {
+                while (cursor.moveToNext()) {
+                    final int kind = cursor.getInt(0);
+                    if (kind > 0 && kind < KIND_COUNT) {
+                        kinds[kind] |= cursor.getInt(1) != 0;
+                    }
+                    kinds[KIND_TEXT] = true;
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
+        return kinds;
+    }
+
     /** Chats with saved data of a type, by size, largest first: {dialogId, bytes}. */
     public ArrayList<long[]> chatsBySize(int chatType) {
         final ArrayList<long[]> result = new ArrayList<>();

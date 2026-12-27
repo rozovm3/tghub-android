@@ -50,7 +50,7 @@ public class TGHubHistoryStorageActivity extends UniversalFragment {
     private ViewPagerFixed.TabsView tabsView;
 
     private final long dialogId;
-    private final boolean[] selected = new boolean[TGHubHistoryStore.KIND_COUNT];
+    private final TGHubStorageKinds kinds = new TGHubStorageKinds();
     private long[] sizes;
     private ArrayList<long[]> chats;
     private int tab = TGHubHistorySettings.CHAT_PRIVATE;
@@ -58,9 +58,6 @@ public class TGHubHistoryStorageActivity extends UniversalFragment {
     /** dialogId 0: all chats. */
     public TGHubHistoryStorageActivity(long dialogId) {
         this.dialogId = dialogId;
-        for (int kind = 0; kind < TGHubHistoryStore.KIND_COUNT; kind++) {
-            selected[kind] = true;
-        }
     }
 
     @Override
@@ -75,9 +72,11 @@ public class TGHubHistoryStorageActivity extends UniversalFragment {
         MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
             final TGHubHistoryStore store = TGHubHistoryStore.getInstance(account);
             final long[] newSizes = store.sizes(dialogId, -1);
+            final boolean[] saved = store.kinds(dialogId);
             final ArrayList<long[]> newChats = dialogId == 0 ? store.chatsBySize(chatType) : null;
             AndroidUtilities.runOnUIThread(() -> {
                 sizes = newSizes;
+                kinds.update(saved);
                 chats = newChats;
                 if (listView != null) {
                     listView.adapter.update(true);
@@ -128,10 +127,11 @@ public class TGHubHistoryStorageActivity extends UniversalFragment {
             items.add(UItem.asShadow(TGHubStrings.nothingSaved()));
         } else {
             for (int kind : KIND_ORDER) {
-                if (sizes[kind] == 0) {
+                if (!kinds.isSaved(kind)) {
                     continue;
                 }
-                items.add(UItem.asRoundCheckbox(ID_KIND + kind, TGHubStrings.kind(kind) + " · " + AndroidUtilities.formatFileSize(sizes[kind])).setChecked(selected[kind]));
+                final String size = sizes[kind] == 0 ? TGHubStrings.notOnThisDevice() : AndroidUtilities.formatFileSize(sizes[kind]);
+                items.add(UItem.asRoundCheckbox(ID_KIND + kind, TGHubStrings.kind(kind) + " · " + size).setChecked(kinds.isTicked(kind)));
             }
             items.add(UItem.asButton(ID_CLEAR, R.drawable.msg_clear, TGHubStrings.clearSelected()).red());
             items.add(UItem.asShadow(TGHubStrings.storageUsageInfo()));
@@ -154,7 +154,7 @@ public class TGHubHistoryStorageActivity extends UniversalFragment {
     protected void onClick(UItem item, View view, int position, float x, float y) {
         final int id = item.id;
         if (id >= ID_KIND && id < ID_KIND + TGHubHistoryStore.KIND_COUNT) {
-            selected[id - ID_KIND] = !selected[id - ID_KIND];
+            kinds.toggle(id - ID_KIND);
             listView.adapter.update(true);
         } else if (id >= ID_CHAT && chats != null && id - ID_CHAT < chats.size()) {
             presentFragment(new TGHubHistoryStorageActivity(chats.get(id - ID_CHAT)[0]));
@@ -170,7 +170,7 @@ public class TGHubHistoryStorageActivity extends UniversalFragment {
         }
         final CacheChart.SegmentSize[] segments = new CacheChart.SegmentSize[KIND_ORDER.length];
         for (int i = 0; i < KIND_ORDER.length; i++) {
-            segments[i] = CacheChart.SegmentSize.of(sizes[KIND_ORDER[i]], selected[KIND_ORDER[i]]);
+            segments[i] = CacheChart.SegmentSize.of(sizes[KIND_ORDER[i]], kinds.isTicked(KIND_ORDER[i]));
         }
         chart.setSegments(total, true, segments);
         return chart;
@@ -211,19 +211,15 @@ public class TGHubHistoryStorageActivity extends UniversalFragment {
         if (getParentActivity() == null) {
             return;
         }
-        boolean any = false;
-        for (boolean value : selected) {
-            any |= value;
-        }
-        if (!any) {
+        final boolean[] chosen = kinds.chosen(); // as the user sees it now, whatever comes while the question is open
+        if (chosen == null) {
             return;
         }
         TGHubSyncUi.confirmErase(this, TGHubStrings.clearSelected(), TGHubStrings.clearSelectedConfirm(), everywhere -> {
             final int account = currentAccount;
-            final boolean[] kinds = selected.clone();
             MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
-                TGHubHistoryStore.getInstance(account).clear(dialogId, kinds, everywhere);
-                if (kinds[TGHubHistoryStore.KIND_TEXT]) {
+                TGHubHistoryStore.getInstance(account).clear(dialogId, chosen, everywhere);
+                if (chosen[TGHubHistoryStore.KIND_TEXT]) {
                     TGHubHistory.forget(account);
                 }
                 load();

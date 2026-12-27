@@ -499,6 +499,11 @@ public final class TGHubStrings {
         return pick("Чаты", "Chats");
     }
 
+    /** Of a kind of saved media without any file here. */
+    public static String notOnThisDevice() {
+        return pick("нет на этом устройстве", "not on this device");
+    }
+
     public static String nothingSaved() {
         return pick("Ничего не сохранено", "Nothing saved");
     }
