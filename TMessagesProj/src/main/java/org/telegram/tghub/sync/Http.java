@@ -4,16 +4,23 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.ConnectException;
 import java.net.IDN;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.security.cert.CertificateException;
 import java.util.Locale;
 
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLPeerUnverifiedException;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
@@ -113,6 +120,13 @@ public final class Http {
     private volatile boolean cancelled;
     private long deadline;
 
+    /** How far the call has come. */
+    private static final int TO_SERVER = 0, TO_PROXY = 1, TO_SECURE = 2, TO_ANSWER = 3;
+    private int step;
+    private int status;
+    /** What has gone wrong, as {@link Progress} calls it: only its kind, never where or with whom. After {@link #post}. */
+    private int kind, detail;
+
     public Http(Address address, Socks proxy) {
         this.address = address;
         this.proxy = proxy;
@@ -142,6 +156,7 @@ public final class Http {
         deadline = System.nanoTime() / 1_000_000 + timeoutMs;
         try {
             final Socket connection = connect();
+            step = TO_ANSWER;
             final StringBuilder head = new StringBuilder();
             head.append("POST ").append(path).append(" HTTP/1.1\r\n");
             head.append("Host: ").append(address.header()).append("\r\n");
@@ -155,12 +170,57 @@ public final class Http {
             final OutputStream out = connection.getOutputStream();
             out.write(request);
             out.flush();
-            return answer(new In(connection));
+            final byte[] answer = answer(new In(connection));
+            if (status < 200 || status > 299) {
+                kind = status >= 502 && status <= 504 ? Progress.NO_ANSWER : status >= 400 ? Progress.REFUSED : Progress.OTHER;
+                detail = status;
+            }
+            return answer;
         } catch (IOException | RuntimeException e) {
+            explain(e);
             return null; // nothing about it goes into a log: it would name the server
         } finally {
             close(socket);
         }
+    }
+
+    int kind() {
+        return kind;
+    }
+
+    int detail() {
+        return detail;
+    }
+
+    private void explain(Exception e) {
+        final boolean late = e instanceof SocketTimeoutException || System.nanoTime() / 1_000_000 >= deadline;
+        kind = Progress.NO_ANSWER;
+        if (step == TO_PROXY) {
+            detail = Progress.PROXY;
+        } else if (step == TO_SECURE) {
+            kind = Progress.NOT_SECURE;
+            detail = late ? Progress.TIMEOUT : isCertificate(e) ? Progress.CERTIFICATE : Progress.HANDSHAKE;
+        } else if (late) {
+            detail = Progress.TIMEOUT;
+        } else if (step == TO_SERVER) {
+            if (e instanceof ConnectException && String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT).contains("refused")) {
+                kind = Progress.REFUSED;
+                detail = Progress.CLOSED_PORT;
+            } else {
+                detail = e instanceof UnknownHostException ? Progress.NAME : Progress.NO_WAY;
+            }
+        } else {
+            detail = e instanceof SocketException || e instanceof SSLException ? Progress.BROKEN_OFF : Progress.NOT_UNDERSTOOD;
+        }
+    }
+
+    private static boolean isCertificate(Throwable e) {
+        for (int depth = 0; e != null && depth < 10; e = e.getCause(), depth++) {
+            if (e instanceof CertificateException || e instanceof SSLPeerUnverifiedException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private int left() throws IOException {
@@ -180,6 +240,7 @@ public final class Http {
             final InetAddress to = address.local ? InetAddress.getByAddress(new byte[]{127, 0, 0, 1}) : InetAddress.getByName(address.host);
             plain.connect(new InetSocketAddress(to, address.port), Math.min(left(), CONNECT_MS));
         } else {
+            step = TO_PROXY;
             plain.connect(new InetSocketAddress(InetAddress.getByName(proxy.host), proxy.port), Math.min(left(), CONNECT_MS));
             plain.setSoTimeout(Math.min(left(), CONNECT_MS));
             socks(plain);
@@ -187,6 +248,7 @@ public final class Http {
         if (address.local) {
             return plain;
         }
+        step = TO_SECURE;
         plain.setSoTimeout(Math.min(left(), CONNECT_MS));
         final SSLSocketFactory factory = tls != null ? tls : (SSLSocketFactory) SSLSocketFactory.getDefault();
         final SSLSocket secure = (SSLSocket) factory.createSocket(plain, address.host, address.port, true);
@@ -200,7 +262,7 @@ public final class Http {
         }
         secure.startHandshake();
         if (!verifier.verify(address.host, secure.getSession())) {
-            throw new IOException();
+            throw new SSLPeerUnverifiedException("");
         }
         return secure;
     }
@@ -320,7 +382,7 @@ public final class Http {
         }
     }
 
-    private static byte[] answer(In in) throws IOException {
+    private byte[] answer(In in) throws IOException {
         while (true) {
             final String status = in.line();
             if (!status.matches("HTTP/1\\.[01] [0-9]{3}( .*)?")) {
@@ -351,6 +413,7 @@ public final class Http {
             if (code >= 100 && code < 200) {
                 continue;
             }
+            this.status = code;
             return chunked ? chunks(in) : whole(in, length);
         }
     }

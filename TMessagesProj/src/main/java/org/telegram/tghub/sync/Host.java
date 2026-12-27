@@ -71,6 +71,14 @@ public final class Host {
         /** Whether the server has answered. On any thread. */
         void reached(boolean reached);
 
+        /** The engine is about to look for everything that is new. */
+        default void asksAnew() {
+        }
+
+        /** What became of a call, before its answer is applied: {@code kind} as {@link Progress} has it, NONE if all is well. */
+        default void heard(long timeout, int kind, int detail) {
+        }
+
         /** The rows are of no use any more: they have to go, and this device to be connected anew. */
         void lost();
     }
@@ -150,6 +158,7 @@ public final class Host {
     private void startListening() {
         if (!listening) {
             listening = true;
+            client.asksAnew();
             perform(Command.listen(active), null);
         }
     }
@@ -435,8 +444,9 @@ public final class Host {
         try {
             workers.execute(() -> {
                 byte[] result = null;
+                final int[] heard = {-1, 0};
                 try {
-                    result = task.action == Output.Task.READ ? read(task) : exchange(task);
+                    result = task.action == Output.Task.READ ? read(task) : exchange(task, heard);
                 } catch (Exception ignored) {
                     // no answer is an answer
                 }
@@ -444,6 +454,9 @@ public final class Host {
                 post(() -> {
                     running--;
                     if (engine == asked) {
+                        if (heard[0] >= 0) {
+                            client.heard(task.timeout, heard[0], heard[1]);
+                        }
                         answer(task.id, answer);
                     }
                 });
@@ -464,9 +477,12 @@ public final class Host {
         return bytes != null && bytes.length == task.length ? bytes : null;
     }
 
-    private byte[] exchange(Output.Task task) throws Exception {
+    /** {@code heard}: the kind of what went wrong and its detail; it stays as it is if nobody was asked. */
+    private byte[] exchange(Output.Task task, int[] heard) throws Exception {
         final Http http = client.route();
         if (http == null) {
+            heard[0] = Progress.OTHER;
+            heard[1] = Progress.PROXY;
             return null;
         }
         synchronized (requests) {
@@ -479,6 +495,8 @@ public final class Host {
             final byte[] answer = http.post("/v1", task.body, task.timeout * 1000);
             if (answer != null || !http.cancelled() && !closed) {
                 client.reached(answer != null);
+                heard[0] = http.kind();
+                heard[1] = http.detail();
             }
             return answer;
         } finally {

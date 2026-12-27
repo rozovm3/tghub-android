@@ -2,12 +2,14 @@ package org.telegram.tghub;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.PowerManager;
 
 import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.DispatchQueue;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
@@ -29,6 +31,7 @@ import org.telegram.tghub.sync.Host;
 import org.telegram.tghub.sync.Http;
 import org.telegram.tghub.sync.Link;
 import org.telegram.tghub.sync.Output;
+import org.telegram.tghub.sync.Progress;
 import org.telegram.tghub.sync.Records;
 import org.telegram.tghub.sync.Session;
 import org.telegram.tghub.sync.Translator;
@@ -81,6 +84,11 @@ public final class TGHubSync implements TGHubSyncClient.Env {
     /** Exceptions of chats of which it was not known whether they are channels: chat (8 bytes) and kind (1), one after another. */
     private static final String EXCEPTIONS = "exceptions";
 
+    /** When it last had everything, and what went wrong last: four numbers. */
+    private static final String PROGRESS = "progress";
+    /** They are written no more often. */
+    private static final long KEEP_AFTER = 60_000;
+
     private static final long GHOST_AGAIN = 2000;
     private static final long FINISH = 30_000, MARKS_AFTER = 500, MARKS_AT_LATEST = 2000, DAY = 24 * 60 * 60_000L, WIDEN_AFTER = 3000,
         LAST_SENT = 5000, HELD_AFTER = 1000, TRY_AGAIN = 60_000;
@@ -127,7 +135,11 @@ public final class TGHubSync implements TGHubSyncClient.Env {
     private final GhostRules ghostRules = new GhostRules();
     private final TreeMap<String, Output.Event> warnings = new TreeMap<>();
 
+    private final Progress progress = new Progress();
+
     // On the engine's queue
+    private String keptProgress = "";
+    private long keptAt = -KEEP_AFTER;
     private boolean ghostChanged;
     private volatile boolean catching;
     private volatile TGHubSyncChats chats;
@@ -212,6 +224,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         stop = stopped == null ? -1 : stopped[0];
         stopAbout = stopped == null || stopped.length != 17 ? null : java.util.Arrays.copyOfRange(stopped, 1, 17);
         leaving = store().state("leaving") != null;
+        restoreProgress(store().state(PROGRESS));
         countGone();
         terms = keptTerms();
         try {
@@ -235,6 +248,42 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         ghostRules.restore(off == null ? 0 : off[0]);
         connected = true;
         watch();
+    }
+
+    private void restoreProgress(byte[] kept) {
+        int syncedAt = 0;
+        Progress.Failure last = null;
+        keptProgress = kept == null ? "" : new String(kept, StandardCharsets.US_ASCII);
+        if (keptProgress.matches("[0-9]{1,10}( [0-9]{1,6}){2} [0-9]{1,10}")) {
+            final String[] numbers = keptProgress.split(" ");
+            syncedAt = (int) Long.parseLong(numbers[0]);
+            final int kind = Integer.parseInt(numbers[1]);
+            last = kind == Progress.NONE ? null : new Progress.Failure(kind, Integer.parseInt(numbers[2]), (int) Long.parseLong(numbers[3]));
+        }
+        progress.restore(syncedAt, last);
+    }
+
+    /** So that it is known after a restart. On the engine's queue, after a transaction. */
+    private void keepProgress() {
+        final long at = android.os.SystemClock.elapsedRealtime();
+        if (client == null || at - keptAt < KEEP_AFTER) {
+            return;
+        }
+        final Progress.Failure last = progress.last(seconds());
+        final String now = progress.syncedAt() + (last == null ? " 0 0 0" : " " + last.kind + " " + last.detail + " " + last.time);
+        if (!now.equals(keptProgress) && !now.equals("0 0 0 0")) {
+            keptAt = at;
+            try {
+                store().setState(PROGRESS, now.getBytes(StandardCharsets.US_ASCII));
+                keptProgress = now;
+            } catch (RuntimeException e) {
+                FileLog.e(e); // Sync goes on without
+            }
+        }
+    }
+
+    private int seconds() {
+        return (int) (millis() / 1000);
     }
 
     private void countGone() {
@@ -511,6 +560,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         pairingFailure = -1;
         devices = Collections.emptyList();
         usage = null;
+        restoreProgress(null);
         host = "";
         synchronized (warnings) {
             warnings.clear();
@@ -1124,6 +1174,45 @@ public final class TGHubSync implements TGHubSyncClient.Env {
 
     public Output.Usage usage() {
         return usage;
+    }
+
+    /** What the screens and "Скопировать диагностику" show. Nobody is asked for it. {@code done} on the interface thread. */
+    void facts(Utilities.Callback<TGHubSyncDiagnostics.Facts> done) {
+        queue().postRunnable(() -> {
+            final TGHubSyncDiagnostics.Facts facts = new TGHubSyncDiagnostics.Facts();
+            facts.now = seconds();
+            facts.app = BuildVars.BUILD_VERSION_STRING;
+            facts.core = TGHubSyncCore.version();
+            facts.system = "Android " + Build.VERSION.RELEASE;
+            facts.status = status();
+            facts.stop = stop;
+            facts.syncedAt = progress.syncedAt();
+            facts.error = progress.last(facts.now);
+            facts.records = facts.status == SYNCED ? 0 : queued; // both change meanwhile
+            facts.uploads = uploadsMedia();
+            facts.loads = loadsByItself();
+            facts.wifi = wifiOnly();
+            if (connected) {
+                try {
+                    facts.upload = facts.uploads ? store().filesToUpload() : 0;
+                    facts.download = store().filesToDownload();
+                } catch (Exception e) {
+                    FileLog.e(e); // the account is just logging out
+                }
+            }
+            final Output.Usage used = usage;
+            if (used != null) {
+                facts.media = used.blobs;
+                facts.text = used.text;
+                facts.used = used.userLimit == null ? used.blobs + used.text : used.user;
+                facts.limit = used.userLimit == null ? -1 : used.userLimit;
+            }
+            for (Output.Device device : devices) {
+                facts.devices += device.connected ? 1 : 0;
+            }
+            facts.warnings(warnings());
+            AndroidUtilities.runOnUIThread(() -> done.run(facts));
+        });
     }
 
     public List<Output.Event> warnings() {
@@ -2003,6 +2092,27 @@ public final class TGHubSync implements TGHubSyncClient.Env {
     }
 
     @Override
+    public void asksAnew() {
+        progress.asksAnew();
+    }
+
+    /** {@code timeout} in seconds, as {@link Output.Task} has it. */
+    @Override
+    public void heard(long timeout, int kind, int detail) {
+        if (kind == Progress.NONE) {
+            progress.answered(timeout, seconds());
+        } else {
+            final boolean nowhere = kind == Progress.NO_ANSWER && detail < 100 && !ApplicationLoader.isNetworkOnline();
+            progress.failed(nowhere ? Progress.NO_NETWORK : kind, detail, seconds());
+        }
+    }
+
+    @Override
+    public void failed(int kind, int detail) {
+        progress.error(kind, detail, seconds());
+    }
+
+    @Override
     public boolean networkAllows() {
         return !wifiOnly() || ApplicationLoader.isConnectedToWiFi();
     }
@@ -2023,6 +2133,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         switch (event.kind) {
             case Output.Event.SYNCED:
                 synced = true;
+                progress.synced();
                 drop(-1);
                 entered();
                 if (store().state(CATCHING) != null) {
@@ -2122,6 +2233,20 @@ public final class TGHubSync implements TGHubSyncClient.Env {
                 if (event.reason == Output.Event.WARN_UNSENT) {
                     alerts.add(warningText(event)); // Sync ends with the next event, and the screen with it
                     break;
+                }
+                switch (event.reason) {
+                    case Output.Event.WARN_NO_ROOM:
+                        progress.refused(Progress.NO_ROOM, Progress.ENGINE + (int) event.offset, seconds());
+                        break;
+                    case Output.Event.WARN_DENIED:
+                        progress.refused(Progress.REFUSED, Progress.ENGINE + (int) event.offset, seconds());
+                        break;
+                    case Output.Event.WARN_INVITE_GONE:
+                        progress.refused(Progress.REFUSED, Progress.INVITATION, seconds());
+                        break;
+                    case Output.Event.WARN_SERVER:
+                        progress.refused(Progress.NOT_SECURE, Progress.OTHER_SERVER, seconds());
+                        break;
                 }
                 final boolean fresh = notice(event);
                 if (event.reason == Output.Event.WARN_WITHHELD || event.reason == Output.Event.WARN_LEFT_OUT) {
@@ -2251,6 +2376,8 @@ public final class TGHubSync implements TGHubSyncClient.Env {
     @Override
     public void saved(HashMap<Long, HashSet<Integer>> changes, long queued) {
         this.queued = queued;
+        progress.saved(queued, seconds());
+        keepProgress();
         final TGHubSyncClient now = client;
         if (now != null && now.address() != null) {
             host = now.address(); // the server may have moved

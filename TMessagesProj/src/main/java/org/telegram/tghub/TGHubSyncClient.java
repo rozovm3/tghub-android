@@ -4,6 +4,7 @@ import org.telegram.tghub.sync.Command;
 import org.telegram.tghub.sync.Host;
 import org.telegram.tghub.sync.Http;
 import org.telegram.tghub.sync.Output;
+import org.telegram.tghub.sync.Progress;
 import org.telegram.tghub.sync.Records;
 
 import java.io.File;
@@ -72,6 +73,18 @@ final class TGHubSyncClient implements Host.Client {
 
         /** Whether the server has answered. On any thread. */
         void reached(boolean reached);
+
+        /** See {@link Host.Client#asksAnew}. On the queue. */
+        default void asksAnew() {
+        }
+
+        /** What became of a call, see {@link Host.Client#heard}. On the queue. */
+        default void heard(long timeout, int kind, int detail) {
+        }
+
+        /** Something else than a call has gone wrong, as {@link Progress} calls it. On the queue. */
+        default void failed(int kind, int detail) {
+        }
 
         void lost();
     }
@@ -220,6 +233,16 @@ final class TGHubSyncClient implements Host.Client {
     }
 
     @Override
+    public void asksAnew() {
+        env.asksAnew();
+    }
+
+    @Override
+    public void heard(long timeout, int kind, int detail) {
+        env.heard(timeout, kind, detail);
+    }
+
+    @Override
     public void lost() {
         env.lost();
     }
@@ -247,6 +270,10 @@ final class TGHubSyncClient implements Host.Client {
                 break;
             case Output.Event.FILE_FAILED:
                 started.remove(event.target);
+                if (event.reason != Output.Event.FILE_GONE) { // that one is the server's
+                    final boolean wrong = event.reason == Output.Event.FILE_WRONG; // it changed meanwhile, or what came is not the file
+                    env.failed(wrong ? Progress.OTHER : Progress.FILE, wrong ? Progress.FILE_WRONG : Progress.FILE_READ);
+                }
                 if (store.uploading(event.target)) {
                     store.uploaded(event.target, TGHubSyncStore.NEVER);
                 } else {
@@ -285,6 +312,7 @@ final class TGHubSyncClient implements Host.Client {
             out.write(event.data);
             out.getFD().sync();
         } catch (IOException e) {
+            env.failed(Progress.FILE, Progress.FILE_WRITE);
             failed(file.target); // no room: everything else goes on
             cancelled.add(file.target);
         }
@@ -482,7 +510,11 @@ final class TGHubSyncClient implements Host.Client {
 
     /** Whether the engine is asked for it. */
     private boolean download(Records.StoredFile file) {
-        if (file.size > MOST_LARGE || store.temporary(file.blob).getParentFile().getUsableSpace() < file.size + SPARE) {
+        final boolean room = store.temporary(file.blob).getParentFile().getUsableSpace() >= file.size + SPARE;
+        if (!room) {
+            env.failed(Progress.FILE, Progress.FILE_NO_SPACE);
+        }
+        if (file.size > MOST_LARGE || !room) {
             store.setFileState(file.target, TGHubSyncStore.FAILED);
             return false;
         }

@@ -31,10 +31,10 @@ public class TGHubSyncActivity extends UniversalFragment implements Notification
     private static final int ID_PASTE = 1, ID_STATUS = 2, ID_AGAIN = 3, ID_CONNECT = 4, ID_DEVICES = 5, ID_UPLOAD = 6, ID_WIFI = 7, ID_LOAD = 8,
         ID_USED = 9, ID_SERVER = 10, ID_LEAVE = 11, ID_CODE = 12, ID_CANCEL = 13,
         ID_ANEW = 14, ID_BY_CODE = 15, ID_FORGET = 16, ID_TAKE_BACK = 17, ID_DELETE_GONE = 18, ID_TERMS_KEEP = 19, ID_TERMS_LONGER = 20,
-        ID_AGE_KEEP = 21, ID_AGE_CHANGE = 22, ID_SHOW_GONE = 23;
+        ID_AGE_KEEP = 21, ID_AGE_CHANGE = 22, ID_SHOW_GONE = 23, ID_LAST = 24, ID_WAITING = 25, ID_DIAGNOSTICS = 26;
 
     /** What Sync's state or server is, over what it is called: beside each other they do not fit. Nothing to press. */
-    public static final class Fact extends UItem.UItemFactory<TextDetailCell> {
+    public static class Fact extends UItem.UItemFactory<TextDetailCell> {
         static { setup(new Fact()); }
 
         @Override
@@ -71,6 +71,9 @@ public class TGHubSyncActivity extends UniversalFragment implements Notification
         }
     }
 
+    private TGHubSyncDiagnostics.Facts facts;
+    private final TGHubSyncLook look = new TGHubSyncLook(this::load);
+
     /** What the user has seen of the news. */
     private final ArrayList<Output.Event> shown = new ArrayList<>();
 
@@ -86,19 +89,28 @@ public class TGHubSyncActivity extends UniversalFragment implements Notification
     public boolean onFragmentCreate() {
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.tghubSyncChanged);
         TGHubSync.getInstance(currentAccount).askUsage();
+        load();
         return super.onFragmentCreate();
     }
 
     @Override
     public void onFragmentDestroy() {
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.tghubSyncChanged);
+        look.stop();
         TGHubSync.getInstance(currentAccount).seen(shown);
         super.onFragmentDestroy();
     }
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        update();
+        look.changed();
+    }
+
+    private void load() {
+        TGHubSync.getInstance(currentAccount).facts(now -> {
+            facts = now;
+            update();
+        });
     }
 
     private void update() {
@@ -114,7 +126,7 @@ public class TGHubSyncActivity extends UniversalFragment implements Notification
         update();
     }
 
-    private static String statusText(int status) {
+    static String statusText(int status) {
         switch (status) {
             case TGHubSync.CONNECTING:
                 return TGHubStrings.syncStatusConnecting();
@@ -148,6 +160,13 @@ public class TGHubSyncActivity extends UniversalFragment implements Notification
             return;
         }
         items.add(Fact.of(ID_STATUS, TGHubStrings.syncStatus(), statusText(status)));
+        if (sync.isMember() && facts != null) {
+            items.add(Fact.of(ID_LAST, TGHubStrings.syncLast(), facts.syncedAt == 0 ? TGHubStrings.syncNever() : TGHubStrings.syncWhen(TGHubTimes.day(facts.syncedAt), TGHubTimes.time(facts.syncedAt))));
+            final long records = status == TGHubSync.SYNCED ? 0 : facts.records; // they may be a second old
+            if (records > 0 || facts.upload > 0) {
+                items.add(Fact.of(ID_WAITING, TGHubStrings.diagnosticsUpload(), TGHubStrings.syncRecordsAndFiles(records, Math.max(0, facts.upload))));
+            }
+        }
         if (sync.isRemoved()) {
             items.add(UItem.asShadow(sync.stopText()));
             items.add(UItem.asButton(ID_ANEW, R.drawable.msg_retry, TGHubStrings.syncCreateAnew()).accent());
@@ -216,9 +235,11 @@ public class TGHubSyncActivity extends UniversalFragment implements Notification
 
         final Output.Usage usage = sync.usage();
         if (usage != null) {
-            items.add(UItem.asButton(ID_USED, TGHubStrings.syncUsed(), AndroidUtilities.formatFileSize(usage.blobs + usage.text)));
+            items.add(UItem.asButton(ID_USED, TGHubStrings.syncUsed(), usage.userLimit == null ? AndroidUtilities.formatFileSize(usage.blobs + usage.text)
+                : TGHubStrings.syncUsedOf(AndroidUtilities.formatFileSize(usage.user), AndroidUtilities.formatFileSize(usage.userLimit))));
         }
         items.add(Fact.of(ID_SERVER, TGHubStrings.syncServer(), sync.host()));
+        items.add(UItem.asButton(ID_DIAGNOSTICS, TGHubStrings.diagnostics()));
         items.add(UItem.asShadow(null));
         items.add(UItem.asButton(ID_LEAVE, TGHubStrings.syncDisconnectThis()).red());
         items.add(UItem.asShadow(TGHubStrings.syncDisconnectThisInfo()));
@@ -293,6 +314,9 @@ public class TGHubSyncActivity extends UniversalFragment implements Notification
                 break;
             case ID_CONNECT:
                 presentFragment(new TGHubSyncCodeActivity());
+                break;
+            case ID_DIAGNOSTICS:
+                presentFragment(new TGHubSyncDiagnosticsActivity());
                 break;
             case ID_DEVICES:
                 presentFragment(new TGHubSyncDevicesActivity());

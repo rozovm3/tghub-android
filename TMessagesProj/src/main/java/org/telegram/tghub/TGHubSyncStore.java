@@ -1276,12 +1276,14 @@ final class TGHubSyncStore {
         return "deleted".equals(table) ? Records.Target.of(Translator.key(message)) : Records.Target.of(Translator.versionKey(message));
     }
 
+    private static final String TO_UPLOAD = "upload < 2 AND upload <= 0 AND media_path IS NOT NULL AND passed = 1 AND hidden = 0 AND media_hidden = 0 AND media_cleared = 0";
+
     /** The next files of this device to be uploaded; those that never are get marked. */
     ArrayList<Medium> toUpload(int most, long self) {
         final ArrayList<Medium> result = new ArrayList<>();
         for (String table : new String[]{"deleted", "edits"}) {
             final ArrayList<Long> rows = new ArrayList<>();
-            try (Cursor cursor = db().rawQuery("SELECT rowid FROM " + table + " WHERE upload < 2 AND upload <= 0 AND media_path IS NOT NULL AND passed = 1 AND hidden = 0 AND media_hidden = 0 AND media_cleared = 0 LIMIT 50", null)) {
+            try (Cursor cursor = db().rawQuery("SELECT rowid FROM " + table + " WHERE " + TO_UPLOAD + " LIMIT 50", null)) {
                 while (cursor.moveToNext()) {
                     rows.add(cursor.getLong(0));
                 }
@@ -1299,6 +1301,19 @@ final class TGHubSyncStore {
             }
         }
         return result;
+    }
+
+    /** Files of this device that are not on the server yet, though they are to be; and files that are to come by themselves. */
+    int filesToUpload() {
+        long count = 0;
+        for (String table : new String[]{"deleted", "edits"}) {
+            count += number("SELECT COUNT(*) FROM " + table + " WHERE " + TO_UPLOAD + " OR upload = 1 AND fetched = 0 AND media_path IS NOT NULL");
+        }
+        return (int) count;
+    }
+
+    int filesToDownload() {
+        return (int) number("SELECT COUNT(*) FROM sync_files WHERE state IN (" + KNOWN + ", " + LOADING + ")");
     }
 
     /** This device's file has come late: if the server has a smaller one of it, that was not the whole, and ours takes its place. */

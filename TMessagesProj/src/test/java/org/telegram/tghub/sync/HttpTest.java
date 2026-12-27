@@ -134,6 +134,58 @@ public class HttpTest {
         }
     }
 
+    private static String kind(Http http, int timeout) {
+        http.post("/v1", new byte[]{1, 2}, timeout);
+        return http.kind() + "/" + http.detail();
+    }
+
+    private static String kind(int timeout, Peer peer) throws Exception {
+        try (ServerSocket server = listen(peer)) {
+            return kind(new Http(Http.Address.parse("127.0.0.1:" + server.getLocalPort()), null), timeout);
+        }
+    }
+
+    private static Peer says(String answer) {
+        return socket -> {
+            request(socket);
+            socket.getOutputStream().write(answer.getBytes(StandardCharsets.ISO_8859_1));
+        };
+    }
+
+    /** What the user is told went wrong; the request itself is the same in all of these. */
+    @Test
+    public void saysWhatWentWrong() throws Exception {
+        assertEquals("0/0", kind(5000, says("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")));
+        assertEquals("behind a proxy of the server", Progress.NO_ANSWER + "/502", kind(5000, says("HTTP/1.1 502 Bad\r\nContent-Length: 0\r\n\r\n")));
+        assertEquals(Progress.REFUSED + "/403", kind(5000, says("HTTP/1.1 403 No\r\nContent-Length: 0\r\n\r\n")));
+        assertEquals(Progress.OTHER + "/302", kind(5000, says("HTTP/1.1 302 Found\r\nContent-Length: 0\r\n\r\n")));
+        assertEquals(Progress.NO_ANSWER + "/" + Progress.NOT_UNDERSTOOD, kind(5000, says("SSH-2.0\r\n\r\n")));
+        assertEquals(Progress.NO_ANSWER + "/" + Progress.TIMEOUT, kind(300, socket -> {
+            request(socket);
+            Thread.sleep(2000);
+        }));
+        final int closed;
+        try (ServerSocket server = listen(socket -> { })) {
+            closed = server.getLocalPort();
+        }
+        assertEquals(Progress.REFUSED + "/" + Progress.CLOSED_PORT, kind(new Http(Http.Address.parse("127.0.0.1:" + closed), null), 5000));
+        try (ServerSocket server = listen(socket -> socket.getOutputStream().write("no TLS here at all".getBytes()))) {
+            final Http.Address address = Http.Address.parse("nowhere.invalid");
+            assertEquals("the proxy", Progress.NO_ANSWER + "/" + Progress.PROXY, kind(new Http(address, new Http.Socks("127.0.0.1", server.getLocalPort(), null, null)), 5000));
+            assertEquals("no such name", Progress.NO_ANSWER + "/" + Progress.NAME, kind(new Http(address, null), 20_000));
+        }
+        try (ServerSocket server = listen(socket -> {
+            socket.getInputStream().read(new byte[3]);
+            socket.getOutputStream().write(new byte[]{5, 0});
+            socket.getInputStream().read(new byte[64]);
+            socket.getOutputStream().write(new byte[]{5, 0, 0, 1, 0, 0, 0, 0, 0, 0});
+            socket.getOutputStream().write("no TLS here at all".getBytes());
+            socket.getInputStream().read(new byte[2048]);
+        })) {
+            assertEquals("not secure", Progress.NOT_SECURE + "/" + Progress.HANDSHAKE, kind(new Http(Http.Address.parse("nowhere.invalid"), new Http.Socks("127.0.0.1", server.getLocalPort(), null, null)), 5000));
+        }
+    }
+
     /** The proxy hears the name, with login, and nothing goes past it; then TLS begins, never plain text. */
     @Test
     public void throughSocks() throws Exception {

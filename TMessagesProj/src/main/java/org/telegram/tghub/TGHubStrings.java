@@ -3,6 +3,7 @@ package org.telegram.tghub;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.tghub.sync.Output;
+import org.telegram.tghub.sync.Progress;
 
 import java.util.Locale;
 
@@ -1657,6 +1658,135 @@ public final class TGHubStrings {
      * What the user should know ({@code Output.Event.WARN_...}). {@code devices}: whom it is about, empty if that is not
      * known; {@code date}: its moment in words, or null.
      */
+    // --- Sync: state and diagnostics (docs/spec/sync-clients.md, "Состояние и диагностика") ---
+
+    public static String syncLast() {
+        return pick("Последняя синхронизация",
+                "Last synced");
+    }
+
+    public static String syncNever() {
+        return pick("ещё не было",
+                "never");
+    }
+
+    /** {@code day}: null for today. */
+    public static String syncWhen(String day, String time) {
+        return pick(day == null ? "сегодня в " + time : day + ", " + time,
+                day == null ? "today at " + time : day + ", " + time);
+    }
+
+    public static String syncFiles(int files) {
+        return pick("файлов " + files,
+                files + (files == 1 ? " file" : " files"));
+    }
+
+    public static String syncRecordsAndFiles(long records, int files) {
+        return pick("записей " + records + ", " + syncFiles(files),
+                records + (records == 1 ? " record, " : " records, ") + syncFiles(files));
+    }
+
+    /** {@code limit}: null if there is none. */
+    public static String syncUsedOf(String used, String limit) {
+        return pick(limit == null ? used : used + " из " + limit,
+                limit == null ? used : used + " of " + limit);
+    }
+
+    public static String diagnostics() {
+        return pick("Диагностика",
+                "Diagnostics");
+    }
+
+    public static String diagnosticsMedia() {
+        return pick("Медиа на сервере",
+                "Media on the server");
+    }
+
+    public static String diagnosticsTexts() {
+        return pick("Тексты на сервере",
+                "Texts on the server");
+    }
+
+    public static String diagnosticsUpload() {
+        return pick("Ждут отправки",
+                "Waiting to upload");
+    }
+
+    public static String diagnosticsDownload() {
+        return pick("Ждут загрузки",
+                "Waiting to download");
+    }
+
+    public static String diagnosticsError() {
+        return pick("Последняя ошибка",
+                "Last error");
+    }
+
+    public static String diagnosticsCore() {
+        return pick("Версия ядра Sync",
+                "Sync core version");
+    }
+
+    public static String diagnosticsApp() {
+        return pick("Версия TGHub",
+                "TGHub version");
+    }
+
+    public static String diagnosticsSystem() {
+        return pick("Система",
+                "System");
+    }
+
+    public static String diagnosticsNow() {
+        return pick("Время",
+                "Time");
+    }
+
+    public static String diagnosticsWarnings() {
+        return pick("Предупреждения",
+                "Warnings");
+    }
+
+    public static String diagnosticsCopy() {
+        return pick("Скопировать диагностику",
+                "Copy Diagnostics");
+    }
+
+    public static String diagnosticsCopyInfo() {
+        return pick("В копии нет адреса сервера, ключей, имён, ID и текстов сообщений.",
+                "The copy has no server address, keys, names, IDs or message texts.");
+    }
+
+    public static String syncNoError() {
+        return pick("не было",
+                "none");
+    }
+
+    public static String onOff(boolean on) {
+        return pick(on ? "вкл." : "выкл.",
+                on ? "on" : "off");
+    }
+
+    /** {@code kind}: of {@link Progress}. */
+    public static String syncError(int kind) {
+        switch (kind) {
+            case Progress.NO_NETWORK:
+                return pick("нет сети", "no network");
+            case Progress.NO_ANSWER:
+                return pick("сервер не отвечает", "the server does not respond");
+            case Progress.REFUSED:
+                return pick("сервер отказал в подключении", "the server refused the connection");
+            case Progress.NOT_SECURE:
+                return pick("защищённое соединение не установлено", "no secure connection was made");
+            case Progress.NO_ROOM:
+                return pick("место на сервере закончилось", "the server is out of space");
+            case Progress.FILE:
+                return pick("не удалось прочитать или записать файл на устройстве", "a file on this device could not be read or written");
+            default:
+                return pick("другое", "other");
+        }
+    }
+
     public static String syncWarning(int reason, String devices, String date) {
         final String device = devices.isEmpty() ? pick("другое устройство", "another device") : devices;
         switch (reason) {
