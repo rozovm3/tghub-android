@@ -252,6 +252,9 @@ final class TGHubSyncClient implements Host.Client {
         if (event.kind == Output.Event.DEVICES) {
             store.setState("devices", event.encoded); // the names are asked for also while no engine runs
         }
+        if (event.kind == Output.Event.MERGED && event.body instanceof Records.StoredFile) {
+            replaced((Records.StoredFile) event.body);
+        }
         if (store.apply(event, env)) {
             return;
         }
@@ -302,6 +305,17 @@ final class TGHubSyncClient implements Host.Client {
         }
     }
 
+    /** The server still has the file whose place this one takes, for a while: it is not loaded to the end. */
+    private void replaced(Records.StoredFile file) {
+        final Records.StoredFile old = store.file(file.target);
+        if (old != null && !java.util.Arrays.equals(old.blob, file.blob) && store.fileState(file.target) == TGHubSyncStore.LOADING) {
+            store.temporary(old.blob).delete();
+            if (!store.uploading(file.target)) { // that would be cancelled with it
+                cancelled.add(file.target);
+            }
+        }
+    }
+
     private void part(Output.Event event) {
         final Records.StoredFile file = store.fileOf(event.bytes);
         if (file == null || event.offset < 0 || event.offset + event.data.length > MOST_LARGE + 1024) {
@@ -321,7 +335,7 @@ final class TGHubSyncClient implements Host.Client {
 
     private void failed(Records.Target target) {
         final Records.StoredFile file = store.file(target);
-        if (file != null) {
+        if (file != null && store.fileState(target) == TGHubSyncStore.LOADING) { // or it was the one before
             store.temporary(file.blob).delete();
             store.setFileState(target, TGHubSyncStore.FAILED);
             redrawn.add(target);

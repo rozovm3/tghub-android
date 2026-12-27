@@ -1485,16 +1485,24 @@ final class TGHubSyncStore {
             && number("SELECT received AND fetched FROM " + medium.table + " WHERE rowid = " + medium.row) != 0 && TGHubPartialPhoto.is(new File(medium.path));
     }
 
-    /** The whole file is here and checked: it becomes the message's own. False: the message is not here any more. */
+    /**
+     * The whole file is here and checked: it becomes the message's own. False: the message is not here any more, or another
+     * file has taken the place of this one; what came of it after that was not kept.
+     */
     boolean fetched(Records.StoredFile file) {
         final File from = temporary(file.blob);
+        final Records.StoredFile known = file(file.target);
+        if (known != null && !java.util.Arrays.equals(known.blob, file.blob)) {
+            from.delete();
+            return false;
+        }
         final Medium medium = medium(file.target);
         final Records.MsgKey key = file.target.message();
         final File to = new File(history.mediaDir(), Translator.dialogId(key.peer) + "_" + key.id + "_s_" + hex(file.blob));
         final boolean better = medium != null && replaceable(medium);
         final boolean wanted = medium != null && (medium.path == null || better) && (medium.gone || !medium.cleared);
         if (wanted) {
-            if (to.exists() || from.renameTo(to)) {
+            if (to.exists() || from.length() == file.size && from.renameTo(to)) {
                 if (better && !medium.path.equals(to.getAbsolutePath())) {
                     files.add(medium.path);
                 }
