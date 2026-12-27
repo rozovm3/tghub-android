@@ -216,6 +216,7 @@ public final class TGHubSync implements TGHubSyncClient.Env {
         this.user = user;
         chats = new TGHubSyncChats(account);
         secrets = new TGHubSyncSecrets(user);
+        store().connectedAt(now());
         final byte[] at = store().state("host");
         host = at == null ? "" : new String(at, StandardCharsets.UTF_8);
         pending = store().state(PENDING) != null;

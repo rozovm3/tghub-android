@@ -1571,8 +1571,8 @@ public final class TGHubHistory {
     /** Hook when the account's database opens (storage queue): what other devices have saved is fetched at once. */
     public static void onStorageOpened(int account) {
         TGHubChatExceptions.preload(account);
+        TGHubSync.onStorageOpened(account); // first: it may take back what an earlier build had counted as unseen
         TGHubUnseen.load(account); // the chats list and the folders count with it from the start
-        TGHubSync.onStorageOpened(account);
     }
 
     /** The same a little later, when the application has started: the retention check, at start and once a day. */

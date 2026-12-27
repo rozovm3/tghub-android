@@ -253,6 +253,28 @@ final class TGHubSyncStore {
     /** The user has been told how much goes when this device leaves, and wants it so. */
     static final String DELETE_ERASED = "delete_erased";
 
+    /** When this device was connected, in seconds by the clock of {@code captured}. */
+    private static final String SINCE = "since";
+
+    /**
+     * This device is connected, or the application starts with a connection. What others had deleted before the first of
+     * these moments counts as seen, whenever it comes: their archives may take long. One connected by an earlier build,
+     * which did not note it, takes its first start with this one: that build had counted such archives as unseen.
+     */
+    void connectedAt(int now) {
+        if (state(SINCE) == null) {
+            if (state(PENDING) == null) {
+                db().execSQL("UPDATE deleted SET unseen = NULL WHERE unseen = 1 AND received = 1");
+            }
+            setState(SINCE, String.valueOf(now).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        }
+    }
+
+    private boolean savedSince(int captured) {
+        final byte[] since = state(SINCE);
+        return since != null && captured >= Integer.parseInt(new String(since, java.nio.charset.StandardCharsets.US_ASCII));
+    }
+
     /**
      * Another connection is tried. Nothing saved changes by that: what other devices had erased stays hidden, but waits
      * for what the new connection says of it. See {@link #giveUp}, {@link #own}, {@link #showUnnamed}.
@@ -905,7 +927,7 @@ final class TGHubSyncStore {
             values.put("viewed", viewed != 0 ? 2 : 0); // there, not here
             values.put("words", words);
             values.put("kept", (copy.flags & Records.KEPT_BY_ME) != 0 ? 1 : 0);
-            if (deleted != 0 && (copy.flags & Records.KEPT_BY_ME) == 0 && !message.out && state(TGHubSync.CATCHING) == null) {
+            if (deleted != 0 && (copy.flags & Records.KEPT_BY_ME) == 0 && !message.out && savedSince(copy.captured)) {
                 values.put("unseen", 1); // unless the user has seen it: TGHubUnseen looks, once this is saved
                 values.put("unseen_topic", copy.content.topic == null ? 0 : copy.content.topic);
             }
