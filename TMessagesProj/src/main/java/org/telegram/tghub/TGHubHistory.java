@@ -915,8 +915,10 @@ public final class TGHubHistory {
         } else if (loadType == MessagesController.LOAD_FROM_UNREAD && (threadMessageId == 0 || isTopic)) {
             minId = TGHubUnseen.from(account, res, dialogId, threadMessageId, fromId, size < count, minId);
         }
-        final TLRPC.Dialog dialog = MessagesController.getInstance(account).dialogs_dict.get(dialogId);
-        if (dialog != null && maxId >= dialog.top_message) {
+        final MessagesController controller = MessagesController.getInstance(account);
+        final TLRPC.Dialog dialog = controller.dialogs_dict.get(dialogId);
+        final TLRPC.TL_forumTopic topic = isTopic ? controller.getTopicsController().findTopic(-dialogId, threadMessageId) : null; // it ends before the forum does
+        if (dialog != null && maxId >= dialog.top_message || topic != null && maxId >= topic.top_message) {
             maxId = Integer.MAX_VALUE;
         }
         final ArrayList<TGHubHistoryStore.Saved> saved = TGHubHistoryStore.getInstance(account).loadDeleted(dialogId, minId, maxId, 500);
