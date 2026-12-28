@@ -115,7 +115,7 @@ public class ProgressTest {
         answer(PLAIN, false, 0, 200);
         assertEquals("nothing is known yet", 100, progress.syncedAt());
         answer(PLAIN, true, 0, 50);
-        assertEquals("a clock that goes back changes nothing", 100, progress.syncedAt());
+        assertEquals("the clock was ahead", 50, progress.syncedAt());
         progress.restore(0, null);
         assertEquals(0, progress.syncedAt());
         assertNull(error(200));

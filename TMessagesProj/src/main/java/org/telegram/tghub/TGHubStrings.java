@@ -677,6 +677,11 @@ public final class TGHubStrings {
                 "After the reset, chats you open will be marked as read again, or “typing” will be sent: " + count + ".");
     }
 
+    public static String exceptionsResetReadsOnAction(int count) {
+        return pick("После сброса ваше сообщение или реакция снова отметит чат прочитанным («Читать при действиях»): " + count + ".",
+                "After the reset, your message or reaction will mark the chat as read again (“Read on interaction”): " + count + ".");
+    }
+
     public static String exceptionsStayElsewhere() {
         return pick("На других ваших устройствах исключения «Чтение» и «Печатает» останутся.",
                 "On your other devices the Reading and Typing exceptions stay.");

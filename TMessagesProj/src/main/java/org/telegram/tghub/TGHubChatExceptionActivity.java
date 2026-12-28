@@ -96,7 +96,7 @@ public class TGHubChatExceptionActivity extends UniversalFragment {
         if (item.id == ID_RESET) {
             final java.util.List<TGHubExceptionList.Row> one = Collections.singletonList(row);
             final Runnable reset = () -> TGHubExceptionList.reset(account, one, TGHubExceptionList.ALL);
-            if (TGHubExceptionList.weaker(account, one, TGHubExceptionList.ALL) > 0) {
+            if (TGHubExceptionList.weaker(account, one, TGHubExceptionList.ALL).any()) {
                 TGHubChatExceptionsActivity.ask(this, TGHubStrings.exceptionReset() + "?", TGHubStrings.exceptionReset(), one, TGHubExceptionList.ALL, reset);
             } else {
                 reset.run();

@@ -115,6 +115,8 @@ public final class Host {
     private final HashMap<Long, Http> requests = new HashMap<>();
     private int running;
     private byte[] asked;
+    /** Another device is being connected, or this one. */
+    private boolean pairing;
 
     private volatile boolean closed;
 
@@ -248,6 +250,7 @@ public final class Host {
     }
 
     private void drop() {
+        pairing = false; // the engine keeps none
         if (engine != null) {
             engine.close();
             engine = null;
@@ -339,8 +342,12 @@ public final class Host {
         if (result != OK) {
             return result;
         }
+        pairing = Command.beginsPairing(command) || pairing && !Command.stopsPairing(command);
         final Output output = Output.decode(bytes[0]);
         for (Output.Event event : output.events) {
+            if (event.kind == Output.Event.PAIRED || event.kind == Output.Event.PAIRING_FAILED) {
+                pairing = false;
+            }
             client.event(event);
         }
         for (Output.Change change : output.changes) {
@@ -444,6 +451,8 @@ public final class Host {
         }
         running++;
         final Engine asked = engine;
+        // While a device is being connected, there are calls that wait for it. They look like the one that waits for news
+        final long timeout = pairing && task.timeout < Progress.LARGE ? Progress.PLAIN : task.timeout;
         try {
             workers.execute(() -> {
                 byte[] result = null;
@@ -458,7 +467,7 @@ public final class Host {
                     running--;
                     if (engine == asked) {
                         if (heard[0] >= 0) {
-                            client.heard(task.timeout, heard[0], heard[1]);
+                            client.heard(timeout, heard[0], heard[1]);
                         }
                         answer(task.id, answer);
                     }

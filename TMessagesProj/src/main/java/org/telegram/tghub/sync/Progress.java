@@ -16,7 +16,7 @@ public final class Progress {
     /** An interruption that is over sooner is no error. */
     static final int SHORT = 60;
     /** Seconds the core gives a plain call, and one with a file or records in it; one that waits for news is in between. */
-    private static final int PLAIN = 60, LARGE = 300;
+    static final int PLAIN = 60, LARGE = 300;
 
     /** One error; never changed. */
     public static final class Failure {
@@ -114,7 +114,7 @@ public final class Progress {
         final boolean sent = this.queued > 0 && queued == 0;
         this.queued = queued;
         if (answered && current && queued == 0 && (!large || sent)) {
-            syncedAt = Math.max(syncedAt, now);
+            syncedAt = now; // also if the clock was ahead before
         }
         answered = false;
     }

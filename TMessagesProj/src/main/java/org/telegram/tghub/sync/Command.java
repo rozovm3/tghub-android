@@ -33,8 +33,19 @@ public final class Command {
         return is(command, 23);
     }
 
+    /** Whether another device is to be connected, or this one. */
+    static boolean beginsPairing(byte[] command) {
+        return is(command, 11) || is(command, 30);
+    }
+
+    static boolean stopsPairing(byte[] command) {
+        return is(command, 32);
+    }
+
     private static boolean is(byte[] command, int number) {
-        return command != null && command.length > 1 && command[0] == (byte) 0x82 && command[1] == number;
+        // From 24 on a number has a byte of its own
+        final int at = number < 24 ? 1 : 2;
+        return command != null && command.length > at && command[0] == (byte) 0x82 && (at == 1 || command[1] == 0x18) && command[at] == number;
     }
 
     public static byte[] tick() {

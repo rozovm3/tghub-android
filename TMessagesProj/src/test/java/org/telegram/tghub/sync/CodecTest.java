@@ -45,6 +45,17 @@ public class CodecTest {
     }
 
     @Test
+    public void whatBeginsAndEndsAPairing() {
+        final Session session = new Session(5, 1700000000, 4, "Android", "Pixel");
+        assertTrue(Command.beginsPairing(Command.invite(false)) && Command.beginsPairing(Command.invite(true)));
+        assertTrue(Command.beginsPairing(Command.join("123456789", session)));
+        assertTrue(Command.stopsPairing(Command.stopPairing()));
+        for (byte[] other : new byte[][]{Command.tick(), Command.listen(true), Command.answer(30, null), Command.approve(true), Command.leave(), null}) {
+            assertTrue(!Command.beginsPairing(other) && !Command.stopsPairing(other));
+        }
+    }
+
+    @Test
     public void numbersHaveOneForm() throws Exception {
         for (long value : new long[]{0, 23, 24, 255, 256, 65535, 65536, 0xffffffffL, 0x100000000L, Long.MAX_VALUE, Long.MIN_VALUE, -1}) {
             final byte[] encoded = Cbor.encode(w -> w.uint(value));

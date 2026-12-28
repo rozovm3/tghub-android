@@ -226,9 +226,12 @@ public class TGHubChatExceptionsActivity extends UniversalFragment {
         }
         final int account = fragment.getCurrentAccount();
         final StringBuilder text = new StringBuilder(TGHubStrings.exceptionsResetInfo());
-        final int weaker = TGHubExceptionList.weaker(account, rows, kind);
-        if (weaker > 0) {
-            text.append("\n\n").append(TGHubStrings.exceptionsResetWeaker(weaker));
+        final TGHubExceptionList.Weaker weaker = TGHubExceptionList.weaker(account, rows, kind);
+        if (weaker.always > 0) {
+            text.append("\n\n").append(TGHubStrings.exceptionsResetWeaker(weaker.always));
+        }
+        if (weaker.onAction > 0) {
+            text.append("\n\n").append(TGHubStrings.exceptionsResetReadsOnAction(weaker.onAction));
         }
         if (TGHubSync.getInstance(account).isMember() && TGHubExceptionList.staysElsewhere(rows, kind)) {
             text.append("\n\n").append(TGHubStrings.exceptionsStayElsewhere());

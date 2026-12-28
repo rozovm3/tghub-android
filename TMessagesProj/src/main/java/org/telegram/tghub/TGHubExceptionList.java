@@ -153,19 +153,31 @@ final class TGHubExceptionList {
 
     // --- a reset ---
 
-    /**
-     * In how many of these chats the other side would see more after a reset than now: it counts what is in effect, the
-     * exception together with the account's settings.
-     */
-    static int weaker(int account, Collection<Row> rows, int kind) {
-        final TGHubGhostMode ghost = TGHubGhostMode.getInstance(account);
-        int count = 0;
-        for (Row row : rows) {
-            final boolean reads = resets(kind, TGHubChatExceptions.KIND_READ) && row.values[TGHubChatExceptions.KIND_READ] == TGHubChatExceptions.NEVER && !ghost.dontReadMessages();
-            final boolean types = resets(kind, TGHubChatExceptions.KIND_TYPING) && row.values[TGHubChatExceptions.KIND_TYPING] == TGHubChatExceptions.NEVER && !ghost.dontSendTyping();
-            count += reads || types ? 1 : 0;
+    /** In how many chats the other side would see more after a reset than now. */
+    static final class Weaker {
+        /** They are read when they are opened, or typing is sent. */
+        int always;
+        /** They are read only by a message or a reaction from here. */
+        int onAction;
+
+        boolean any() {
+            return always > 0 || onAction > 0;
         }
-        return count;
+    }
+
+    /** It counts what is in effect, the exception together with the account's settings. */
+    static Weaker weaker(int account, Collection<Row> rows, int kind) {
+        final TGHubGhostMode ghost = TGHubGhostMode.getInstance(account);
+        final boolean held = ghost.dontReadMessages(), typing = !ghost.dontSendTyping();
+        final boolean onAction = held && ghost.readAfterAction() && !ghost.useScheduledMessages();
+        final Weaker result = new Weaker();
+        for (Row row : rows) {
+            final boolean reads = resets(kind, TGHubChatExceptions.KIND_READ) && row.values[TGHubChatExceptions.KIND_READ] == TGHubChatExceptions.NEVER;
+            final boolean types = resets(kind, TGHubChatExceptions.KIND_TYPING) && row.values[TGHubChatExceptions.KIND_TYPING] == TGHubChatExceptions.NEVER;
+            result.always += reads && !held || types && typing ? 1 : 0;
+            result.onAction += reads && onAction ? 1 : 0;
+        }
+        return result;
     }
 
     /**
