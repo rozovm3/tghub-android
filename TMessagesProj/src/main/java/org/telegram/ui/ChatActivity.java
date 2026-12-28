@@ -17514,8 +17514,11 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         if (!firstLoading && !paused && !inPreviewMode && tghubCountsUnseen()) { // TGHub: deleted before it was seen, with or without Ghost Mode
-            org.telegram.tghub.TGHubUnseen.onShown(currentAccount, dialog_id, getTopicId(), tghubIsEnd(tghubShownId) ? Integer.MAX_VALUE : tghubShownId);
+            org.telegram.tghub.TGHubUnseen.onShown(currentAccount, dialog_id, getTopicId(), tghubSeenTill(tghubShownId));
             tghubShowUnseen(inLayout);
+        }
+        if (tghubCopies.ready()) {
+            AndroidUtilities.runOnUIThread(this::tghubTakeCame);
         }
         if (!firstLoading && !paused && !inPreviewMode && (chatMode == 0 || chatMode == MODE_SUGGESTIONS) && !getMessagesController().ignoreSetOnline
                 && !org.telegram.tghub.TGHubGhostRead.holdsVisibleRead(currentAccount, dialog_id, threadMessageId != 0, maxPositiveUnreadId, maxUnreadDate)) { // TGHub: Ghost Mode
@@ -17635,9 +17638,18 @@ public class ChatActivity extends BaseFragment implements
         return currentEncryptedChat == null && (chatMode == 0 && (threadMessageId == 0 || isTopic) || chatMode == MODE_SUGGESTIONS && ChatObject.isMonoForum(currentChat));
     }
 
+    /** TGHub: up to which one the unseen deleted messages are seen, when {@code shownId} is the last message on the screen. */
+    private int tghubSeenTill(int shownId) {
+        final boolean end = tghubIsEnd(shownId);
+        if (chatMode != 0) {
+            return end ? Integer.MAX_VALUE : shownId; // a channel's direct messages do not show what is saved: nothing is to come
+        }
+        return tghubCopies.seenTill(org.telegram.tghub.TGHubUnseen.unseen(currentAccount, dialog_id, getTopicId()), shownId, end);
+    }
+
     /** TGHub: whether nothing newer than {@code id} is to be reached in this chat. */
     private boolean tghubIsEnd(int id) {
-        if (!forwardEndReached[0] || id <= 0) {
+        if (!forwardEndReached[0]) {
             return false;
         }
         for (int a = 0, N = messages.size(); a < N; a++) {
@@ -17645,7 +17657,7 @@ public class ChatActivity extends BaseFragment implements
                 return id >= messages.get(a).getId();
             }
         }
-        return false;
+        return chatMode == 0 && endReached[0]; // no messages at all
     }
 
     private int tghubUnseen;
@@ -21962,12 +21974,12 @@ public class ChatActivity extends BaseFragment implements
     public void didReceivedNotification(int id, int account, final Object... args) {
         if (id == NotificationCenter.messagesDidLoad) {
             didReceivedNotification_messagesDidLoad(id, account, args);
-            if (!tghubCame.isEmpty()) {
+            if (tghubCopies.ready()) {
                 AndroidUtilities.runOnUIThread(this::tghubTakeCame);
             }
         } else if (id == NotificationCenter.tghubSavedCame) { // TGHub: Sync
             if ((Long) args[0] == dialog_id && chatMode == 0 && !reversed && !isInsideContainer) {
-                tghubCame.addAll((ArrayList<Integer>) args[1]);
+                tghubCopies.came((ArrayList<Integer>) args[1]);
                 tghubTakeCame();
             }
         } else {
@@ -21982,8 +21994,17 @@ public class ChatActivity extends BaseFragment implements
 
     // --- TGHub: messages that other devices have saved come into the open chat ---
 
-    /** Those of them that are not in the chat yet: they wait for the part of the history they belong to. */
-    private final HashSet<Integer> tghubCame = new HashSet<>();
+    private final org.telegram.tghub.OpenCopies tghubCopies = new org.telegram.tghub.OpenCopies(new org.telegram.tghub.OpenCopies.Rows() {
+        @Override
+        public boolean has(int id) {
+            return messagesDict[0].indexOfKey(id) >= 0;
+        }
+
+        @Override
+        public boolean covers(int id) {
+            return tghubLoaded(id);
+        }
+    });
 
     /** The size of a page as Telegram sent it, without our saved copies added to it: by it the end of the history is known. */
     private int tghubFromTelegram(ArrayList<MessageObject> page) {
@@ -22000,22 +22021,27 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void tghubTakeCame() {
-        if (firstLoading || isFinished) {
-            return; // the end of the loading calls it again
+        if (firstLoading || isFinished || tghubIsBeingPlaced()) {
+            return; // the end of the loading, or the list when it is laid out, calls it again
         }
-        final ArrayList<Integer> now = new ArrayList<>();
-        for (java.util.Iterator<Integer> all = tghubCame.iterator(); all.hasNext(); ) {
-            final int id = all.next();
-            if (messagesDict[0].indexOfKey(id) >= 0) {
-                all.remove();
-            } else if (tghubLoaded(id)) {
-                all.remove();
-                now.add(id);
-            }
-        }
+        final ArrayList<Integer> now = tghubCopies.take();
         if (!now.isEmpty()) {
-            org.telegram.tghub.TGHubHistory.loadCame(currentAccount, dialog_id, now, threadMessageId, isTopic, this::tghubInsert);
+            org.telegram.tghub.TGHubHistory.loadCame(currentAccount, dialog_id, new ArrayList<>(now), threadMessageId, isTopic, came -> {
+                tghubInsert(came);
+                if (tghubCopies.taken(now) && !isFinished) {
+                    updateMessagesVisiblePart(false); // nothing has changed in the list, but what is seen has
+                }
+            });
         }
+    }
+
+    /** The list is about to be laid out at another place: what is on the screen says nothing about where it will be. */
+    private boolean tghubIsBeingPlaced() {
+        if (chatLayoutManager == null || !chatLayoutManager.hasPendingScrollPosition()) {
+            return false;
+        }
+        invalidateMessagesVisiblePart(); // after the layout updateMessagesVisiblePart takes them
+        return true;
     }
 
     /** Whether the place of this message is in the part of the history that is loaded. */
@@ -22027,6 +22053,7 @@ public class ChatActivity extends BaseFragment implements
         if (isFinished) {
             return;
         }
+        final boolean later = firstLoading || tghubIsBeingPlaced();
         final ArrayList<MessageObject> added = new ArrayList<>();
         final HashSet<MessageObject.GroupedMessages> groups = new HashSet<>();
         MessageObject anchor = null;
@@ -22042,8 +22069,8 @@ public class ChatActivity extends BaseFragment implements
             if (messagesDict[0].indexOfKey(id) >= 0) {
                 continue;
             }
-            if (firstLoading || !tghubLoaded(id)) { // the history was loaded anew meanwhile
-                tghubCame.add(id);
+            if (later || !tghubLoaded(id)) { // the history was loaded anew meanwhile
+                tghubCopies.came(Collections.singleton(id));
                 continue;
             }
             tghubInsert(obj, groups);

@@ -1486,7 +1486,7 @@ public final class TGHubHistory {
     }
 
     /** What one batch from the other devices may add to the open chat at once; the rest is there when it is opened next. */
-    private static final int MOST_CAME = 200;
+    private static final int MOST_CAME = OpenCopies.MOST;
 
     /**
      * Saved deleted messages for a chat that is open already, newest first, those of its topic or comments only (as
@@ -1500,13 +1500,17 @@ public final class TGHubHistory {
             final ArrayList<TLRPC.User> users = new ArrayList<>();
             final ArrayList<TLRPC.Chat> chats = new ArrayList<>();
             for (int id : ids.subList(0, Math.min(ids.size(), MOST_CAME))) {
-                final TGHubHistoryStore.Saved item = state(account, dialogId).deleted.contains(id) ? TGHubHistoryStore.getInstance(account).getDeleted(dialogId, id) : null;
-                if (item == null || item.message == null || !belongs(account, item.message, threadMessageId, isTopic)) {
-                    continue;
+                try {
+                    final TGHubHistoryStore.Saved item = state(account, dialogId).deleted.contains(id) ? TGHubHistoryStore.getInstance(account).getDeleted(dialogId, id) : null;
+                    if (item == null || item.message == null || !belongs(account, item.message, threadMessageId, isTopic)) {
+                        continue;
+                    }
+                    prepareForShowing(account, item);
+                    MessagesStorage.addUsersAndChatsFromMessage(item.message, userIds, chatIds, null);
+                    found.add(item.message);
+                } catch (Exception e) {
+                    FileLog.e(e); // the open chat waits for the answer
                 }
-                prepareForShowing(account, item);
-                found.add(item.message);
-                MessagesStorage.addUsersAndChatsFromMessage(item.message, userIds, chatIds, null);
             }
             try {
                 if (!userIds.isEmpty()) {

@@ -85,6 +85,25 @@ public final class TGHubUnseen {
         return count;
     }
 
+    /** They themselves, oldest first. */
+    public static int[] unseen(int account, long dialogId, long topicId) {
+        final Copies copies = chats[account].get(dialogId);
+        if (copies == null) {
+            return NONE;
+        }
+        final int[] unseen = new int[copies.ids.length];
+        final Borders borders = new Borders(account, dialogId);
+        int count = 0;
+        for (int i = 0; i < copies.ids.length; i++) {
+            if (borders.unseen(copies, i, topicId)) {
+                unseen[count++] = copies.ids[i];
+            }
+        }
+        return Arrays.copyOf(unseen, count);
+    }
+
+    private static final int[] NONE = {};
+
     /** The oldest unseen copy of a chat or topic, 0: none. */
     public static int first(int account, long dialogId, long topicId) {
         final Copies copies = chats[account].get(dialogId);
