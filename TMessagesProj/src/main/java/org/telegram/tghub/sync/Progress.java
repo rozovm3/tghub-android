@@ -34,6 +34,9 @@ public final class Progress {
     /** The connection that is interrupted now: since when, and the latest attempt. */
     private int since;
     private volatile Failure interrupted;
+    /** Calls with a file or records fail, and since when: the others may be answered all the while. */
+    private boolean largeFails;
+    private int largeSince;
 
     /** Everything that is new has been read, and nothing has failed since. */
     private boolean current;
@@ -47,7 +50,7 @@ public final class Progress {
         this.last = last;
         since = 0;
         interrupted = null;
-        current = answered = false;
+        current = answered = largeFails = false;
         queued = 0;
     }
 
@@ -62,8 +65,17 @@ public final class Progress {
         return open != null && now - since >= SHORT ? open : last;
     }
 
-    /** The server has answered as it should. {@code timeout}: what the call was given. Before the answer is applied. */
-    public void answered(long timeout, int now) {
+    /** Whether the core gives this to the call that waits for news. */
+    static boolean isNews(long timeout) {
+        return timeout > PLAIN && timeout < LARGE;
+    }
+
+    /**
+     * The server has answered as it should. {@code timeout}: what the call was given. {@code all}: it had nothing new, and
+     * the core waits for news again, which it does only when it has read everything. For an answer may also say that the
+     * server cannot answer now, or bring the first part of much. Before what the core says to it.
+     */
+    public void answered(long timeout, boolean all, int now) {
         if (interrupted != null) {
             if (now - since >= SHORT) {
                 last = interrupted;
@@ -72,18 +84,26 @@ public final class Progress {
         }
         answered = true;
         large = timeout >= LARGE;
+        largeFails &= !large;
         // After an interruption only the call that waits for news says whether there are any
-        current |= timeout > PLAIN && !large;
+        if (isNews(timeout)) {
+            current = all;
+        }
     }
 
-    /** There was no answer, or a wrong one. */
-    public void failed(int kind, int detail, int now) {
+    /** There was no answer, or a wrong one, to a call that was given {@code timeout}. */
+    public void failed(long timeout, int kind, int detail, int now) {
         current = answered = false;
         if (interrupted == null) {
             since = now;
         }
         interrupted = new Failure(kind, detail, now);
-        if (now - since >= SHORT) {
+        final boolean ofLarge = timeout >= LARGE;
+        if (ofLarge && !largeFails) {
+            largeFails = true;
+            largeSince = now;
+        }
+        if (now - since >= SHORT || ofLarge && now - largeSince >= SHORT) {
             last = interrupted;
         }
     }

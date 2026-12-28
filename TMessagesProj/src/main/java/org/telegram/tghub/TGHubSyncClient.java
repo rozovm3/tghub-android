@@ -79,7 +79,7 @@ final class TGHubSyncClient implements Host.Client {
         }
 
         /** What became of a call, see {@link Host.Client#heard}. On the queue. */
-        default void heard(long timeout, int kind, int detail) {
+        default void heard(long timeout, boolean all, int kind, int detail) {
         }
 
         /** Something else than a call has gone wrong, as {@link Progress} calls it. On the queue. */
@@ -242,8 +242,8 @@ final class TGHubSyncClient implements Host.Client {
     }
 
     @Override
-    public void heard(long timeout, int kind, int detail) {
-        env.heard(timeout, kind, detail);
+    public void heard(long timeout, boolean all, int kind, int detail) {
+        env.heard(timeout, all, kind, detail);
     }
 
     @Override

@@ -2102,12 +2102,12 @@ public final class TGHubSync implements TGHubSyncClient.Env {
 
     /** {@code timeout} in seconds, as {@link Output.Task} has it. */
     @Override
-    public void heard(long timeout, int kind, int detail) {
+    public void heard(long timeout, boolean all, int kind, int detail) {
         if (kind == Progress.NONE) {
-            progress.answered(timeout, seconds());
+            progress.answered(timeout, all, seconds());
         } else {
             final boolean nowhere = kind == Progress.NO_ANSWER && detail < 100 && !ApplicationLoader.isNetworkOnline();
-            progress.failed(nowhere ? Progress.NO_NETWORK : kind, detail, seconds());
+            progress.failed(timeout, nowhere ? Progress.NO_NETWORK : kind, detail, seconds());
         }
     }
 

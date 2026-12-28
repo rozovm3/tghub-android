@@ -13,13 +13,19 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
+import org.telegram.SQLite.SQLiteCursor;
+import org.telegram.SQLite.SQLiteDatabase;
+import org.telegram.SQLite.SQLitePreparedStatement;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.NativeByteBuffer;
+import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Cells.TextDetailCell;
 import org.telegram.ui.Components.BulletinFactory;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -131,6 +137,123 @@ public final class TGHubRegistration {
     static void forget(int account) {
         synchronized (TGHubRegistration.class) {
             maps[account] = null;
+        }
+    }
+
+    // --- clearing ---
+
+    /** So many of Telegram's stored profiles are looked at in one go. */
+    private static final int PAGE = 100;
+    /** The bits of {@code registration_month} and {@code phone_country} in the flags of the settings. */
+    private static final int SENT = 1 << 15 | 1 << 16;
+
+    /**
+     * The records of one person, or (0) of all, are gone from the database. Telegram's own settings of them, in memory and
+     * stored with the full profile, still hold both and would show them again, though Telegram has not said it again: they
+     * go there too. Nobody is asked. Storage queue.
+     */
+    static void clear(int account, long userId) {
+        forget(account);
+        AndroidUtilities.runOnUIThread(() -> clearInMemory(account, userId));
+        clearStored(account, UserConfig.getInstance(account).getClientUserId(), userId, 0);
+    }
+
+    /** The same settings without both, or null if there is nothing to take out. A copy: they may just be being stored. */
+    static TLRPC.PeerSettings without(TLRPC.PeerSettings settings) {
+        if (settings == null || settings.registration_month == null && settings.phone_country == null) {
+            return null;
+        }
+        final TLRPC.PeerSettings result = TLObject.deepCopy(settings, TLRPC.PeerSettings::TLdeserialize);
+        if (result != null) {
+            result.registration_month = null;
+            result.phone_country = null;
+            result.flags &= ~SENT;
+        }
+        return result;
+    }
+
+    private static void clearInMemory(int account, long userId) {
+        final MessagesController controller = MessagesController.getInstance(account);
+        for (int i = 0; i < controller.fullUsers.size(); i++) {
+            final TLRPC.UserFull info = controller.fullUsers.valueAt(i);
+            final TLRPC.PeerSettings settings = info == null || userId != 0 && controller.fullUsers.keyAt(i) != userId ? null : without(info.settings);
+            if (settings != null) {
+                info.settings = settings;
+            }
+        }
+        for (int i = 0; i < controller.userPeerSettings.size(); i++) {
+            final TLRPC.PeerSettings settings = userId != 0 && controller.userPeerSettings.keyAt(i) != userId ? null : without(controller.userPeerSettings.valueAt(i));
+            if (settings != null) {
+                controller.userPeerSettings.setValueAt(i, settings);
+            }
+        }
+        final Row last = row;
+        final TextDetailCell cell = last == null ? null : last.cell.get();
+        final BaseFragment fragment = last == null ? null : last.fragment.get();
+        if (cell != null && fragment != null && fragment.getCurrentAccount() == account && text(account, last.userId) == null) {
+            cell.setImage(null);
+        }
+    }
+
+    /** Those behind {@code after}, page by page, so that the queue is free in between. */
+    private static void clearStored(int account, long self, long userId, long after) {
+        final MessagesStorage storage = MessagesStorage.getInstance(account);
+        final SQLiteDatabase database = storage.getDatabase();
+        if (self == 0 || database == null || UserConfig.getInstance(account).getClientUserId() != self) {
+            return;
+        }
+        int count = 0;
+        long last = after;
+        try {
+            final ArrayList<TLRPC.UserFull> changed = new ArrayList<>();
+            final ArrayList<Long> ids = new ArrayList<>();
+            final SQLiteCursor cursor = database.queryFinalized("SELECT uid, info FROM user_settings WHERE " + (userId != 0 ? "uid = " + userId : "uid > " + after + " ORDER BY uid LIMIT " + PAGE));
+            try {
+                while (cursor.next()) {
+                    count++;
+                    last = cursor.longValue(0);
+                    final NativeByteBuffer data = cursor.byteBufferValue(1);
+                    if (data == null) {
+                        continue;
+                    }
+                    TLRPC.UserFull info = null;
+                    try {
+                        info = TLRPC.UserFull.TLdeserialize(data, data.readInt32(false), false);
+                    } catch (RuntimeException e) {
+                        FileLog.e(e); // Telegram cannot read it either; the others go on
+                    }
+                    data.reuse();
+                    final TLRPC.PeerSettings settings = info == null ? null : without(info.settings);
+                    if (settings != null) {
+                        info.settings = settings;
+                        changed.add(info);
+                        ids.add(last);
+                    }
+                }
+            } finally {
+                cursor.dispose();
+            }
+            for (int i = 0; i < changed.size(); i++) {
+                final NativeByteBuffer data = new NativeByteBuffer(changed.get(i).getObjectSize());
+                final SQLitePreparedStatement state = database.executeFast("UPDATE user_settings SET info = ? WHERE uid = ?");
+                try {
+                    changed.get(i).serializeToStream(data);
+                    state.bindByteBuffer(1, data);
+                    state.bindLong(2, ids.get(i));
+                    state.step();
+                } finally {
+                    state.dispose();
+                    data.reuse();
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        if (userId == 0 && count == PAGE && last > after) {
+            final long next = last;
+            storage.getStorageQueue().postRunnable(() -> clearStored(account, self, userId, next));
+        } else {
+            AndroidUtilities.runOnUIThread(() -> clearInMemory(account, userId)); // what was being read meanwhile
         }
     }
 

@@ -297,12 +297,12 @@ public class MessagesController extends BaseController implements NotificationCe
     private long updatesStartWaitTimeSeq;
     private long updatesStartWaitTimePts;
     private long updatesStartWaitTimeQts;
-    private final LongSparseArray<TLRPC.UserFull> fullUsers = new LongSparseArray<>();
+    public final LongSparseArray<TLRPC.UserFull> fullUsers = new LongSparseArray<>(); // TGHub: public, for TGHubRegistration
     private final LongSparseArray<TLRPC.ChatFull> fullChats = new LongSparseArray<>();
     private final LongSparseArray<ChatObject.Call> groupCalls = new LongSparseArray<>();
     private final LongSparseArray<ChatObject.Call> groupCallsByChatId = new LongSparseArray<>();
     public VoIPDebugToSend voipDebug;
-    private final LongSparseArray<TLRPC.PeerSettings> userPeerSettings = new LongSparseArray<>();
+    public final LongSparseArray<TLRPC.PeerSettings> userPeerSettings = new LongSparseArray<>(); // TGHub: public, for TGHubRegistration
     private HashSet<Long> loadingFullUsers = new HashSet<>();
     private LongSparseLongArray loadedFullUsers = new LongSparseLongArray();
     // bot id -> the highest user.bot_info_version its full info was loaded or requested for

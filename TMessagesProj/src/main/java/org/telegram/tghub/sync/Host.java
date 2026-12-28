@@ -26,6 +26,8 @@ public final class Host {
     private static final int RANDOM = 8192;
     /** More are not passed while so many wait to be sent. */
     private static final int QUEUED = 2000;
+    /** How the keys of the core's rows begin that say how far the records of a device have been read. */
+    private static final int LOG = 'l';
 
     /** The core. */
     public interface Engine {
@@ -75,8 +77,11 @@ public final class Host {
         default void asksAnew() {
         }
 
-        /** What became of a call, before its answer is applied: {@code kind} as {@link Progress} has it, NONE if all is well. */
-        default void heard(long timeout, int kind, int detail) {
+        /**
+         * What became of a call: {@code kind} as {@link Progress} has it, NONE if all is well; {@code all} as in
+         * {@link Progress#answered}. Before the events that come of it.
+         */
+        default void heard(long timeout, boolean all, int kind, int detail) {
         }
 
         /** The rows are of no use any more: they have to go, and this device to be connected anew. */
@@ -117,6 +122,8 @@ public final class Host {
     private byte[] asked;
     /** Another device is being connected, or this one. */
     private boolean pairing;
+    /** What became of the call whose answer is being applied, until the client is told. */
+    private Heard heard;
 
     private volatile boolean closed;
 
@@ -340,12 +347,14 @@ public final class Host {
         asked = command;
         final int result = engine.call(client.now(), seed, command, bytes);
         if (result != OK) {
+            tell(null);
             return result;
         }
         pairing = Command.beginsPairing(command) || pairing && !Command.stopsPairing(command);
         final Output output = Output.decode(bytes[0]);
+        tell(output);
         for (Output.Event event : output.events) {
-            if (event.kind == Output.Event.PAIRED || event.kind == Output.Event.PAIRING_FAILED) {
+            if (event.kind == Output.Event.PAIRED || event.kind == Output.Event.PAIRING_FAILED || event.kind == Output.Event.STOPPED) {
                 pairing = false;
             }
             client.event(event);
@@ -358,6 +367,46 @@ public final class Host {
         outcome.wake = output.wake;
         outcome.queued = output.queued;
         return OK;
+    }
+
+    private static final class Heard {
+        final long timeout;
+        final boolean pairing;
+        final int kind, detail;
+
+        Heard(long timeout, boolean pairing, int kind, int detail) {
+            this.timeout = timeout;
+            this.pairing = pairing;
+            this.kind = kind;
+            this.detail = detail;
+        }
+    }
+
+    /** {@code output}: what the core says to the answer; null: nothing. */
+    private void tell(Output output) {
+        final Heard now = heard;
+        heard = null;
+        if (now == null) {
+            return;
+        }
+        final boolean all = Progress.isNews(now.timeout) && output != null && waitsForNews(output);
+        // Calls that wait for a device being connected look like the one that waits for news: such an answer proves nothing
+        client.heard(all && now.pairing ? Progress.PLAIN : now.timeout, all && !now.pairing, now.kind, now.detail);
+    }
+
+    /** The core waits for news again and has read nothing just now. If it has, there may be more: it does not say. */
+    private static boolean waitsForNews(Output output) {
+        for (Output.Change change : output.changes) {
+            if (change.key.length > 0 && change.key[0] == LOG) {
+                return false;
+            }
+        }
+        for (Output.Task task : output.tasks) {
+            if (task.action == Output.Task.SEND && Progress.isNews(task.timeout)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** What had to be saved is saved. */
@@ -451,8 +500,7 @@ public final class Host {
         }
         running++;
         final Engine asked = engine;
-        // While a device is being connected, there are calls that wait for it. They look like the one that waits for news
-        final long timeout = pairing && task.timeout < Progress.LARGE ? Progress.PLAIN : task.timeout;
+        final boolean whilePairing = pairing; // it may be over when the answer comes
         try {
             workers.execute(() -> {
                 byte[] result = null;
@@ -466,10 +514,9 @@ public final class Host {
                 post(() -> {
                     running--;
                     if (engine == asked) {
-                        if (heard[0] >= 0) {
-                            client.heard(timeout, heard[0], heard[1]);
-                        }
+                        this.heard = heard[0] < 0 ? null : new Heard(task.timeout, whilePairing, heard[0], heard[1]);
                         answer(task.id, answer);
+                        this.heard = null;
                     }
                 });
             });

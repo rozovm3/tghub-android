@@ -937,7 +937,7 @@ public final class TGHubHistoryStore {
         } catch (Exception e) {
             FileLog.e(e);
         }
-        TGHubRegistration.forget(account);
+        TGHubRegistration.clear(account, userId);
     }
 
     /** The account logged out (or a new one logs in to its slot): all of it goes. */

@@ -13,7 +13,7 @@ public class ProgressTest {
     private final Progress progress = new Progress();
 
     private void answer(long timeout, boolean synced, long queued, int now) {
-        progress.answered(timeout, now);
+        progress.answered(timeout, true, now);
         if (synced) {
             progress.synced();
         }
@@ -52,7 +52,7 @@ public class ProgressTest {
     @Test
     public void afterAnInterruptionThereMayBeMore() {
         answer(PLAIN, true, 0, 100);
-        progress.failed(Progress.NO_ANSWER, Progress.TIMEOUT, 200);
+        progress.failed(LISTENS, Progress.NO_ANSWER, Progress.TIMEOUT, 200);
         progress.saved(0, 200);
         assertEquals("an attempt is not a sync", 100, progress.syncedAt());
         answer(PLAIN, false, 0, 210);
@@ -67,11 +67,39 @@ public class ProgressTest {
     }
 
     @Test
+    public void anAnswerIsNotAlwaysAll() {
+        answer(PLAIN, true, 0, 100);
+        progress.answered(LISTENS, false, 200);
+        progress.saved(0, 200);
+        assertEquals("the server cannot answer, or there is more", 100, progress.syncedAt());
+        answer(PLAIN, false, 0, 210);
+        assertEquals("not known until news are answered", 100, progress.syncedAt());
+        answer(LISTENS, false, 0, 260);
+        assertEquals(260, progress.syncedAt());
+    }
+
+    @Test
+    public void largeCallsHaveTheirOwnInterruption() {
+        progress.failed(LARGE, Progress.NO_ANSWER, 500, 200);
+        answer(LISTENS, false, 0, 230);
+        progress.failed(LARGE, Progress.NO_ANSWER, 500, 259);
+        answer(LISTENS, false, 0, 259);
+        assertNull(error(259));
+        progress.failed(LARGE, Progress.NO_ANSWER, 500, 260);
+        answer(LISTENS, false, 0, 261);
+        assertEquals("2/500@260", error(261));
+        answer(LARGE, false, 0, 270);
+        progress.failed(LARGE, Progress.NO_ANSWER, 500, 330);
+        answer(LISTENS, false, 0, 331);
+        assertEquals("they went on meanwhile", "2/500@260", error(331));
+    }
+
+    @Test
     public void aShortInterruptionIsNoError() {
         answer(PLAIN, true, 0, 100);
-        progress.failed(Progress.NO_NETWORK, Progress.NAME, 200);
+        progress.failed(LISTENS, Progress.NO_NETWORK, Progress.NAME, 200);
         assertNull(error(230));
-        progress.failed(Progress.NO_NETWORK, Progress.NAME, 240);
+        progress.failed(LISTENS, Progress.NO_NETWORK, Progress.NAME, 240);
         assertNull(error(259));
         answer(PLAIN, false, 0, 259);
         assertNull(error(9999));
@@ -79,18 +107,18 @@ public class ProgressTest {
 
     @Test
     public void aLongOneIs() {
-        progress.failed(Progress.NO_NETWORK, Progress.NAME, 200);
+        progress.failed(LISTENS, Progress.NO_NETWORK, Progress.NAME, 200);
         assertEquals("it lasts", "1/1@200", error(260));
-        progress.failed(Progress.NO_ANSWER, Progress.TIMEOUT, 300);
+        progress.failed(LISTENS, Progress.NO_ANSWER, Progress.TIMEOUT, 300);
         assertEquals("the latest attempt", "2/2@300", error(300));
         answer(PLAIN, true, 0, 400);
         assertEquals("a sync does not erase it", "2/2@300", error(500));
         assertEquals("and is later", 400, progress.syncedAt());
-        progress.failed(Progress.REFUSED, Progress.CLOSED_PORT, 600);
+        progress.failed(LISTENS, Progress.REFUSED, Progress.CLOSED_PORT, 600);
         assertEquals("the former one until this has lasted", "2/2@300", error(630));
         answer(PLAIN, true, 0, 631);
         assertEquals("2/2@300", error(9999));
-        progress.failed(Progress.REFUSED, Progress.CLOSED_PORT, 700);
+        progress.failed(LISTENS, Progress.REFUSED, Progress.CLOSED_PORT, 700);
         answer(PLAIN, true, 0, 800);
         assertEquals("over, but it had lasted", "3/3@700", error(800));
     }
@@ -98,7 +126,7 @@ public class ProgressTest {
     @Test
     public void whatTheServerRefusesIsNoSync() {
         answer(LISTENS, true, 0, 100);
-        progress.answered(LISTENS, 200);
+        progress.answered(LISTENS, true, 200);
         progress.refused(Progress.NO_ROOM, Progress.ENGINE + 1, 200);
         progress.saved(0, 200);
         assertEquals(100, progress.syncedAt());
