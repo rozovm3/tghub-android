@@ -258,11 +258,69 @@ public final class TGHubSeen {
         if (maxVisibleId <= 0 || !active(account, dialogId)) {
             return;
         }
-        final TLRPC.Chat chat = dialogId < 0 ? MessagesController.getInstance(account).getChat(-dialogId) : null;
-        if (topicId == 0 && chat != null && (chat.forum || chat.monoforum && ChatObject.canManageMonoForum(account, chat))) {
-            return; // a forum's unread is its topics', a channel's direct messages' (its admins) are their chats'
+        if (topicId == 0 && hasTopics(account, dialogId)) {
+            final long now = SystemClock.elapsedRealtime();
+            if (togetherDialog[account] != dialogId || togetherId[account] != maxVisibleId || now - togetherAt[account] > 2000) { // this is asked at every scroll
+                togetherDialog[account] = dialogId;
+                togetherId[account] = maxVisibleId;
+                togetherAt[account] = now;
+                onViewedTogether(account, dialogId, maxVisibleId);
+            }
+            if (dialogId < 0) {
+                return; // a forum's unread is its topics', a channel's direct messages' (its admins) are their chats'
+            }
         }
         raise(account, key(dialogId, topicId), maxVisibleId, realUnread(account, dialogId, topicId), true);
+    }
+
+    /** What {@link #onViewed} asked for last with all topics in one list, and when (UI thread). */
+    private static final long[] togetherDialog = new long[UserConfig.MAX_ACCOUNT_COUNT], togetherAt = new long[UserConfig.MAX_ACCOUNT_COUNT];
+    private static final int[] togetherId = new int[UserConfig.MAX_ACCOUNT_COUNT];
+
+    /** A forum, a bot with topics, or a channel's direct messages for its admins. */
+    private static boolean hasTopics(int account, long dialogId) {
+        final MessagesController controller = MessagesController.getInstance(account);
+        return controller.isForum(dialogId) || dialogId < 0 && controller.isMonoForumWithManageRights(dialogId);
+    }
+
+    /**
+     * The unread topics of a chat and the newest message of each up to a number: the topic's last one, else the last
+     * unread one here. A mark is a message of its topic: other devices take no other (TGHub Sync).
+     */
+    private static final String TOPICS_UP_TO = "SELECT t.topic_id, t.unread_count, CASE WHEN t.top_message BETWEEN 1 AND %2$d THEN t.top_message ELSE"
+        + " (SELECT MAX(m.mid) FROM messages_topics AS m WHERE m.uid = t.did AND m.topic_id = t.topic_id AND m.mid BETWEEN 1 AND %2$d AND m.out = 0 AND m.read_state IN(0,2)) END"
+        + " FROM topics AS t WHERE t.did = %1$d AND t.unread_count > 0 AND t.max_read_id < %2$d";
+
+    /** The messages of all topics were seen in one list, up to {@code id}: each topic has its own mark. Any thread. */
+    private static void onViewedTogether(int account, long dialogId, int id) {
+        MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+            final ArrayList<int[]> seen = new ArrayList<>();
+            final ArrayList<Long> topics = new ArrayList<>();
+            SQLiteCursor cursor = null;
+            try {
+                cursor = MessagesStorage.getInstance(account).getDatabase().queryFinalized(String.format(Locale.US, TOPICS_UP_TO, dialogId, id));
+                while (cursor.next()) {
+                    topics.add(cursor.longValue(0));
+                    seen.add(new int[]{cursor.intValue(1), cursor.intValue(2)});
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            } finally {
+                if (cursor != null) {
+                    cursor.dispose();
+                }
+            }
+            if (topics.isEmpty()) {
+                return;
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                for (int i = 0; i < topics.size() && active(account, dialogId); i++) {
+                    if (topics.get(i) != 0 && seen.get(i)[1] > 0) {
+                        raise(account, key(dialogId, topics.get(i)), seen.get(i)[1], seen.get(i)[0], true);
+                    }
+                }
+            });
+        });
     }
 
     /** What the user has seen by the mark alone, also where no reads are held. Any thread. */
@@ -858,6 +916,9 @@ public final class TGHubSeen {
         AndroidUtilities.runOnUIThread(() -> {
             final String key = key(dialogId, topicId);
             final Integer own = marks(account).get(key);
+            if (topicId == 0 && id > 0 && active(account, dialogId) && hasTopics(account, dialogId)) {
+                onViewedTogether(account, dialogId, id); // seen there with all topics in one list
+            }
             if (!active(account, dialogId) || own != null && (own == id || own > known && own > id) || own == null && id <= 0) {
                 return;
             }
