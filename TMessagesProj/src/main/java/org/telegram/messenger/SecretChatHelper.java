@@ -248,7 +248,11 @@ public class SecretChatHelper extends BaseController {
             });
         }
         if (newChat instanceof TLRPC.TL_encryptedChatDiscarded && newChat.history_deleted) {
-            AndroidUtilities.runOnUIThread(() -> getMessagesController().deleteDialog(dialog_id, 0));
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!org.telegram.tghub.TGHubHistory.keepSecretEnd(currentAccount, dialog_id)) { // TGHub: message history, a secret chat the other side deleted is kept
+                    getMessagesController().deleteDialog(dialog_id, 0);
+                }
+            });
         }
     }
 

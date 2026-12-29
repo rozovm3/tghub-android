@@ -698,9 +698,10 @@ public final class TGHubHistory {
 
     /**
      * Secret chats (spec «Секретные чаты», as AyuGram Android): while deleted messages are saved for the chat, a
-     * deletion by the other side, a self-destruct timer and the other side's clearing of the history do not remove
-     * the messages here. They stay in Telegram's own storage, as they were, with the mark; TGHub saves a copy of each
-     * for its marks and the chat's list of deleted messages. Nothing is sent: the other side's client did its part.
+     * deletion by the other side, a self-destruct timer and the other side's clearing of the history, or deletion of
+     * the whole chat, do not remove the messages here. They stay in Telegram's own storage, as they were, with the
+     * mark; TGHub saves a copy of each for its marks and the chat's list of deleted messages. Nothing is sent: the
+     * other side's client did its part.
      */
     public static boolean keepsSecret(int account, long dialogId) {
         return DialogObject.isEncryptedDialog(dialogId) && TGHubHistorySettings.saveDeletedAnywhere(account) && TGHubHistorySettings.keepsDeleted(account, dialogId);
@@ -742,6 +743,24 @@ public final class TGHubHistory {
         }
         MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() ->
             saveSecret(account, dialogId, String.format(Locale.US, "SELECT uid, data, mid FROM messages_v2 WHERE uid = %d", dialogId), false));
+        return true;
+    }
+
+    /**
+     * Hook in {@code SecretChatHelper.processUpdateEncryption}, the other side deleted a whole secret chat (UI thread):
+     * whether it stays, as one that has ended, with all of it saved as deleted. If there is no message in it to be
+     * saved, also because the user has deleted the chat here, Telegram's own way goes on a little later.
+     */
+    public static boolean keepSecretEnd(int account, long dialogId) {
+        if (!keepsSecret(account, dialogId)) {
+            return false;
+        }
+        // By way of the queue of the updates: a message that came together with this one is stored first
+        Utilities.stageQueue.postRunnable(() -> MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+            if (saveSecret(account, dialogId, String.format(Locale.US, "SELECT uid, data, mid FROM messages_v2 WHERE uid = %d", dialogId), false) == 0) {
+                AndroidUtilities.runOnUIThread(() -> MessagesController.getInstance(account).deleteDialog(dialogId, 0));
+            }
+        }));
         return true;
     }
 
@@ -810,12 +829,16 @@ public final class TGHubHistory {
         }
     }
 
-    /** Saves the secret chat's messages of the query as deleted (timer: burned if it has media); storage queue. */
-    private static void saveSecret(int account, long dialogId, String query, boolean timer) {
+    /**
+     * Saves the secret chat's messages of the query as deleted (timer: burned if it has media); storage queue. Returns
+     * how many messages it found, without those that only tell of an event, or -1 if they could not all be read.
+     */
+    private static int saveSecret(int account, long dialogId, String query, boolean timer) {
         final SQLiteDatabase database = MessagesStorage.getInstance(account).getDatabase();
         if (database == null) {
-            return;
+            return -1;
         }
+        int found = 0;
         final long selfId = UserConfig.getInstance(account).getClientUserId();
         final int now = ConnectionsManager.getInstance(account).getCurrentTime();
         final int chatType = TGHubHistorySettings.chatType(account, dialogId);
@@ -838,6 +861,7 @@ public final class TGHubHistory {
                 if (original == null || original instanceof TLRPC.TL_messageService || original.action != null && !(original.action instanceof TLRPC.TL_messageActionEmpty)) {
                     continue;
                 }
+                found++;
                 final TLRPC.Message message = copyForSaving(account, original);
                 if (message == null) {
                     continue;
@@ -853,13 +877,14 @@ public final class TGHubHistory {
             }
         } catch (Exception e) {
             FileLog.e(e);
+            found = -1;
         } finally {
             if (cursor != null) {
                 cursor.dispose();
             }
         }
         if (deleted.isEmpty() && burned.isEmpty()) {
-            return;
+            return found;
         }
         AndroidUtilities.runOnUIThread(() -> {
             final ChatState state = peek(account, dialogId);
@@ -870,6 +895,7 @@ public final class TGHubHistory {
             }
             NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_MESSAGE_TEXT);
         });
+        return found;
     }
 
     /**
