@@ -747,6 +747,8 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
             updateTabs();
         } else if (id == NotificationCenter.updateInterfaces) {
             int mask = (Integer) args[0];
+            org.telegram.tghub.TGHubTopicRows.onUpdate(mask, topTabs); // TGHub: what is seen changes the counts
+            org.telegram.tghub.TGHubTopicRows.onUpdate(mask, sideTabs);
             if (/*!mono &&*/ (mask & MessagesController.UPDATE_MASK_SELECT_DIALOG) > 0) {
                 MessagesController.getInstance(currentAccount).getTopicsController().sortTopics(-dialogId, false);
                 updateTabs();
@@ -1637,6 +1639,7 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
             @Override
             public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
                 final VerticalTabView cell = (VerticalTabView) view;
+                org.telegram.tghub.TGHubTopicRows.filled(view, cell.currentAccount, item.dialogId, item.object); // TGHub
                 if (item.red) {
                     cell.setLoading();
                 } else if (item.object == null) {
@@ -2129,6 +2132,7 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
             @Override
             public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
                 HorizontalTabView cell = (HorizontalTabView) view;
+                org.telegram.tghub.TGHubTopicRows.filled(view, cell.currentAccount, item.dialogId, item.object); // TGHub
                 if (item.red) {
                     cell.setLoading();
                 } else if (item.object == null) {

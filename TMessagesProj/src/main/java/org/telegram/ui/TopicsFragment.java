@@ -2820,6 +2820,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
             if (mask == MessagesController.UPDATE_MASK_CHAT) {
                 updateChatInfo();
             }
+            org.telegram.tghub.TGHubTopicRows.onUpdate(mask, recyclerListView); // TGHub: what is seen changes the counts
             if ((mask & MessagesController.UPDATE_MASK_SELECT_DIALOG) > 0) {
                 getMessagesController().getTopicsController().sortTopics(chatId, false);
                 boolean wasOnTop = !recyclerListView.canScrollVertically(-1);
@@ -2988,6 +2989,8 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                 }
                 TopicDialogCell dialogCell = (TopicDialogCell) holder.itemView;
 
+                dialogCell.tghubTopicsOf = -chatId; // TGHub
+                org.telegram.tghub.TGHubTopicRows.filled(dialogCell, currentAccount, -chatId, topic);
                 TLRPC.Message tlMessage = org.telegram.tghub.TGHubDeletedPreview.topicMessage(currentAccount, -chatId, topic); // TGHub: message history
                 int oldId = dialogCell.forumTopic == null ? 0 : dialogCell.forumTopic.id;
                 int newId = topic.id;

@@ -205,6 +205,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private Paint timerPaint;
     private Paint timerPaint2;
     public boolean isMonoForumTopicDialog;
+    public long tghubTopicsOf; // TGHub: whose topics the list shows; in a channel's direct messages the row itself is of the user
     public boolean isSavedDialog;
     public boolean isSavedDialogCell;
     public DialogCellTags tags;
@@ -3403,9 +3404,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 drawPin = false;
             }
             if (forumTopic != null) {
-                unreadCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, currentDialogId, org.telegram.tghub.TGHubSeen.topicId(currentAccount, currentDialogId, forumTopic), forumTopic.unread_count); // TGHub: Ghost Mode v1.1
-                mentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, currentDialogId, org.telegram.tghub.TGHubSeen.topicId(currentAccount, currentDialogId, forumTopic), forumTopic.unread_count, forumTopic.unread_mentions_count);
-                reactionMentionCount = org.telegram.tghub.TGHubSeen.reactions(currentAccount, currentDialogId, org.telegram.tghub.TGHubSeen.topicId(currentAccount, currentDialogId, forumTopic), forumTopic.unread_count, forumTopic.unread_reactions_count);
+                final long tghubDialogId = tghubTopicsOf != 0 ? tghubTopicsOf : currentDialogId; // TGHub
+                unreadCount = org.telegram.tghub.TGHubSeen.unread(currentAccount, tghubDialogId, org.telegram.tghub.TGHubSeen.topicId(currentAccount, tghubDialogId, forumTopic), forumTopic.unread_count); // TGHub: Ghost Mode v1.1
+                mentionCount = org.telegram.tghub.TGHubSeen.mentions(currentAccount, tghubDialogId, org.telegram.tghub.TGHubSeen.topicId(currentAccount, tghubDialogId, forumTopic), forumTopic.unread_count, forumTopic.unread_mentions_count);
+                reactionMentionCount = org.telegram.tghub.TGHubSeen.reactions(currentAccount, tghubDialogId, org.telegram.tghub.TGHubSeen.topicId(currentAccount, tghubDialogId, forumTopic), forumTopic.unread_count, forumTopic.unread_reactions_count);
                 pollVotesMentionCount = forumTopic.unread_poll_votes_count;
             }
             if (dialogsType == DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO) {
