@@ -6460,6 +6460,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         int topMessageTopicEndIndex;
         boolean lastTopicMessageUnread;
         boolean isLoadingState;
+        boolean tghubLastUnread; // TGHub
         HashMap<Long, AvatarSpan> avatarSpans;
         CharSequence formattedNames;
 
@@ -6479,9 +6480,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
         private void formatTopicsNames(int currentAccount, MessageObject message, TLRPC.Chat chat) {
             int messageId = message == null || chat == null ? 0 : message.getId();
-            if (lastMessageId == messageId && !isLoadingState) {
+            final TLRPC.TL_forumTopic tghubTopic = messageId == 0 || ChatObject.isMonoForum(chat) ? null : MessagesController.getInstance(currentAccount).getTopicsController().findTopic(chat.id, MessageObject.getTopicId(currentAccount, message.messageOwner, true));
+            final boolean tghubUnread = tghubTopic != null && org.telegram.tghub.TGHubSeen.unread(currentAccount, -chat.id, tghubTopic) > 0; // TGHub: its name is bold until it is read or seen
+            if (lastMessageId == messageId && tghubLastUnread == tghubUnread && !isLoadingState) {
                 return;
             }
+            tghubLastUnread = tghubUnread;
             avatarSpans = null;
             topMessageTopicStartIndex = 0;
             topMessageTopicEndIndex = 0;
