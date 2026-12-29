@@ -613,6 +613,9 @@ public final class TGHubHistory {
      * When it is, the medium is saved as burned. Secret chats go as in Telegram.
      */
     public static boolean holdsSecretRead(int account, MessageObject message) {
+        if (message != null && !message.isOut() && DialogObject.isEncryptedDialog(message.getDialogId()) && isDeleted(message)) {
+            return true; // the other side has deleted it: it is not told that this one was opened or listened to
+        }
         if (message == null || message.isOut() || message.getId() <= 0 || message.scheduled || !message.isSecretMedia()) {
             return false;
         }
@@ -745,6 +748,66 @@ public final class TGHubHistory {
     /** Hook in {@code SecretChatHelper.processPendingEncMessages} (UI thread): whether a message's deletion is not drawn. */
     public static boolean keepsSecretMessage(int account, MessageObject message) {
         return message != null && keepsSecret(account, message.getDialogId());
+    }
+
+    /**
+     * Hook in {@code MessagesController.markDialogAsRead}. A secret chat is read up to a date, and the other side is told
+     * it. The date of a message that it has deleted would tell that it is still here: what is sent is the date of the
+     * newest unread message Telegram would still have, 0: there is none, nothing to send. Filled on the storage queue,
+     * before the messages are marked read there. Null: not a secret chat.
+     */
+    public static int[] secretReadDate(int account, long dialogId, int maxDate) {
+        if (!DialogObject.isEncryptedDialog(dialogId)) {
+            return null;
+        }
+        final int[] date = {maxDate};
+        MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+            final HashSet<Integer> deleted = new HashSet<>(state(account, dialogId).deleted);
+            final SQLiteDatabase database = MessagesStorage.getInstance(account).getDatabase();
+            if (deleted.isEmpty() || database == null) {
+                return;
+            }
+            SQLiteCursor found = null;
+            try {
+                final SQLiteCursor cursor = found = database.queryFinalized(String.format(Locale.US, "SELECT mid, date FROM messages_v2 WHERE uid = %d AND date <= %d AND out = 0 AND read_state IN(0,2) ORDER BY date DESC", dialogId, maxDate));
+                date[0] = LiveReads.date(new LiveReads.Dates() {
+                    @Override
+                    public boolean next() throws Exception {
+                        return cursor.next();
+                    }
+
+                    @Override
+                    public int id() throws Exception {
+                        return cursor.intValue(0);
+                    }
+
+                    @Override
+                    public int date() throws Exception {
+                        return cursor.intValue(1);
+                    }
+                }, deleted);
+            } catch (Exception e) {
+                FileLog.e(e);
+            } finally {
+                if (found != null) {
+                    found.dispose();
+                }
+            }
+        });
+        return date;
+    }
+
+    /** The second half of {@link #secretReadDate}: {@code task} on the stage queue, when the date is known, if there is something to send. */
+    public static void postRead(int account, int[] date, Runnable task) {
+        if (date == null) {
+            Utilities.stageQueue.postRunnable(task);
+        } else {
+            MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+                if (date[0] > 0) {
+                    Utilities.stageQueue.postRunnable(task);
+                }
+            });
+        }
     }
 
     /** Saves the secret chat's messages of the query as deleted (timer: burned if it has media); storage queue. */

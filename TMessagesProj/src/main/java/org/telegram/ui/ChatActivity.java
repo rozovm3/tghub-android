@@ -16854,6 +16854,7 @@ public class ChatActivity extends BaseFragment implements
         int previousPinnedMessageId = currentPinnedMessageId;
         int maxVisibleId = Integer.MIN_VALUE;
         int tghubShownId = 0; // TGHub: the last message the user has got to
+        MessageObject tghubShownCopy = null; // and the last saved deleted one
         MessageObject maxVisibleMessageObject = null;
         threadMessageVisible = firstLoading;
 
@@ -17146,13 +17147,18 @@ public class ChatActivity extends BaseFragment implements
                 if (visibleToBeRead && id > 0 && messageObject.getDialogId() == dialog_id) { // TGHub
                     tghubShownId = Math.max(tghubShownId, org.telegram.tghub.TGHubUnseen.lastOf(messageObject, getValidGroupedMessage(messageObject)));
                 }
-                if (
+                if (tghubIsCopy(messageObject)) { // TGHub: Telegram has no such message, its number is no read position
+                    if (visibleToBeRead && messageObject.getDialogId() == dialog_id && (tghubShownCopy == null || tghubShownCopy.getId() < id)) {
+                        tghubShownCopy = messageObject;
+                    }
+                } else if (
                     !isThreadChat() && visibleToBeRead && (!messageObject.isOut() && messageObject.isUnread() || messageObject.messageOwner.from_scheduled && id > currentReadMaxId) ||
                      (isThreadChat() || ChatObject.isMonoForum(currentChat)) && id > 0 && id > currentReadMaxId && id > replyMaxReadId
                 ) {
                     MessageObject.GroupedMessages group = getValidGroupedMessage(messageObject);
                     if (group != null) {
                         for (MessageObject msg : group.messages) {
+                            if (tghubIsCopy(msg)) continue; // TGHub
                             final int msg_id = msg.getId();
                             if (msg_id > 0) {
                                 maxPositiveUnreadId = Math.max(maxPositiveUnreadId, msg_id);
@@ -17491,6 +17497,12 @@ public class ChatActivity extends BaseFragment implements
         }
         updateFloatingTopicView();
         invalidateChatListViewTopPadding();
+        final int tghubLive = tghubShownCopy == null ? -1 : org.telegram.tghub.LiveReads.before(tghubRows, messages.indexOf(tghubShownCopy), isThreadChat() || ChatObject.isMonoForum(currentChat), Math.max(currentReadMaxId, replyMaxReadId));
+        if (tghubLive >= 0) { // TGHub: a saved deleted message reads what is before it, as if it were not there
+            maxPositiveUnreadId = Math.max(maxPositiveUnreadId, messages.get(tghubLive).getId());
+            maxUnreadDate = Math.max(maxUnreadDate, messages.get(tghubLive).messageOwner.date);
+        }
+        final int tghubNewest = tghubNewestLive();
         final boolean tghubMonoForum = chatMode == MODE_SUGGESTIONS && ChatObject.isMonoForum(currentChat); // a channel's direct messages: one chat per user (getTopicId) or, for a user, one chat
         if (!firstLoading && !paused && !inPreviewMode && (chatMode == 0 && (threadMessageId == 0 || isTopic || isComments && replyOriginalChat != null) || tghubMonoForum)
                 && org.telegram.tghub.TGHubSeen.active(currentAccount, dialog_id)) { // TGHub: Ghost Mode v1.1, what is seen
@@ -17545,7 +17557,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
-                if (forwardEndReached[0] && maxPositiveUnreadId == minMessageId[0] || maxNegativeUnreadId == minMessageId[0]) {
+                if (forwardEndReached[0] && maxPositiveUnreadId == tghubNewest || maxNegativeUnreadId == tghubNewest) {
                     newUnreadMessageCount = 0;
                 } else {
                     newUnreadMessageCount -= counterDecrement;
@@ -17558,7 +17570,7 @@ public class ChatActivity extends BaseFragment implements
                 } else {
                     inlineUpdate1();
                 }
-                getMessagesController().markDialogAsRead(dialog_id, maxPositiveUnreadId, maxNegativeUnreadId, maxUnreadDate, false, threadId, counterDecrement, maxPositiveUnreadId == minMessageId[0] || maxNegativeUnreadId == minMessageId[0], scheduledRead);
+                getMessagesController().markDialogAsRead(dialog_id, maxPositiveUnreadId, maxNegativeUnreadId, maxUnreadDate, false, threadId, counterDecrement, maxPositiveUnreadId == tghubNewest || maxNegativeUnreadId == tghubNewest, scheduledRead);
                 firstUnreadSent = true;
             } else if (!firstUnreadSent && currentEncryptedChat == null) {
                 if (chatLayoutManager.findFirstVisibleItemPosition() == 0) {
@@ -17568,7 +17580,7 @@ public class ChatActivity extends BaseFragment implements
                     } else {
                         inlineUpdate2();
                     }
-                    getMessagesController().markDialogAsRead(dialog_id, minMessageId[0], minMessageId[0], maxDate[0], false, threadId, 0, true, scheduledRead);
+                    if (tghubNewest != 0) /* TGHub: 0, nothing but saved deleted messages */ getMessagesController().markDialogAsRead(dialog_id, tghubNewest, tghubNewest, maxDate[0], false, threadId, 0, true, scheduledRead);
                     if (isTopic && replyOriginalChat != null) {
                         getMessagesStorage().updateRepliesMaxReadId(replyOriginalChat.id, replyOriginalMessageId, Math.max(maxPositiveUnreadId, replyMaxReadId), 0, true);
                     }
@@ -17591,6 +17603,56 @@ public class ChatActivity extends BaseFragment implements
         if (progressView2 != null) {
             progressView2.invalidate();
         }
+    }
+
+    // --- TGHub: a read position is the number of a message Telegram has, never of a saved deleted one ---
+
+    /** Not in a secret chat: there they are still Telegram's own, and it is read by date ({@code TGHubHistory.secretReadDate}). */
+    private boolean tghubIsCopy(MessageObject message) {
+        return currentEncryptedChat == null && org.telegram.tghub.TGHubHistory.isDeleted(message);
+    }
+
+    private final org.telegram.tghub.LiveReads.Rows tghubRows = new org.telegram.tghub.LiveReads.Rows() {
+        @Override
+        public int size() {
+            return messages.size();
+        }
+
+        @Override
+        public boolean live(int index) {
+            final MessageObject message = messages.get(index);
+            return message.getId() > 0 && message.getDialogId() == dialog_id && !tghubIsCopy(message);
+        }
+
+        @Override
+        public int id(int index) {
+            return messages.get(index).getId();
+        }
+
+        @Override
+        public boolean unread(int index) {
+            return !messages.get(index).isOut() && messages.get(index).isUnread();
+        }
+    };
+
+    /** {@code minMessageId}, the newest message of the list, or the newest that Telegram has; 0: there is none. */
+    private int tghubNewestLive() {
+        return tghubIsCopy(messagesDict[0].get(minMessageId[0])) ? org.telegram.tghub.LiveReads.newest(tghubRows) : minMessageId[0];
+    }
+
+    /** A message on the list was deleted and stays: it is unread no more, {@code TGHubUnseen} counts it. */
+    private void tghubNotUnread(MessageObject message) {
+        if (message.isOut() || !message.isUnread()) {
+            return;
+        }
+        message.setIsRead();
+        if (newUnreadMessageCount > 0 && !org.telegram.tghub.TGHubSeen.active(currentAccount, dialog_id)) { // else updateMessagesVisiblePart counts anew
+            newUnreadMessageCount--;
+            if (sideControlsButtonsLayout != null) {
+                inlineUpdate1();
+            }
+        }
+        invalidateMessagesVisiblePart();
     }
 
     /** TGHub v1.1: the incoming messages below {@code maxVisibleId} not shown yet, or -1 when the newest are not loaded. */
@@ -28212,6 +28274,9 @@ public class ChatActivity extends BaseFragment implements
                     }
                     tghubKept.add(obj.getId());
                     obj.forceUpdate = true;
+                    if (loadIndex == 0) {
+                        tghubNotUnread(obj);
+                    }
                 }
             }
             if (tghubKept != null) {

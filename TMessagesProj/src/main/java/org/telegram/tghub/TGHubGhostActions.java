@@ -294,7 +294,7 @@ public final class TGHubGhostActions {
         int maxId = 0;
         if (chat != null) {
             for (MessageObject object : chat.messages) {
-                if (object.getDialogId() == dialogId && object.getId() > maxId && !object.scheduled) {
+                if (object.getDialogId() == dialogId && object.getId() > maxId && !object.scheduled && !TGHubHistory.isDeleted(object)) {
                     maxId = object.getId();
                 }
             }

@@ -12888,6 +12888,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public void markDialogAsRead(long dialogId, int maxPositiveId, int maxNegativeId, int maxDate, boolean popup, long threadId, int countDiff, boolean readNow, int scheduledCount) {
         boolean createReadTask;
+        final int[] tghubDate = org.telegram.tghub.TGHubHistory.secretReadDate(currentAccount, dialogId, maxDate); // TGHub: message history, before anything is marked read here
 
         if (threadId != 0) {
             createReadTask = maxPositiveId != Integer.MAX_VALUE;
@@ -13004,7 +13005,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         if (createReadTask) {
-            Utilities.stageQueue.postRunnable(() -> {
+            org.telegram.tghub.TGHubHistory.postRead(currentAccount, tghubDate, () -> { // TGHub: on Utilities.stageQueue
                 ReadTask currentReadTask;
                 if (threadId != 0) {
                     currentReadTask = threadsReadTasksMap.get(dialogId + "_" + threadId);
@@ -13027,7 +13028,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                     }
                 }
-                currentReadTask.maxDate = maxDate;
+                currentReadTask.maxDate = tghubDate == null ? maxDate : tghubDate[0];
                 currentReadTask.maxId = maxPositiveId;
                 if (readNow) {
                     completeReadTask(currentReadTask);

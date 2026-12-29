@@ -128,7 +128,7 @@ public final class TGHubGhostRead {
         MessageObject target = message;
         if (group != null) {
             for (MessageObject groupMessage : group.messages) {
-                if (groupMessage.getId() > target.getId()) {
+                if (groupMessage.getId() > target.getId() && !TGHubHistory.isDeleted(groupMessage)) { // a saved deleted one is no read position
                     target = groupMessage;
                 }
             }
