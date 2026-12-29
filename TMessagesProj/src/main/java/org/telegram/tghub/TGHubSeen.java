@@ -129,13 +129,11 @@ public final class TGHubSeen {
             return topicId == 0 && !marks(account).isEmpty() && MessagesController.getInstance(account).isForum(dialogId) && active(account, dialogId)
                 ? lessTopics(account, dialogId, realUnread) : realUnread;
         }
-        if (shown.unread < 0) {
-            // The messages after the mark are not on the phone (a full resync, differenceTooLong): what came since
-            // the mark by the real counts
-            final Integer baseline = baselines[account].get(key(dialogId, topicId));
-            return baseline == null ? realUnread : Math.max(0, realUnread - baseline);
-        }
-        return Math.min(realUnread, shown.unread);
+        // The messages after the mark may not be on the phone (a full resync, differenceTooLong): then by the real counts
+        final int left = LeftUnread.byMark(realUnread, shown.unread, baselines[account].get(key(dialogId, topicId)));
+        // A bot with topics has its own mark, of the list of all, and those of its topics, also from other devices
+        return topicId == 0 && dialogId > 0 && left > 0 && MessagesController.getInstance(account).isForum(dialogId)
+            ? LeftUnread.byBoth(left, lessTopics(account, dialogId, realUnread)) : left;
     }
 
     /**
@@ -162,16 +160,16 @@ public final class TGHubSeen {
     }
 
     /**
-     * The unread messages of a whole forum, or of a bot with topics, less what the user has seen in its topics: only
-     * these have marks. While they are not loaded, by the real counts when the marks were set. Any thread.
+     * The unread messages of a whole forum, or of a bot with topics, less what the user has seen in its topics, by
+     * their marks. While they are not loaded, by the real counts when the marks were set. Any thread.
      */
     private static int lessTopics(int account, long dialogId, int realUnread) {
-        int unread = realUnread;
+        int seen = 0;
         final ArrayList<TLRPC.TL_forumTopic> topics = MessagesController.getInstance(account).getTopicsController().getTopics(-dialogId);
         if (topics != null) {
             for (TLRPC.TL_forumTopic topic : topics.toArray(new TLRPC.TL_forumTopic[0])) {
                 if (topic != null && topicId(account, dialogId, topic) != 0) {
-                    unread -= topic.unread_count - live(account, dialogId, topicId(account, dialogId, topic), topic.unread_count);
+                    seen += topic.unread_count - live(account, dialogId, topicId(account, dialogId, topic), topic.unread_count);
                 }
             }
         } else {
@@ -179,11 +177,11 @@ public final class TGHubSeen {
             for (String key : marks(account).keySet()) {
                 if (key.startsWith(prefix)) {
                     final Integer baseline = baselines[account].get(key);
-                    unread -= baseline != null ? baseline : 0;
+                    seen += baseline != null ? baseline : 0;
                 }
             }
         }
-        return Math.max(0, unread);
+        return LeftUnread.byTopics(realUnread, seen);
     }
 
     /** {@link #unread} of a forum topic, or of a user's chat in a channel's direct messages. */

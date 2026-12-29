@@ -3588,7 +3588,7 @@ public class MessagesStorage extends BaseController {
                 int mentions = 0;
                 if (isForum(did, FORUM_TYPE_CHAT | FORUM_TYPE_BOT | FORUM_TYPE_DIRECT)) {
                     unread = forumUnreadCount.get(did, 0);
-                    if (unread == 0) {
+                    if (unread == 0 || did > 0 && cursor.intValue(2) > 0 && cursor.intValue(4) == 0 && org.telegram.tghub.TGHubSeen.unread(currentAccount, did, 0, cursor.intValue(2)) == 0 /* TGHub: a bot seen in the list of all its topics */) {
                         continue;
                     }
                 } else {
