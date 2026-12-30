@@ -773,7 +773,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                                 getMessagesController().markMentionsAsRead(-chatId, topic.id);
                                 getMessagesController().markDialogAsRead(-chatId, topic.top_message, 0, topic.topMessage != null ? topic.topMessage.date : 0, false, topic.id, 0, true, 0);
                                 getMessagesStorage().updateRepliesMaxReadId(chatId, topic.id, topic.top_message, 0, true);
-                                org.telegram.tghub.TGHubSeen.onMarkedRead(currentAccount, -chatId, topic.id, topic.top_message); // TGHub: Ghost Mode v1.1
+                                org.telegram.tghub.TGHubSeen.onMarkedRead(currentAccount, -chatId, topic.id, topic.top_message, org.telegram.tghub.TGHubSeen.newest(currentAccount, -chatId)); // TGHub: Ghost Mode v1.1
                             }
                         }
                         clearSelectedTopics();

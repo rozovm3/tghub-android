@@ -412,18 +412,25 @@ public final class TGHubSeen {
 
     /**
      * "Read" was used on a topic, and Telegram reads it up to {@code top}, the newest message its row names. If newer ones
-     * are here already, they are seen too, else the topic would stay unread. Only the mark, no request. UI thread.
+     * are here already, they are seen too, else the topic would stay unread: up to {@code newest}, {@link #newest} at the
+     * tap, not one that came after it. Only the mark, no request. UI thread.
      */
-    public static void onMarkedRead(int account, long dialogId, long topicId, int top) {
-        if (!active(account, dialogId) || !marks(account).containsKey(key(dialogId, topicId))) {
+    public static void onMarkedRead(int account, long dialogId, long topicId, int top, int newest) {
+        if (newest <= top || !active(account, dialogId) || !marks(account).containsKey(key(dialogId, topicId))) {
             return; // it goes by Telegram's count
         }
         MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
-            final int last = intQuery(account, TopicCount.last(dialogId, topicId, top));
+            final int last = intQuery(account, TopicCount.last(dialogId, topicId, top, newest));
             if (last > 0) {
                 AndroidUtilities.runOnUIThread(() -> raise(account, key(dialogId, topicId), last, realUnread(account, dialogId, topicId), true));
             }
         });
+    }
+
+    /** The newest message of the chat the app knows of now, 0: unknown. UI thread. */
+    public static int newest(int account, long dialogId) {
+        final TLRPC.Dialog dialog = MessagesController.getInstance(account).dialogs_dict.get(dialogId);
+        return dialog == null ? 0 : dialog.top_message;
     }
 
     /** What the user has seen by the mark alone, also where no reads are held. Any thread. */
@@ -627,10 +634,16 @@ public final class TGHubSeen {
         final SQLiteCursor cursor = database.queryFinalized("SELECT topic_id, max_read_id FROM topics WHERE did = " + dialogId);
         try {
             while (cursor.next()) {
-                borders.put(cursor.longValue(0), Math.max(cursor.intValue(1), mark(account, dialogId, cursor.longValue(0))));
+                borders.put(cursor.longValue(0), cursor.intValue(1));
             }
         } finally {
             cursor.dispose();
+        }
+        final String prefix = dialogId + "_";
+        for (Map.Entry<String, Integer> mark : marks(account).entrySet()) { // also of a topic that is not in the list now
+            if (mark.getKey().startsWith(prefix)) {
+                borders.merge(Long.parseLong(mark.getKey().substring(prefix.length())), mark.getValue(), Math::max);
+            }
         }
         return borders;
     }

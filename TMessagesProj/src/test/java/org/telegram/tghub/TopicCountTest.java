@@ -20,7 +20,8 @@ public class TopicCountTest {
 
     /** The tables of messages and {@code messages_holes_topics} of a chat with topics, and the row of one topic. */
     private static final class Topic implements TopicCount.Rows {
-        final List<int[]> messages = new ArrayList<>(); // mid, out, read_state, topic
+        final List<int[]> messages = new ArrayList<>(); // messages_topics: mid, out, read_state, topic
+        final List<int[]> chat = new ArrayList<>(); // messages_v2, the same
         final List<int[]> holes = new ArrayList<>(); // start, end
         int readMax, top, real;
 
@@ -37,6 +38,7 @@ public class TopicCountTest {
         void put(int id, boolean out, boolean read, long topic) {
             delete(id);
             messages.add(new int[]{id, out ? 1 : 0, read ? 1 : 0, (int) topic});
+            chat.add(new int[]{id, out ? 1 : 0, read ? 1 : 0, 0});
         }
 
         /** New messages, as they come while the app runs. */
@@ -50,6 +52,7 @@ public class TopicCountTest {
 
         void delete(int id) {
             messages.removeIf(row -> row[0] == id);
+            chat.removeIf(row -> row[0] == id);
         }
 
         /** The list of topics comes anew: the newest message is saved again, and without its unread flag. */
@@ -82,15 +85,32 @@ public class TopicCountTest {
         private static final Pattern QUERY = Pattern.compile("SELECT (COUNT\\(\\*\\)|min\\(mid\\)|max\\(mid\\)) FROM (\\w+) WHERE (.+)");
         private static final Pattern CONDITION = Pattern.compile("(\\w+) (=|<|>|IN) ?(-?\\d+|\\([\\d,]+\\))");
 
+        private static final String AMONG = " AND mid IN (";
+
         @Override
         public int number(String query) {
+            final int among = query.indexOf(AMONG);
+            if (among < 0) {
+                return number(query, null);
+            }
+            final List<Integer> ids = new ArrayList<>();
+            final String inner = query.substring(among + AMONG.length(), query.length() - 1).replace("SELECT mid ", "SELECT max(mid) ");
+            for (int[] row : messages) { // one by one, as the numbers of a query are not kept
+                if (number(inner + " AND mid = " + row[0], null) != 0) {
+                    ids.add(row[0]);
+                }
+            }
+            return number(query.substring(0, among), ids);
+        }
+
+        private int number(String query, List<Integer> among) {
             final Matcher parts = QUERY.matcher(query);
             assertTrue(query, parts.matches());
             final boolean ofMessages = parts.group(2).equals("messages_topics") || parts.group(2).equals("messages_v2");
             assertTrue(query, ofMessages || parts.group(2).equals("messages_holes_topics"));
             int count = 0, least = 0, last = 0;
-            for (int[] row : ofMessages ? messages : holes) {
-                boolean fits = true;
+            for (int[] row : !ofMessages ? holes : parts.group(2).equals("messages_v2") ? chat : messages) {
+                boolean fits = among == null || among.contains(row[0]);
                 for (String condition : parts.group(3).split(" AND ")) {
                     final Matcher one = CONDITION.matcher(condition);
                     assertTrue(condition, one.matches());
@@ -108,7 +128,7 @@ public class TopicCountTest {
         private static long value(String column, int[] row, boolean ofMessages) {
             switch (column) {
                 case "uid": return GROUP;
-                case "topic_id": return ofMessages ? row[3] : TOPIC;
+                case "topic_id": assertTrue("messages_v2 has no topics", !ofMessages || row[3] != 0); return ofMessages ? row[3] : TOPIC;
                 case "mid": case "start": return row[0];
                 case "out": case "end": return row[1];
                 case "read_state": return row[2];
@@ -214,11 +234,12 @@ public class TopicCountTest {
         final Topic topic = new Topic(0, 0).come(20, 26, 27);
         topic.top = 26; // a list from the server from before 27 came
         assertEquals(2, topic.shown(20));
-        assertEquals(27, topic.number(TopicCount.last(GROUP, TOPIC, topic.top)));
+        assertEquals(27, topic.number(TopicCount.last(GROUP, TOPIC, topic.top, 27)));
+        assertEquals(0, topic.number(TopicCount.last(GROUP, TOPIC, topic.top, 26))); // 27 came after the tap
         topic.readMax = 26; // "Read"
         assertEquals(1, topic.shown(20));
         assertEquals(0, topic.shown(27)); // the mark goes on to it
-        assertEquals(0, topic.number(TopicCount.last(GROUP, TOPIC, 27)));
+        assertEquals(0, topic.number(TopicCount.last(GROUP, TOPIC, 27, 27)));
     }
 
     @Test
@@ -236,5 +257,17 @@ public class TopicCountTest {
         assertEquals(1, bot.all(150, 150, 151));
         assertEquals(1, bot.all(150, 152, 0));
         assertEquals(0, bot.all(152, 0, 0));
+    }
+
+    @Test
+    public void theListOfAllTopicsOfABotAfterAFullResync() throws Exception {
+        final Topic bot = new Topic(100, 1).come(150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160);
+        assertEquals(0, bot.all(150, 160, 0));
+        bot.chat.clear(); // the topics keep theirs
+        bot.put(161, false, true, OTHER);
+        assertEquals(1, bot.all(150, 160, 0));
+        bot.put(160, false, true); // and a seen one is loaded again
+        assertEquals(1, bot.all(150, 160, 0));
+        assertEquals(0, bot.all(150, 160, 161));
     }
 }

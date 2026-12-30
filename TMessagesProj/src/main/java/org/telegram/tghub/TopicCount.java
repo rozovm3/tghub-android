@@ -75,20 +75,26 @@ final class TopicCount {
         return "SELECT min(mid) FROM " + (topicId == 0 ? "messages_v2 WHERE uid = " + dialogId : "messages_topics" + where(dialogId, topicId)) + " AND out = 0 AND mid > " + from;
     }
 
-    /** The newest message of a topic after {@code top}, which its row names as the newest: a list from the server may be older than what came meanwhile. */
-    static String last(long dialogId, long topicId, int top) {
-        return "SELECT max(mid) FROM messages_topics" + where(dialogId, topicId) + " AND out = 0 AND mid > " + top;
+    /**
+     * The newest message of a topic after {@code top}, which its row names as the newest: a list from the server may be
+     * older than what came meanwhile. Not after {@code newest}, the last one the user could know of.
+     */
+    static String last(long dialogId, long topicId, int top, int newest) {
+        return "SELECT max(mid) FROM messages_topics" + where(dialogId, topicId) + " AND out = 0 AND mid > " + top + " AND mid < " + (newest + 1L);
     }
 
     /**
      * The messages after the mark of a bot's list of all topics, without those that were read or seen in their topics:
-     * {@code borders} has the position of each topic. By the rows alone too, for the same reasons.
+     * {@code borders} has the position of each topic. By the rows alone too, for the same reasons. After a full resync the
+     * topics still have messages that the chat has not: only what the chat has is taken off.
      */
     static int ofAll(Rows rows, long dialogId, int mark, Map<Long, Integer> borders) throws Exception {
-        int left = rows.number("SELECT COUNT(*) FROM messages_v2 WHERE uid = " + dialogId + " AND out = 0 AND mid > " + mark);
+        final String all = "SELECT COUNT(*) FROM messages_v2 WHERE uid = " + dialogId + " AND out = 0 AND mid > " + mark;
+        int left = rows.number(all);
         for (Map.Entry<Long, Integer> topic : borders.entrySet()) {
             if (left > 0 && topic.getValue() > mark) {
-                left -= rows.number(after(dialogId, topic.getKey(), mark) + " AND mid < " + (topic.getValue() + 1));
+                final String upTo = " AND mid < " + (topic.getValue() + 1L);
+                left -= rows.number(all + upTo + " AND mid IN (SELECT mid FROM messages_topics" + where(dialogId, topic.getKey()) + " AND mid > " + mark + upTo + ")");
             }
         }
         return Math.max(0, left);

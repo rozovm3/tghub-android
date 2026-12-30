@@ -898,6 +898,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void markAllTopicsAsRead(long did) {
+        final int tghubNewest = org.telegram.tghub.TGHubSeen.newest(currentAccount, did); // TGHub
         getMessagesStorage().loadTopics(did, topics -> {
             AndroidUtilities.runOnUIThread(() -> {
                 if (topics != null) {
@@ -905,7 +906,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         TLRPC.TL_forumTopic topic = topics.get(i);
                         getMessagesController().markDialogAsRead(did, topic.top_message, 0, topic.topMessage != null ? topic.topMessage.date : 0, false, isMonoForum(did) ? DialogObject.getPeerDialogId(topic.from_id) : topic.id, 0, true, 0);
                         getMessagesStorage().updateRepliesMaxReadId(-did, isMonoForum(did) ? DialogObject.getPeerDialogId(topic.from_id) : topic.id, topic.top_message, 0, true);
-                        org.telegram.tghub.TGHubSeen.onMarkedRead(currentAccount, did, isMonoForum(did) ? DialogObject.getPeerDialogId(topic.from_id) : topic.id, topic.top_message); // TGHub: Ghost Mode v1.1
+                        org.telegram.tghub.TGHubSeen.onMarkedRead(currentAccount, did, isMonoForum(did) ? DialogObject.getPeerDialogId(topic.from_id) : topic.id, topic.top_message, tghubNewest); // TGHub: Ghost Mode v1.1
                     }
                 }
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
