@@ -1,7 +1,9 @@
 package org.telegram.tghub;
 
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * What a forum topic (or a user's chat in a channel's direct messages) with a mark of Ghost Mode shows as unread
@@ -98,5 +100,19 @@ final class TopicCount {
             }
         }
         return Math.max(0, left);
+    }
+
+    /** {@link #ofAll} without the messages of these topics, whatever was seen in them. */
+    static int ofAllWithout(Rows rows, long dialogId, int mark, Map<Long, Integer> borders, Set<Long> topics) throws Exception {
+        final Map<Long, Integer> all = new HashMap<>(borders);
+        for (Long topicId : topics) {
+            all.put(topicId, Integer.MAX_VALUE);
+        }
+        return ofAll(rows, dialogId, mark, all);
+    }
+
+    /** Whether the chat is in the list of chats: one that was left goes from there, and its topics stay in the database. */
+    static boolean inList(Rows rows, long dialogId) throws Exception {
+        return rows.number("SELECT COUNT(*) FROM dialogs WHERE did = " + dialogId) > 0;
     }
 }

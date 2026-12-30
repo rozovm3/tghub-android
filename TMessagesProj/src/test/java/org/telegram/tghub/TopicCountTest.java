@@ -7,9 +7,11 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -23,6 +25,7 @@ public class TopicCountTest {
         final List<int[]> messages = new ArrayList<>(); // messages_topics: mid, out, read_state, topic
         final List<int[]> chat = new ArrayList<>(); // messages_v2, the same
         final List<int[]> holes = new ArrayList<>(); // start, end
+        boolean inList = true;
         int readMax, top, real;
 
         Topic(int readMax, int real) {
@@ -107,6 +110,9 @@ public class TopicCountTest {
             final Matcher parts = QUERY.matcher(query);
             assertTrue(query, parts.matches());
             final boolean ofMessages = parts.group(2).equals("messages_topics") || parts.group(2).equals("messages_v2");
+            if (parts.group(2).equals("dialogs")) {
+                return parts.group(3).equals("did = " + GROUP) && inList ? 1 : 0;
+            }
             assertTrue(query, ofMessages || parts.group(2).equals("messages_holes_topics") || parts.group(2).equals("messages_holes"));
             int count = 0, least = 0, last = 0;
             for (int[] row : !ofMessages ? holes : parts.group(2).equals("messages_v2") ? chat : messages) {
@@ -335,6 +341,31 @@ public class TopicCountTest {
         assertEquals(1, bot.all(150, 150, 151));
         assertEquals(1, bot.all(150, 152, 0));
         assertEquals(0, bot.all(152, 0, 0));
+    }
+
+    @Test
+    public void theIconLeavesOutTheMutedTopicsOfABot() throws Exception {
+        final Topic bot = new Topic(100, 1).come(150);
+        final Map<Long, Integer> borders = new HashMap<>();
+        borders.put(TOPIC, 150);
+        borders.put(OTHER, 0);
+        final Set<Long> muted = Collections.singleton(OTHER);
+        bot.put(151, false, false, OTHER);
+        assertEquals(1, TopicCount.ofAll(bot, GROUP, 150, borders)); // the row shows it
+        assertEquals(0, TopicCount.ofAllWithout(bot, GROUP, 150, borders, muted));
+        assertEquals(1, TopicCount.ofAllWithout(bot, GROUP, 150, borders, Collections.emptySet()));
+        bot.come(152); // in a topic that is not muted
+        assertEquals(1, TopicCount.ofAllWithout(bot, GROUP, 150, borders, muted));
+        assertEquals(0, (int) borders.get(OTHER));
+    }
+
+    @Test
+    public void aGroupThatWasLeftIsNotInTheList() throws Exception {
+        final Topic group = seen().come(27);
+        assertTrue(TopicCount.inList(group, GROUP));
+        group.inList = false;
+        assertTrue(group.count(26).uncounted); // its topics are still there
+        assertFalse(TopicCount.inList(group, GROUP));
     }
 
     @Test

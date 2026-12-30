@@ -236,21 +236,62 @@ public final class TGHubSeen {
             left.add(unread.keyAt(i));
         }
         leftForums[account] = left;
+        badgeForums[account] = forBadge(account);
+    }
+
+    /** Those of {@link #uncounted} that the app badge counts, when the folders were counted last. */
+    @SuppressWarnings("unchecked")
+    private static final Set<Long>[] badgeForums = new Set[UserConfig.MAX_ACCOUNT_COUNT];
+
+    /**
+     * The chats of the list with something unseen in a topic that is not muted, where Telegram counts nothing. In a bot's
+     * list of all topics the messages of muted topics are left out, as Telegram does. Storage queue.
+     */
+    private static Set<Long> forBadge(int account) {
+        final HashSet<Long> result = new HashSet<>();
+        final SQLiteDatabase database = MessagesStorage.getInstance(account).getDatabase();
+        if (database == null || marks(account).isEmpty()) {
+            return result;
+        }
+        final MessagesController controller = MessagesController.getInstance(account);
+        final TopicCount.Rows rows = query -> intQuery(database, query);
+        for (Map.Entry<String, Counts> entry : counts[account].entrySet()) {
+            final long dialogId = dialogOf(entry.getKey()), topicId = topicOf(entry.getKey());
+            final Integer mark = marks(account).get(entry.getKey());
+            if (!entry.getValue().uncounted || mark == null || result.contains(dialogId) || !active(account, dialogId) || controller.isDialogMuted(dialogId, topicId)) {
+                continue;
+            }
+            try {
+                if (!TopicCount.inList(rows, dialogId)) {
+                    continue;
+                }
+                if (topicId == 0) {
+                    final Map<Long, Integer> borders = borders(account, database, dialogId);
+                    final HashSet<Long> muted = new HashSet<>();
+                    for (Long topic : borders.keySet()) {
+                        if (controller.isDialogMuted(dialogId, topic)) {
+                            muted.add(topic);
+                        }
+                    }
+                    if (TopicCount.ofAllWithout(rows, dialogId, mark, borders, muted) == 0) {
+                        continue;
+                    }
+                }
+                result.add(dialogId);
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
+        return result;
     }
 
     /** The chats with a topic where something is unseen and Telegram counts nothing. Any thread. */
     static Set<Long> uncounted(int account) {
-        return uncounted(account, false);
-    }
-
-    private static Set<Long> uncounted(int account, boolean notMuted) {
         final HashSet<Long> result = new HashSet<>();
         if (!marks(account).isEmpty()) {
             for (Map.Entry<String, Counts> entry : counts[account].entrySet()) {
-                final long dialogId = dialogOf(entry.getKey());
-                if (entry.getValue().uncounted && active(account, dialogId)
-                    && !(notMuted && MessagesController.getInstance(account).isDialogMuted(dialogId, topicOf(entry.getKey())))) {
-                    result.add(dialogId);
+                if (entry.getValue().uncounted && active(account, dialogOf(entry.getKey()))) {
+                    result.add(dialogOf(entry.getKey()));
                 }
             }
         }
@@ -863,13 +904,18 @@ public final class TGHubSeen {
     }
 
     /**
-     * What the chats with something unseen that Telegram does not count ({@link #uncounted}) add to the badge: one each,
-     * where a topic of theirs is not muted. Not those that {@link #badgeOfCopies} adds.
+     * What the chats with something unseen that Telegram does not count ({@link #forBadge}) add to the badge: one each. Not those that {@link #badgeOfCopies} adds.
      */
     private static int badgeOfUncounted(int account, LongSparseArray<Integer> pushDialogs) {
+        final Set<Long> counted = badgeForums[account];
+        if (counted == null) {
+            return 0;
+        }
         int more = 0;
         final MessagesController controller = MessagesController.getInstance(account);
-        for (Long dialogId : uncounted(account, true)) {
+        final Set<Long> now = uncounted(account); // something of it may have been seen since
+        now.retainAll(counted);
+        for (Long dialogId : now) {
             final boolean left = controller.getChat(-dialogId) != null && notInBadge(controller, dialogId); // at a start the chat may not be loaded yet
             if (!left && !TGHubUnseen.anyUnmuted(account, dialogId) && missingInBadge(account, dialogId, pushDialogs)) {
                 more++;
