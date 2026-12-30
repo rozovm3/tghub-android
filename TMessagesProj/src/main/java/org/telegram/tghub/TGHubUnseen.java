@@ -262,13 +262,13 @@ public final class TGHubUnseen {
 
     /** Adds the forums that have some to those with something unread: 1 each ({@code MessagesStorage.calcUnreadCounters}). Storage queue. */
     public static void addForums(int account, LongSparseIntArray unread) {
+        TGHubSeen.addForums(account, unread); // first: the copies are added to its numbers
         for (Map.Entry<Long, Copies> chat : chats[account].entrySet()) {
             final long[] topics = chat.getValue().topics;
             if ((topics[0] != 0 || isForum(account, chat.getKey())) && count(account, chat.getKey(), 0) > 0) {
                 unread.put(chat.getKey(), 1);
             }
         }
-        TGHubSeen.addForums(account, unread);
     }
 
     /** Whether a topic of this forum has some. */

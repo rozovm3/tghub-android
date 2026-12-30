@@ -10105,7 +10105,7 @@ public class MessagesStorage extends BaseController {
                             cursor.dispose();
                             cursor = null;
                         }
-                        if ((count_unread > 0 || mentions_unread > 0 || threadMessageId != 0) && dialogId != currentUserId) { // TGHub: Ghost Mode v1.1, where it was left: what was seen is not unread there either
+                        if ((count_unread > 0 || mentions_unread > 0 || threadMessageId != 0 || isForum(dialogId, FORUM_TYPE_BOT)) && dialogId != currentUserId) { // TGHub: Ghost Mode v1.1, where it was left: what was seen is not unread there either
                             final int tghubMark = org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialogId, threadMessageId);
                             if (tghubMark > 0 && (threadMessageId != 0 || tghubMark >= min_unread_id)) {
                                 mentions_unread = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialogId, threadMessageId, count_unread, mentions_unread);
@@ -10143,14 +10143,15 @@ public class MessagesStorage extends BaseController {
                                 cursor = null;
                                 queryFromServer = true;
                             }
-                            boolean tghubTopic = false; // TGHub: a topic with a mark
-                            if ((count_unread > 0 || threadMessageId != 0) && dialogId != currentUserId) { // TGHub: Ghost Mode v1.1, what was seen opens as read; a topic may have more than Telegram counts
+                            final boolean tghubByMark = threadMessageId != 0 || isForum(dialogId, FORUM_TYPE_BOT); // TGHub: a topic, or a bot's list of all
+                            boolean tghubTopic = false; // TGHub: such a one with a mark
+                            if ((count_unread > 0 || tghubByMark) && dialogId != currentUserId) { // TGHub: Ghost Mode v1.1, what was seen opens as read; a topic may have more than Telegram counts
                                 final int tghubMark = org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialogId, threadMessageId);
-                                if (tghubMark > min_unread_id || threadMessageId != 0 && tghubMark == min_unread_id) {
+                                if (tghubMark > min_unread_id || tghubByMark && tghubMark == min_unread_id) {
                                     messageMaxId = max_id_query = min_unread_id = tghubMark;
                                     mentions_unread = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialogId, threadMessageId, count_unread, mentions_unread);
                                     count_unread = Math.max(0, org.telegram.tghub.TGHubSeen.live(currentAccount, dialogId, threadMessageId, count_unread));
-                                    tghubTopic = threadMessageId != 0;
+                                    tghubTopic = tghubByMark;
                                 }
                             }
                             if (!queryFromServer) {

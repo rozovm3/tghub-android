@@ -67,7 +67,7 @@ public final class TGHubSeen {
         final int reactions;
         /** A topic's: messages after the mark are missing on the phone, {@code unread} is the least there can be. */
         final boolean gap;
-        /** A topic's: it has something unseen, and Telegram counts nothing. */
+        /** A topic's: it has something unseen, and Telegram counts nothing. Of a bot's list of all topics: it has something, and maybe Telegram counts nothing. */
         final boolean uncounted;
 
         Counts(int unread, int mentions, int reactions, boolean gap, boolean uncounted) {
@@ -148,13 +148,16 @@ public final class TGHubSeen {
         if (topicId != 0 && shown.unread >= 0) {
             return LeftUnread.ofTopic(shown.unread, shown.gap);
         }
+        if (bot && shown.unread >= 0) {
+            return shown.unread; // its list of all topics, counted like a topic
+        }
         if (realUnread <= 0) {
-            return bot && shown.unread != 0 ? lessTopics(account, dialogId, realUnread) : realUnread;
+            return bot ? lessTopics(account, dialogId, realUnread) : realUnread;
         }
         // The messages after the mark may not be on the phone (a full resync, differenceTooLong): then by the real counts
         final int left = LeftUnread.byMark(realUnread, shown.unread, baselines[account].get(key(dialogId, topicId)));
         // A bot with topics has its own mark, of the list of all, and those of its topics, also from other devices
-        return topicId == 0 && dialogId > 0 && left > 0 && MessagesController.getInstance(account).isForum(dialogId)
+        return bot && left > 0
             ? LeftUnread.byBoth(left, lessTopics(account, dialogId, realUnread)) : left;
     }
 
@@ -213,12 +216,12 @@ public final class TGHubSeen {
                 }
             }
             final Set<Long> left = leftForums[account];
-            more = dialogId < 0 && left != null && left.contains(dialogId) || uncounted(account).contains(dialogId);
+            more = left != null && left.contains(dialogId) || uncounted(account).contains(dialogId);
         }
         return LeftUnread.byTopics(realUnread, seen, more);
     }
 
-    /** The groups with something left in a topic, by the database, when the folders were counted last. */
+    /** The groups and bots with something left in a topic, by the database, when the folders were counted last. */
     @SuppressWarnings("unchecked")
     private static final Set<Long>[] leftForums = new Set[UserConfig.MAX_ACCOUNT_COUNT];
 
@@ -229,9 +232,7 @@ public final class TGHubSeen {
         }
         final HashSet<Long> left = new HashSet<>();
         for (int i = 0; i < unread.size(); i++) {
-            if (unread.keyAt(i) < 0) {
-                left.add(unread.keyAt(i));
-            }
+            left.add(unread.keyAt(i));
         }
         leftForums[account] = left;
     }
@@ -357,7 +358,7 @@ public final class TGHubSeen {
         return controller.isForum(dialogId) || dialogId < 0 && controller.isMonoForumWithManageRights(dialogId);
     }
 
-    /** The query for the message a topic with a mark opens at ({@link #markForLoad}): the first one after it. */
+    /** The query for the message a topic with a mark, or a bot's list of all ({@code topicId} 0), opens at ({@link #markForLoad}): the first one after it. */
     public static String firstInTopic(long dialogId, long topicId, int mark) {
         return TopicCount.first(dialogId, topicId, mark);
     }
@@ -406,6 +407,22 @@ public final class TGHubSeen {
                     }
                 }
             });
+        });
+    }
+
+    /**
+     * "Read" was used on a topic, and Telegram reads it up to {@code top}, the newest message its row names. If newer ones
+     * are here already, they are seen too, else the topic would stay unread. Only the mark, no request. UI thread.
+     */
+    public static void onMarkedRead(int account, long dialogId, long topicId, int top) {
+        if (!active(account, dialogId) || !marks(account).containsKey(key(dialogId, topicId))) {
+            return; // it goes by Telegram's count
+        }
+        MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
+            final int last = intQuery(account, TopicCount.last(dialogId, topicId, top));
+            if (last > 0) {
+                AndroidUtilities.runOnUIThread(() -> raise(account, key(dialogId, topicId), last, realUnread(account, dialogId, topicId), true));
+            }
         });
     }
 
@@ -500,6 +517,10 @@ public final class TGHubSeen {
         if (!pending[account].add(key)) {
             return;
         }
+        final String all = key.indexOf('_') > 0 && dialogOf(key) > 0 ? key(dialogOf(key), 0) : null;
+        if (all != null && marks(account).containsKey(all)) {
+            requestCount(account, all); // what is seen in a topic of a bot is not left in its list of all
+        }
         MessagesStorage.getInstance(account).getStorageQueue().postRunnable(() -> {
             pending[account].remove(key);
             final Counts before = counts[account].get(key);
@@ -557,12 +578,8 @@ public final class TGHubSeen {
                         return;
                     }
                     final TopicCount topic = TopicCount.of(query -> intQuery(database, query), dialogId, topicId, mark, readMax, top, topicUnread);
-                    if (topic.mark != mark) {
-                        final Integer now = marks(account).get(key);
-                        if (now == null || now != mark) {
-                            return; // the user has seen more meanwhile: it is counted again after this
-                        }
-                        setMark(account, key, topic.mark, 0); // a real read reached it: it goes, or moves on with the read position
+                    if (topic.mark != mark && !moveMark(account, key, mark, topic.mark)) { // a real read reached it: it goes, or moves on with the read position
+                        return; // the user has seen more meanwhile: it is counted again after this
                     }
                     if (topic.mark == 0) {
                         counts[account].remove(key);
@@ -578,16 +595,20 @@ public final class TGHubSeen {
                         baselines[account].put(key, Math.max(0, topicUnread - LeftUnread.ofTopic(topic.unread, topic.gap)));
                     }
                 } else if (readMax >= mark) {
-                    setMark(account, key, 0, 0); // a real read reached it
-                    counts[account].remove(key);
+                    if (moveMark(account, key, mark, 0)) { // a real read reached it
+                        counts[account].remove(key);
+                    }
                     return;
                 } else if (top > mark && intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM messages_v2 WHERE uid = %d AND mid = %d", dialogId, top)) == 0) {
                     result = new Counts(-1, 0, 0); // the newest messages are not on the phone: the real count
                 } else {
-                    result = new Counts(
-                        intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM messages_v2 WHERE uid = %d AND mid > %d AND out = 0 AND read_state IN(0,2)", dialogId, mark)),
+                    final boolean bot = dialogId > 0 && MessagesStorage.getInstance(account).isForum(dialogId, MessagesStorage.FORUM_TYPE_BOT);
+                    final int unread = bot ? TopicCount.ofAll(query -> intQuery(database, query), dialogId, mark, borders(account, database, dialogId))
+                        : intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM messages_v2 WHERE uid = %d AND mid > %d AND out = 0 AND read_state IN(0,2)", dialogId, mark));
+                    result = new Counts(unread,
                         intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM messages_v2 WHERE uid = %d AND mid > %d AND mention = 1 AND read_state IN(0,1)", dialogId, mark)),
-                        intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM reaction_mentions WHERE dialog_id = %d AND state = 1 AND message_id > %d", dialogId, mark)));
+                        intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM reaction_mentions WHERE dialog_id = %d AND state = 1 AND message_id > %d", dialogId, mark)),
+                        false, bot && unread > 0);
                 }
             }
             counts[account].put(key, result);
@@ -598,6 +619,20 @@ public final class TGHubSeen {
                 cursor.dispose();
             }
         }
+    }
+
+    /** Up to where each topic of a bot was read or seen. Storage queue. */
+    private static Map<Long, Integer> borders(int account, SQLiteDatabase database, long dialogId) throws Exception {
+        final Map<Long, Integer> borders = new java.util.HashMap<>();
+        final SQLiteCursor cursor = database.queryFinalized("SELECT topic_id, max_read_id FROM topics WHERE did = " + dialogId);
+        try {
+            while (cursor.next()) {
+                borders.put(cursor.longValue(0), Math.max(cursor.intValue(1), mark(account, dialogId, cursor.longValue(0))));
+            }
+        } finally {
+            cursor.dispose();
+        }
+        return borders;
     }
 
     static int intQuery(int account, String sql) {
@@ -1080,7 +1115,17 @@ public final class TGHubSeen {
         return "c" + postDialogId + "_" + postId;
     }
 
-    private static void setMark(int account, String key, int mark, int baseline) {
+    /** {@link #setMark}, unless the user has seen more meanwhile. */
+    private static synchronized boolean moveMark(int account, String key, int from, int to) {
+        final Integer now = marks(account).get(key);
+        if (now == null || now != from) {
+            return false;
+        }
+        setMark(account, key, to, 0);
+        return true;
+    }
+
+    private static synchronized void setMark(int account, String key, int mark, int baseline) {
         final long userId = UserConfig.getInstance(account).getClientUserId();
         if (userId == 0) {
             return;

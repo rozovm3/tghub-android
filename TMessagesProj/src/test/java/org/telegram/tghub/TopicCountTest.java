@@ -7,18 +7,20 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** The queries of {@link TopicCount} run on rows in memory, with the read flags Telegram leaves there. */
 public class TopicCountTest {
 
-    private static final long GROUP = -100, TOPIC = 7;
+    private static final long GROUP = -100, TOPIC = 7, OTHER = 8;
 
-    /** The tables {@code messages_topics} and {@code messages_holes_topics} of one topic, and the topic's own row. */
+    /** The tables of messages and {@code messages_holes_topics} of a chat with topics, and the row of one topic. */
     private static final class Topic implements TopicCount.Rows {
-        final List<int[]> messages = new ArrayList<>(); // mid, out, read_state
+        final List<int[]> messages = new ArrayList<>(); // mid, out, read_state, topic
         final List<int[]> holes = new ArrayList<>(); // start, end
         int readMax, top, real;
 
@@ -29,8 +31,12 @@ public class TopicCountTest {
 
         /** REPLACE INTO messages_topics. */
         void put(int id, boolean out, boolean read) {
+            put(id, out, read, TOPIC);
+        }
+
+        void put(int id, boolean out, boolean read, long topic) {
             delete(id);
-            messages.add(new int[]{id, out ? 1 : 0, read ? 1 : 0});
+            messages.add(new int[]{id, out ? 1 : 0, read ? 1 : 0, (int) topic});
         }
 
         /** New messages, as they come while the app runs. */
@@ -61,20 +67,28 @@ public class TopicCountTest {
             return count.unread < 0 || count.mark == 0 ? real : LeftUnread.ofTopic(count.unread, count.gap);
         }
 
+        /** In the list of all topics of a bot, read or seen in them up to there. */
+        int all(int mark, int topic, int other) throws Exception {
+            final Map<Long, Integer> borders = new HashMap<>();
+            borders.put(TOPIC, topic);
+            borders.put(OTHER, other);
+            return TopicCount.ofAll(this, GROUP, mark, borders);
+        }
+
         int opensAt(int mark) throws Exception {
             return number(TopicCount.first(GROUP, TOPIC, mark));
         }
 
-        private static final Pattern QUERY = Pattern.compile("SELECT (COUNT\\(\\*\\)|min\\(mid\\)) FROM (\\w+) WHERE (.+)");
+        private static final Pattern QUERY = Pattern.compile("SELECT (COUNT\\(\\*\\)|min\\(mid\\)|max\\(mid\\)) FROM (\\w+) WHERE (.+)");
         private static final Pattern CONDITION = Pattern.compile("(\\w+) (=|<|>|IN) ?(-?\\d+|\\([\\d,]+\\))");
 
         @Override
         public int number(String query) {
             final Matcher parts = QUERY.matcher(query);
             assertTrue(query, parts.matches());
-            final boolean ofMessages = parts.group(2).equals("messages_topics");
+            final boolean ofMessages = parts.group(2).equals("messages_topics") || parts.group(2).equals("messages_v2");
             assertTrue(query, ofMessages || parts.group(2).equals("messages_holes_topics"));
-            int count = 0, least = 0;
+            int count = 0, least = 0, last = 0;
             for (int[] row : ofMessages ? messages : holes) {
                 boolean fits = true;
                 for (String condition : parts.group(3).split(" AND ")) {
@@ -85,15 +99,16 @@ public class TopicCountTest {
                 if (fits) {
                     count++;
                     least = least == 0 ? row[0] : Math.min(least, row[0]);
+                    last = Math.max(last, row[0]);
                 }
             }
-            return parts.group(1).startsWith("C") ? count : least;
+            return parts.group(1).startsWith("C") ? count : parts.group(1).startsWith("min") ? least : last;
         }
 
         private static long value(String column, int[] row, boolean ofMessages) {
             switch (column) {
                 case "uid": return GROUP;
-                case "topic_id": return TOPIC;
+                case "topic_id": return ofMessages ? row[3] : TOPIC;
                 case "mid": case "start": return row[0];
                 case "out": case "end": return row[1];
                 case "read_state": return row[2];
@@ -162,9 +177,16 @@ public class TopicCountTest {
         assertEquals(25, count.mark);
         assertEquals(1, count.unread);
         assertEquals(26, topic.opensAt(count.mark));
-        assertEquals(25, topic.count(25).mark); // and it stays so
-        topic.real = 1; // Telegram has caught up
-        assertEquals(0, topic.count(25).mark);
+        topic.real = 1; // counted here by the rows when that read came, or by Telegram
+        assertEquals(25, topic.count(20).mark);
+        assertEquals(1, topic.shown(20));
+        assertEquals(1, topic.shown(25));
+        topic.reload(0); // the next list has none of them again
+        assertEquals(25, topic.count(25).mark);
+        assertEquals(1, topic.shown(25));
+        assertTrue(topic.count(25).uncounted);
+        topic.real = 3; // Telegram knows of more, not all of it is here
+        assertEquals(3, topic.shown(25));
         topic.real = 0;
         topic.readMax = 26; // all of it was read
         assertEquals(0, topic.count(25).mark);
@@ -185,5 +207,34 @@ public class TopicCountTest {
         topic.come(91);
         assertEquals(1, topic.shown(50));
         assertFalse(topic.count(50).gap);
+    }
+
+    @Test
+    public void readWithAnOlderNewestMessage() throws Exception {
+        final Topic topic = new Topic(0, 0).come(20, 26, 27);
+        topic.top = 26; // a list from the server from before 27 came
+        assertEquals(2, topic.shown(20));
+        assertEquals(27, topic.number(TopicCount.last(GROUP, TOPIC, topic.top)));
+        topic.readMax = 26; // "Read"
+        assertEquals(1, topic.shown(20));
+        assertEquals(0, topic.shown(27)); // the mark goes on to it
+        assertEquals(0, topic.number(TopicCount.last(GROUP, TOPIC, 27)));
+    }
+
+    @Test
+    public void theListOfAllTopicsOfABot() throws Exception {
+        final Topic bot = new Topic(100, 1).come(140, 150);
+        bot.put(151, false, false, OTHER);
+        assertEquals(1, bot.all(150, 150, 0));
+        bot.put(151, false, true, OTHER); // the list of topics came anew
+        assertEquals(1, bot.all(150, 150, 0));
+        assertEquals(151, bot.number(TopicCount.first(GROUP, 0, 150)));
+        assertEquals(0, bot.all(150, 150, 151)); // seen or read in its topic
+        bot.come(152);
+        bot.put(153, true, false);
+        assertEquals(2, bot.all(150, 150, 0));
+        assertEquals(1, bot.all(150, 150, 151));
+        assertEquals(1, bot.all(150, 152, 0));
+        assertEquals(0, bot.all(152, 0, 0));
     }
 }

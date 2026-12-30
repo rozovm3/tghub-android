@@ -1,6 +1,7 @@
 package org.telegram.tghub;
 
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * What a forum topic (or a user's chat in a channel's direct messages) with a mark of Ghost Mode shows as unread
@@ -18,7 +19,7 @@ final class TopicCount {
         int number(String query) throws Exception;
     }
 
-    /** The mark from now on: also after a real read that reached it, if something is left. 0: it goes, Telegram's count is right. */
+    /** The mark from now on: after a real read that reached it, that read position while something is left. 0: it goes, nothing is left. */
     final int mark;
     /** The messages after it, below 0: nothing is known of them. */
     final int unread;
@@ -41,8 +42,12 @@ final class TopicCount {
         // (0 or 1, the newest one) is the gap of a topic that was never opened, (1, 1) is none
         final boolean gap = top > from && rows.number(gaps(dialogId, topicId, from, top)) > 0;
         final int after = rows.number(after(dialogId, topicId, from));
-        if (readMax >= mark && after <= Math.max(0, real) && !(gap && !known && real <= 0)) {
-            return new TopicCount(0, 0, false, false);
+        if (readMax >= mark) {
+            if (after == 0 && (known || !gap)) {
+                return new TopicCount(0, 0, false, false);
+            }
+            // Not even where Telegram counts as many now: the next list from the server may have none of them again
+            return new TopicCount(from, Math.max(after, real), gap, real <= 0);
         }
         // The newest one may have just been deleted, the row still names it: what is left counts all the same
         final int unread = known || gap || after > 0 ? after : -1;
@@ -65,8 +70,27 @@ final class TopicCount {
         return "SELECT COUNT(*) FROM messages_topics" + where(dialogId, topicId) + " AND out = 0 AND mid > " + from;
     }
 
-    /** The message an opened topic starts at: the first one after the mark. */
+    /** The message an opened topic starts at ({@code topicId} 0: a bot's list of all topics): the first one after the mark. */
     static String first(long dialogId, long topicId, int from) {
-        return "SELECT min(mid) FROM messages_topics" + where(dialogId, topicId) + " AND out = 0 AND mid > " + from;
+        return "SELECT min(mid) FROM " + (topicId == 0 ? "messages_v2 WHERE uid = " + dialogId : "messages_topics" + where(dialogId, topicId)) + " AND out = 0 AND mid > " + from;
+    }
+
+    /** The newest message of a topic after {@code top}, which its row names as the newest: a list from the server may be older than what came meanwhile. */
+    static String last(long dialogId, long topicId, int top) {
+        return "SELECT max(mid) FROM messages_topics" + where(dialogId, topicId) + " AND out = 0 AND mid > " + top;
+    }
+
+    /**
+     * The messages after the mark of a bot's list of all topics, without those that were read or seen in their topics:
+     * {@code borders} has the position of each topic. By the rows alone too, for the same reasons.
+     */
+    static int ofAll(Rows rows, long dialogId, int mark, Map<Long, Integer> borders) throws Exception {
+        int left = rows.number("SELECT COUNT(*) FROM messages_v2 WHERE uid = " + dialogId + " AND out = 0 AND mid > " + mark);
+        for (Map.Entry<Long, Integer> topic : borders.entrySet()) {
+            if (left > 0 && topic.getValue() > mark) {
+                left -= rows.number(after(dialogId, topic.getKey(), mark) + " AND mid < " + (topic.getValue() + 1));
+            }
+        }
+        return Math.max(0, left);
     }
 }
