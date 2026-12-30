@@ -2422,7 +2422,7 @@ public class MessagesStorage extends BaseController {
             HashMap<Integer, Integer> pinnedValues = new HashMap<>();
             for (int i = 0; i < topics.size(); i++) {
                 TLRPC.TL_forumTopic topic = topics.get(i);
-                SQLiteCursor cursor = database.queryFinalized("SELECT did, pinned FROM topics WHERE did = " + dialogId + " AND topic_id = " + topic.id);
+                SQLiteCursor cursor = database.queryFinalized("SELECT did, pinned FROM topics WHERE did = " + dialogId + " AND topic_id = " + (isMonoForum(dialogId) ? DialogObject.getPeerDialogId(topic.from_id) : topic.id)); // TGHub: as it is saved below, else a chat with a user of a large id loses its messages here each time
                 boolean exist = cursor.next();
                 if (exist) {
                     pinnedValues.put(i, cursor.intValue(2));
@@ -3078,9 +3078,9 @@ public class MessagesStorage extends BaseController {
 
                 LongSparseArray<ReadDialog> dialogs = new LongSparseArray<>();
                 if (folderId >= 0) {
-                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT did, last_mid, unread_count, date FROM dialogs WHERE unread_count > 0 AND folder_id = %1$d", folderId));
+                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT did, last_mid, unread_count, date FROM dialogs WHERE (unread_count > 0 OR did IN %2$s) AND folder_id = %1$d", folderId, org.telegram.tghub.TGHubSeen.uncountedForQuery(currentAccount))); // TGHub: + unread by our count only
                 } else {
-                    cursor = database.queryFinalized("SELECT did, last_mid, unread_count, date FROM dialogs WHERE unread_count > 0");
+                    cursor = database.queryFinalized("SELECT did, last_mid, unread_count, date FROM dialogs WHERE unread_count > 0 OR did IN " + org.telegram.tghub.TGHubSeen.uncountedForQuery(currentAccount)); // TGHub: + unread by our count only
                 }
                 while (cursor.next()) {
                     long did = cursor.longValue(0);
@@ -10143,16 +10143,14 @@ public class MessagesStorage extends BaseController {
                                 cursor = null;
                                 queryFromServer = true;
                             }
-                            String tghubUnread = "read_state IN(0,2)"; // TGHub
+                            boolean tghubTopic = false; // TGHub: a topic with a mark
                             if ((count_unread > 0 || threadMessageId != 0) && dialogId != currentUserId) { // TGHub: Ghost Mode v1.1, what was seen opens as read; a topic may have more than Telegram counts
                                 final int tghubMark = org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialogId, threadMessageId);
-                                if (tghubMark > min_unread_id) {
+                                if (tghubMark > min_unread_id || threadMessageId != 0 && tghubMark == min_unread_id) {
                                     messageMaxId = max_id_query = min_unread_id = tghubMark;
                                     mentions_unread = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialogId, threadMessageId, count_unread, mentions_unread);
                                     count_unread = Math.max(0, org.telegram.tghub.TGHubSeen.live(currentAccount, dialogId, threadMessageId, count_unread));
-                                    if (threadMessageId != 0) {
-                                        tghubUnread = org.telegram.tghub.TGHubSeen.unreadInTopic(dialogId);
-                                    }
+                                    tghubTopic = threadMessageId != 0;
                                 }
                             }
                             if (!queryFromServer) {
@@ -10214,8 +10212,10 @@ public class MessagesStorage extends BaseController {
                                 cursor = null;
 
                                 if (containMessage) {
-                                    if (threadMessageId != 0) {
-                                        cursor = database.queryFinalized(String.format(Locale.US, "SELECT min(mid) FROM messages_topics WHERE uid = %d AND topic_id = %d AND out = 0 AND " + tghubUnread /* TGHub */ + " AND mid > %d", dialogId, threadMessageId, max_id_query));
+                                    if (tghubTopic) { // TGHub
+                                        cursor = database.queryFinalized(org.telegram.tghub.TGHubSeen.firstInTopic(dialogId, threadMessageId, max_id_query));
+                                    } else if (threadMessageId != 0) {
+                                        cursor = database.queryFinalized(String.format(Locale.US, "SELECT min(mid) FROM messages_topics WHERE uid = %d AND topic_id = %d AND out = 0 AND read_state IN(0,2) AND mid > %d", dialogId, threadMessageId, max_id_query));
                                     } else {
                                         cursor = database.queryFinalized(String.format(Locale.US, "SELECT min(mid) FROM messages_v2 WHERE uid = %d AND out = 0 AND read_state IN(0,2) AND mid > %d", dialogId, max_id_query));
                                     }
@@ -14238,6 +14238,7 @@ public class MessagesStorage extends BaseController {
                     AndroidUtilities.runOnUIThread(() -> getDownloadController().newDownloadObjectsAvailable(downloadMediaMaskFinal));
                 }
                 org.telegram.tghub.TGHubArrived.onWritten(currentAccount, messages); // TGHub: message history
+                org.telegram.tghub.TGHubSeen.onWritten(currentAccount, messages); // TGHub: Ghost Mode v1.1
                 updateWidgets(dids);
                 if (changedSavedMessages != null) {
                     final ArrayList<TLRPC.Message> finalChangedSavedMessages = changedSavedMessages;

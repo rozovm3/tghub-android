@@ -495,6 +495,7 @@ public class TopicsController extends BaseController {
                         for (int i = 0; i < topicsToUpdate.size(); i++) {
                             getMessagesStorage().getDatabase().executeFast(String.format(Locale.US, "UPDATE topics SET top_message = %d WHERE did = %d AND topic_id = %d", topicsToUpdate.get(i).top_message, dialogId, topicsToUpdate.get(i).id)).stepThis().dispose();
                         }
+                        org.telegram.tghub.TGHubUnseen.onRead(currentAccount, dialogId); // TGHub: Ghost Mode v1.1, the newest message is another one
                     }
 
 

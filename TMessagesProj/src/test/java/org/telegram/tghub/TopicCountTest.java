@@ -1,0 +1,189 @@
+package org.telegram.tghub;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** The queries of {@link TopicCount} run on rows in memory, with the read flags Telegram leaves there. */
+public class TopicCountTest {
+
+    private static final long GROUP = -100, TOPIC = 7;
+
+    /** The tables {@code messages_topics} and {@code messages_holes_topics} of one topic, and the topic's own row. */
+    private static final class Topic implements TopicCount.Rows {
+        final List<int[]> messages = new ArrayList<>(); // mid, out, read_state
+        final List<int[]> holes = new ArrayList<>(); // start, end
+        int readMax, top, real;
+
+        Topic(int readMax, int real) {
+            this.readMax = readMax;
+            this.real = real;
+        }
+
+        /** REPLACE INTO messages_topics. */
+        void put(int id, boolean out, boolean read) {
+            delete(id);
+            messages.add(new int[]{id, out ? 1 : 0, read ? 1 : 0});
+        }
+
+        /** New messages, as they come while the app runs. */
+        Topic come(int... ids) {
+            for (int id : ids) {
+                put(id, false, false);
+                top = Math.max(top, id);
+            }
+            return this;
+        }
+
+        void delete(int id) {
+            messages.removeIf(row -> row[0] == id);
+        }
+
+        /** The list of topics comes anew: the newest message is saved again, and without its unread flag. */
+        void reload(int count) {
+            real = count;
+            put(top, false, true);
+        }
+
+        TopicCount count(int mark) throws Exception {
+            return TopicCount.of(this, GROUP, TOPIC, mark, readMax, top, real);
+        }
+
+        int shown(int mark) throws Exception {
+            final TopicCount count = count(mark);
+            return count.unread < 0 || count.mark == 0 ? real : LeftUnread.ofTopic(count.unread, count.gap);
+        }
+
+        int opensAt(int mark) throws Exception {
+            return number(TopicCount.first(GROUP, TOPIC, mark));
+        }
+
+        private static final Pattern QUERY = Pattern.compile("SELECT (COUNT\\(\\*\\)|min\\(mid\\)) FROM (\\w+) WHERE (.+)");
+        private static final Pattern CONDITION = Pattern.compile("(\\w+) (=|<|>|IN) ?(-?\\d+|\\([\\d,]+\\))");
+
+        @Override
+        public int number(String query) {
+            final Matcher parts = QUERY.matcher(query);
+            assertTrue(query, parts.matches());
+            final boolean ofMessages = parts.group(2).equals("messages_topics");
+            assertTrue(query, ofMessages || parts.group(2).equals("messages_holes_topics"));
+            int count = 0, least = 0;
+            for (int[] row : ofMessages ? messages : holes) {
+                boolean fits = true;
+                for (String condition : parts.group(3).split(" AND ")) {
+                    final Matcher one = CONDITION.matcher(condition);
+                    assertTrue(condition, one.matches());
+                    fits &= fits(value(one.group(1), row, ofMessages), one.group(2), one.group(3));
+                }
+                if (fits) {
+                    count++;
+                    least = least == 0 ? row[0] : Math.min(least, row[0]);
+                }
+            }
+            return parts.group(1).startsWith("C") ? count : least;
+        }
+
+        private static long value(String column, int[] row, boolean ofMessages) {
+            switch (column) {
+                case "uid": return GROUP;
+                case "topic_id": return TOPIC;
+                case "mid": case "start": return row[0];
+                case "out": case "end": return row[1];
+                case "read_state": return row[2];
+                default: throw new AssertionError(column);
+            }
+        }
+
+        private static boolean fits(long value, String how, String with) {
+            switch (how) {
+                case "=": return value == Long.parseLong(with);
+                case "<": return value < Long.parseLong(with);
+                case ">": return value > Long.parseLong(with);
+                default: return ("," + with.substring(1, with.length() - 1) + ",").contains("," + value + ",");
+            }
+        }
+    }
+
+    @Test
+    public void theListComesAnewTwice() throws Exception {
+        final Topic topic = new Topic(100, 0).come(140, 150, 151);
+        assertEquals(1, topic.shown(150));
+        topic.reload(0);
+        topic.reload(0);
+        assertEquals(1, topic.shown(150));
+        assertEquals(151, topic.opensAt(150));
+        topic.come(152);
+        topic.reload(1);
+        topic.reload(0);
+        assertEquals(2, topic.shown(150));
+        assertEquals(151, topic.opensAt(150));
+        assertEquals(0, topic.shown(152));
+        assertTrue(topic.count(150).uncounted);
+        assertFalse(topic.count(152).uncounted);
+    }
+
+    @Test
+    public void theNewestMessageWasDeleted() throws Exception {
+        final Topic topic = new Topic(0, 0).come(199, 200, 201);
+        topic.delete(201);
+        assertEquals(1, topic.shown(199)); // the topic's row still names 201
+        assertEquals(200, topic.opensAt(199));
+        topic.top = 200;
+        assertEquals(1, topic.shown(199));
+        topic.delete(200);
+        assertEquals(-1, topic.count(199).unread); // nothing is known: Telegram's count
+        assertFalse(topic.count(199).uncounted);
+        topic.top = 199;
+        assertEquals(0, topic.count(199).unread);
+    }
+
+    @Test
+    public void myOwnMessagesDoNotCount() throws Exception {
+        final Topic topic = new Topic(0, 0).come(10, 11);
+        topic.put(12, true, false);
+        topic.top = 12;
+        assertEquals(1, topic.shown(10));
+    }
+
+    @Test
+    public void aRealReadPassesTheMark() throws Exception {
+        final Topic topic = new Topic(0, 0).come(20, 25, 26);
+        assertEquals(2, topic.shown(20));
+        topic.reload(0);
+        topic.readMax = 25; // another device read up to there
+        final TopicCount count = topic.count(20);
+        assertEquals(25, count.mark);
+        assertEquals(1, count.unread);
+        assertEquals(26, topic.opensAt(count.mark));
+        assertEquals(25, topic.count(25).mark); // and it stays so
+        topic.real = 1; // Telegram has caught up
+        assertEquals(0, topic.count(25).mark);
+        topic.real = 0;
+        topic.readMax = 26; // all of it was read
+        assertEquals(0, topic.count(25).mark);
+    }
+
+    @Test
+    public void aGapAfterTheMark() throws Exception {
+        final Topic topic = new Topic(0, 0).come(50);
+        topic.top = 90;
+        topic.holes.add(new int[]{0, 90}); // the newest message is not saved yet
+        assertEquals(1, topic.shown(50));
+        topic.readMax = 60;
+        assertEquals(60, topic.count(50).mark); // still something after it
+        topic.put(90, true, false); // it is my own: Telegram's none is right
+        assertEquals(0, topic.count(50).mark);
+        topic.readMax = 0;
+        topic.holes.set(0, new int[]{1, 1}); // everything is here
+        topic.come(91);
+        assertEquals(1, topic.shown(50));
+        assertFalse(topic.count(50).gap);
+    }
+}

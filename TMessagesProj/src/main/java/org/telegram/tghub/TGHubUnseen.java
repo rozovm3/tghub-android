@@ -405,6 +405,7 @@ public final class TGHubUnseen {
         }
         boolean more = dialog.unread_count > 0 || dialog.unread_mark || dialog.unread_mentions_count > 0;
         final ArrayList<TLRPC.TL_forumTopic> topics = hasTopics(account, dialog.id) ? MessagesController.getInstance(account).getTopicsController().getTopics(-dialog.id) : null;
+        more |= TGHubSeen.uncounted(account).contains(dialog.id); // the topics may not be loaded
         for (int i = 0; topics != null && i < topics.size() && !more; i++) {
             more = hasMore(account, dialog.id, topics.get(i));
         }

@@ -45,7 +45,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * counted in the account's database (storage queue) and kept here; never more than the real counts, but of a topic,
  * whose real count may lack some. A chat whose newest message is not in the database shows its real count, a topic with a
  * gap after the mark at least 1. The mark goes once a real read ("Read", "Read on
- * interaction", another device) reaches it. Kept in the app's preferences per user, like the Ghost Mode settings;
+ * interaction", another device) reaches it; a topic's goes on with the read position while Telegram counts less than is
+ * left ({@link TopicCount}). Kept in the app's preferences per user, like the Ghost Mode settings;
  * erased on logout ({@link TGHubAccount}).
  *
  * <p>Thread-safe: the dialog list and chat read it on the UI thread, the counters on the storage queue, the badge on
@@ -185,6 +186,14 @@ public final class TGHubSeen {
      * their marks. While they are not loaded, by the real counts when the marks were set. Any thread.
      */
     private static int lessTopics(int account, long dialogId, int realUnread) {
+        final String prefix = dialogId + "_";
+        boolean marked = false;
+        for (String key : marks(account).keySet()) {
+            marked |= key.startsWith(prefix);
+        }
+        if (!marked) {
+            return realUnread; // nothing of it is hidden: as Telegram shows it
+        }
         int seen = 0;
         boolean more = false;
         final ArrayList<TLRPC.TL_forumTopic> topics = MessagesController.getInstance(account).getTopicsController().getTopics(-dialogId);
@@ -197,7 +206,6 @@ public final class TGHubSeen {
                 }
             }
         } else {
-            final String prefix = dialogId + "_";
             for (String key : marks(account).keySet()) {
                 if (key.startsWith(prefix)) {
                     final Integer baseline = baselines[account].get(key);
@@ -205,7 +213,7 @@ public final class TGHubSeen {
                 }
             }
             final Set<Long> left = leftForums[account];
-            more = dialogId < 0 && left != null && left.contains(dialogId);
+            more = dialogId < 0 && left != null && left.contains(dialogId) || uncounted(account).contains(dialogId);
         }
         return LeftUnread.byTopics(realUnread, seen, more);
     }
@@ -239,6 +247,11 @@ public final class TGHubSeen {
             }
         }
         return result;
+    }
+
+    /** {@link #uncounted} for a query on the chats: a condition that is never true where there are none. */
+    public static String uncountedForQuery(int account) {
+        return "(" + android.text.TextUtils.join(",", uncounted(account)) + ")";
     }
 
     /** Whether Telegram still has something unread in the chat while reads are held in it: "Read" reads it, though it may look read. */
@@ -344,12 +357,9 @@ public final class TGHubSeen {
         return controller.isForum(dialogId) || dialogId < 0 && controller.isMonoForumWithManageRights(dialogId);
     }
 
-    /**
-     * For a query on a topic's messages: those that are not read. A message loaded from the server is marked read by the
-     * read position of the whole group, which says nothing about its topic.
-     */
-    public static String unreadInTopic(long dialogId) {
-        return "(read_state IN(0,2) OR mid <= (SELECT inbox_max FROM dialogs WHERE did = " + dialogId + "))";
+    /** The query for the message a topic with a mark opens at ({@link #markForLoad}): the first one after it. */
+    public static String firstInTopic(long dialogId, long topicId, int mark) {
+        return TopicCount.first(dialogId, topicId, mark);
     }
 
     /**
@@ -527,47 +537,57 @@ public final class TGHubSeen {
                 int readMax = 0;
                 int top = 0;
                 int topicUnread = 0;
+                boolean saved = false;
                 if (topicId == 0) {
                     cursor = database.queryFinalized(String.format(Locale.US, "SELECT inbox_max, last_mid FROM dialogs WHERE did = %d", dialogId));
                 } else {
                     cursor = database.queryFinalized(String.format(Locale.US, "SELECT max_read_id, top_message, unread_count FROM topics WHERE did = %d AND topic_id = %d", dialogId, topicId));
                 }
                 if (cursor.next()) {
+                    saved = true;
                     readMax = cursor.intValue(0);
                     top = cursor.intValue(1);
                     topicUnread = topicId == 0 ? 0 : cursor.intValue(2);
                 }
                 cursor.dispose();
                 cursor = null;
-                if (readMax >= mark) {
+                if (topicId != 0) {
+                    if (!saved) { // deleted, or not loaded again yet: nothing to count, and nothing that "Read" could reach
+                        counts[account].put(key, new Counts(-1, 0, 0));
+                        return;
+                    }
+                    final TopicCount topic = TopicCount.of(query -> intQuery(database, query), dialogId, topicId, mark, readMax, top, topicUnread);
+                    if (topic.mark != mark) {
+                        final Integer now = marks(account).get(key);
+                        if (now == null || now != mark) {
+                            return; // the user has seen more meanwhile: it is counted again after this
+                        }
+                        setMark(account, key, topic.mark, 0); // a real read reached it: it goes, or moves on with the read position
+                    }
+                    if (topic.mark == 0) {
+                        counts[account].remove(key);
+                        return;
+                    }
+                    final int mentions = intQuery(database, String.format(Locale.US,
+                        "SELECT COUNT(*) FROM messages_topics WHERE uid = %d AND topic_id = %d AND mid > %d AND mention = 1 AND read_state IN(0,1)", dialogId, topicId, topic.mark));
+                    final int reactions = intQuery(database, String.format(Locale.US,
+                        "SELECT COUNT(*) FROM reaction_mentions_topics WHERE dialog_id = %d AND topic_id = %d AND state = 1 AND message_id > %d", dialogId, topicId, topic.mark));
+                    result = new Counts(topic.unread, mentions, reactions, topic.gap, topic.uncounted);
+                    if (topic.unread >= 0) {
+                        // for lessTopics while the topics are not loaded, also of a mark that came by Sync meanwhile
+                        baselines[account].put(key, Math.max(0, topicUnread - LeftUnread.ofTopic(topic.unread, topic.gap)));
+                    }
+                } else if (readMax >= mark) {
                     setMark(account, key, 0, 0); // a real read reached it
                     counts[account].remove(key);
                     return;
-                }
-                final String table = topicId == 0 ? "messages_v2" : "messages_topics";
-                final String where = topicId == 0 ? String.format(Locale.US, "uid = %d", dialogId) : String.format(Locale.US, "uid = %d AND topic_id = %d", dialogId, topicId);
-                boolean known = true;
-                if (top > mark) {
-                    known = intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM %s WHERE %s AND mid = %d", table, where, top)) > 0;
-                }
-                // (0 or 1, the newest one) is the gap of a topic that was never opened, (1, 1) is none
-                final boolean gap = topicId != 0 && top > mark && intQuery(database, String.format(Locale.US,
-                    "SELECT COUNT(*) FROM messages_holes_topics WHERE %s AND end > %d AND start < %d", where, mark + 1, top)) > 0;
-                if (!known && !gap) {
+                } else if (top > mark && intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM messages_v2 WHERE uid = %d AND mid = %d", dialogId, top)) == 0) {
                     result = new Counts(-1, 0, 0); // the newest messages are not on the phone: the real count
                 } else {
-                    final int unread = intQuery(database, String.format(Locale.US,
-                        "SELECT COUNT(*) FROM %s WHERE %s AND mid > %d AND out = 0 AND %s", table, where, mark, topicId == 0 ? "read_state IN(0,2)" : unreadInTopic(dialogId)));
-                    final int mentions = intQuery(database, String.format(Locale.US,
-                        "SELECT COUNT(*) FROM %s WHERE %s AND mid > %d AND mention = 1 AND read_state IN(0,1)", table, where, mark));
-                    final int reactions = topicId == 0
-                        ? intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM reaction_mentions WHERE dialog_id = %d AND state = 1 AND message_id > %d", dialogId, mark))
-                        : intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM reaction_mentions_topics WHERE dialog_id = %d AND topic_id = %d AND state = 1 AND message_id > %d", dialogId, topicId, mark));
-                    result = new Counts(unread, mentions, reactions, gap, topicId != 0 && topicUnread <= 0 && LeftUnread.ofTopic(unread, gap) > 0);
-                    if (topicId != 0) {
-                        // for lessTopics while the topics are not loaded, also of a mark that came by Sync meanwhile
-                        baselines[account].put(key, Math.max(0, topicUnread - LeftUnread.ofTopic(unread, gap)));
-                    }
+                    result = new Counts(
+                        intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM messages_v2 WHERE uid = %d AND mid > %d AND out = 0 AND read_state IN(0,2)", dialogId, mark)),
+                        intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM messages_v2 WHERE uid = %d AND mid > %d AND mention = 1 AND read_state IN(0,1)", dialogId, mark)),
+                        intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM reaction_mentions WHERE dialog_id = %d AND state = 1 AND message_id > %d", dialogId, mark)));
                 }
             }
             counts[account].put(key, result);
@@ -703,6 +723,25 @@ public final class TGHubSeen {
                     TGHubUnseen.onRead(account, dialogId);
                 }
             });
+        }
+    }
+
+    /**
+     * Messages were saved: when the topics of a chat come anew, their newest messages are saved after the list, and what
+     * was counted with the list did not have them. Storage queue.
+     */
+    public static void onWritten(int account, Collection<TLRPC.Message> messages) {
+        if (marks(account).isEmpty()) {
+            return;
+        }
+        final HashSet<Long> dialogs = new HashSet<>();
+        for (TLRPC.Message message : messages) {
+            dialogs.add(MessageObject.getDialogId(message));
+        }
+        for (String key : marks(account).keySet()) {
+            if (!key.startsWith("c") && key.indexOf('_') > 0 && dialogs.contains(dialogOf(key)) && active(account, dialogOf(key))) {
+                requestCount(account, key);
+            }
         }
     }
 
