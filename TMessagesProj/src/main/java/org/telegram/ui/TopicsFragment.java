@@ -2254,7 +2254,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                     int topicId = iterator.next();
                     TLRPC.TL_forumTopic topic = topicsController.findTopic(chatId, topicId);
                     if (topic != null) {
-                        if (topic.unread_count != 0 || org.telegram.tghub.TGHubUnseen.count(currentAccount, -chatId, topic.id) > 0 /* TGHub */) {
+                        if (topic.unread_count != 0 || org.telegram.tghub.TGHubSeen.unread(currentAccount, -chatId, topic) > 0 /* TGHub */) {
                             unreadCount++;
                         } else {
                             readCount++;

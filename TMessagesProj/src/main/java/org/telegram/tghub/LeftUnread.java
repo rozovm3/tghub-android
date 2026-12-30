@@ -25,9 +25,24 @@ final class LeftUnread {
         return Math.min(real, after);
     }
 
-    /** By the marks of the topics: {@code seen} of the messages are before them. */
-    static int byTopics(int real, int seen) {
-        return real <= 0 ? real : Math.max(0, real - Math.max(0, seen));
+    /**
+     * Of a topic with a mark: the messages {@code after} it, whatever Telegram counts. Its count may stand still where
+     * the topic was never read, or be 0 in a list that came anew. {@code gap}: some messages after the mark are not on
+     * the phone, and nobody knows how many: there is something, so not none.
+     */
+    static int ofTopic(int after, boolean gap) {
+        return gap ? Math.max(1, after) : after;
+    }
+
+    /**
+     * By the marks of the topics: {@code seen} of the messages are before them. {@code more}: a topic is known to have
+     * something left. Then it is not none: the count of the chat may be lower than those of its topics.
+     */
+    static int byTopics(int real, int seen, boolean more) {
+        if (real <= 0) {
+            return more ? 1 : real;
+        }
+        return Math.max(more ? 1 : 0, real - Math.max(0, seen));
     }
 
     /**

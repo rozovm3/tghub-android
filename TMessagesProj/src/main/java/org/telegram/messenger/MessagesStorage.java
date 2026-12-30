@@ -2495,6 +2495,7 @@ public class MessagesStorage extends BaseController {
                 }
             }
             resetAllUnreadCounters(false);
+            org.telegram.tghub.TGHubUnseen.onRead(currentAccount, dialogId); // TGHub: Ghost Mode v1.1, topics came anew
 
         } catch (Exception e) {
             checkSQLException(e);
@@ -10104,7 +10105,7 @@ public class MessagesStorage extends BaseController {
                             cursor.dispose();
                             cursor = null;
                         }
-                        if ((count_unread > 0 || mentions_unread > 0) && dialogId != currentUserId) { // TGHub: Ghost Mode v1.1, where it was left: what was seen is not unread there either
+                        if ((count_unread > 0 || mentions_unread > 0 || threadMessageId != 0) && dialogId != currentUserId) { // TGHub: Ghost Mode v1.1, where it was left: what was seen is not unread there either
                             final int tghubMark = org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialogId, threadMessageId);
                             if (tghubMark > 0 && (threadMessageId != 0 || tghubMark >= min_unread_id)) {
                                 mentions_unread = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialogId, threadMessageId, count_unread, mentions_unread);
@@ -10142,12 +10143,16 @@ public class MessagesStorage extends BaseController {
                                 cursor = null;
                                 queryFromServer = true;
                             }
-                            if (count_unread > 0 && dialogId != currentUserId) { // TGHub: Ghost Mode v1.1, what was seen opens as read
+                            String tghubUnread = "read_state IN(0,2)"; // TGHub
+                            if ((count_unread > 0 || threadMessageId != 0) && dialogId != currentUserId) { // TGHub: Ghost Mode v1.1, what was seen opens as read; a topic may have more than Telegram counts
                                 final int tghubMark = org.telegram.tghub.TGHubSeen.markForLoad(currentAccount, dialogId, threadMessageId);
                                 if (tghubMark > min_unread_id) {
                                     messageMaxId = max_id_query = min_unread_id = tghubMark;
                                     mentions_unread = org.telegram.tghub.TGHubSeen.mentions(currentAccount, dialogId, threadMessageId, count_unread, mentions_unread);
                                     count_unread = Math.max(0, org.telegram.tghub.TGHubSeen.live(currentAccount, dialogId, threadMessageId, count_unread));
+                                    if (threadMessageId != 0) {
+                                        tghubUnread = org.telegram.tghub.TGHubSeen.unreadInTopic(dialogId);
+                                    }
                                 }
                             }
                             if (!queryFromServer) {
@@ -10210,7 +10215,7 @@ public class MessagesStorage extends BaseController {
 
                                 if (containMessage) {
                                     if (threadMessageId != 0) {
-                                        cursor = database.queryFinalized(String.format(Locale.US, "SELECT min(mid) FROM messages_topics WHERE uid = %d AND topic_id = %d AND out = 0 AND read_state IN(0,2) AND mid > %d", dialogId, threadMessageId, max_id_query));
+                                        cursor = database.queryFinalized(String.format(Locale.US, "SELECT min(mid) FROM messages_topics WHERE uid = %d AND topic_id = %d AND out = 0 AND " + tghubUnread /* TGHub */ + " AND mid > %d", dialogId, threadMessageId, max_id_query));
                                     } else {
                                         cursor = database.queryFinalized(String.format(Locale.US, "SELECT min(mid) FROM messages_v2 WHERE uid = %d AND out = 0 AND read_state IN(0,2) AND mid > %d", dialogId, max_id_query));
                                     }

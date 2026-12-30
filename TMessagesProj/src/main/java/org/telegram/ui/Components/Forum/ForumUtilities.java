@@ -298,7 +298,7 @@ public class ForumUtilities {
 
         if (fromMessageId != 0) {
             args.putInt("message_id", fromMessageId);
-        } else if (topic.read_inbox_max_id == 0) {
+        } else if (topic.read_inbox_max_id == 0 && org.telegram.tghub.TGHubSeen.markForLoad(baseFragment.getCurrentAccount(), -chatId, topic.id) == 0 /* TGHub: else after what was seen */) {
             //scroll to first message in topic
             args.putInt("message_id", topic.id);
         }

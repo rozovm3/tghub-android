@@ -137,6 +137,14 @@ public final class TGHubUnseen {
         return count;
     }
 
+    /**
+     * Whether something in the chat is unread that Telegram's own count does not have: unseen copies, or messages of a
+     * topic after the user's mark. Then the menus offer "Read", not "Mark as unread".
+     */
+    public static boolean any(int account, TLRPC.Dialog dialog) {
+        return dialog != null && (count(account, dialog.id, 0) > 0 || dialog.unread_count <= 0 && TGHubSeen.active(account, dialog.id) && TGHubSeen.unread(account, dialog) > 0);
+    }
+
     /** Whether this message is an unseen copy. */
     public static boolean is(int account, long dialogId, int id) {
         final Copies copies = chats[account].get(dialogId);
@@ -231,10 +239,12 @@ public final class TGHubUnseen {
         return chats[account].keySet();
     }
 
-    /** The same for a query on the chats: a condition that is never true where there are none. */
+    /** The same for a query on the chats, with those that have unseen messages Telegram does not count: a condition that is never true where there are none. */
     public static String chatsForQuery(int account) {
         final StringBuilder list = new StringBuilder();
-        for (Long dialogId : chats[account].keySet()) {
+        final HashSet<Long> all = new HashSet<>(chats[account].keySet());
+        all.addAll(TGHubSeen.uncounted(account));
+        for (Long dialogId : all) {
             list.append(list.length() == 0 ? "" : ",").append(dialogId.longValue());
         }
         return "(" + list + ")";
@@ -258,6 +268,7 @@ public final class TGHubUnseen {
                 unread.put(chat.getKey(), 1);
             }
         }
+        TGHubSeen.addForums(account, unread);
     }
 
     /** Whether a topic of this forum has some. */
@@ -392,17 +403,13 @@ public final class TGHubUnseen {
         if (dialog == null || count(account, dialog.id, 0) == 0) {
             return false;
         }
-        seeAll(account, dialog.id, 0);
-        if (dialog.unread_count > 0 || dialog.unread_mark || dialog.unread_mentions_count > 0) {
-            return false;
-        }
+        boolean more = dialog.unread_count > 0 || dialog.unread_mark || dialog.unread_mentions_count > 0;
         final ArrayList<TLRPC.TL_forumTopic> topics = hasTopics(account, dialog.id) ? MessagesController.getInstance(account).getTopicsController().getTopics(-dialog.id) : null;
-        for (int i = 0; topics != null && i < topics.size(); i++) {
-            if (topics.get(i).unread_count > 0 || topics.get(i).unread_mentions_count > 0) {
-                return false;
-            }
+        for (int i = 0; topics != null && i < topics.size() && !more; i++) {
+            more = hasMore(account, dialog.id, topics.get(i));
         }
-        return true;
+        seeAll(account, dialog.id, 0);
+        return !more;
     }
 
     /** The same for a topic. */
@@ -411,8 +418,14 @@ public final class TGHubUnseen {
         if (count(account, dialogId, topicId) == 0) {
             return false;
         }
+        final boolean more = hasMore(account, dialogId, topic);
         seeAll(account, dialogId, topicId);
-        return topic.unread_count <= 0 && topic.unread_mentions_count <= 0;
+        return !more;
+    }
+
+    /** Whether the topic has anything unread but copies, by Telegram's counts or by the user's mark. */
+    private static boolean hasMore(int account, long dialogId, TLRPC.TL_forumTopic topic) {
+        return topic.unread_count > 0 || topic.unread_mentions_count > 0 || TGHubSeen.live(account, dialogId, TGHubSeen.topicId(account, dialogId, topic), topic.unread_count) > 0;
     }
 
     /** "Прочитать все" in a folder of the chats list (-1: everywhere). Storage queue. */
@@ -538,6 +551,7 @@ public final class TGHubUnseen {
 
     /** Hook where a real read is saved, or a topic goes ({@code MessagesStorage}). */
     public static void onRead(int account, long dialogId) {
+        TGHubSeen.onRead(account, dialogId);
         if (chats[account].containsKey(dialogId)) {
             settle(account, dialogId);
         }

@@ -3961,7 +3961,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         backgroundColor = Theme.getColor(Theme.key_dialogSwipeRemove, resourcesProvider);
                         translationDrawable = Theme.dialogs_swipeDeleteDrawable;
                     } else if (SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_READ) {
-                        if (unreadCount > 0 || markUnread) {
+                        if (unreadCount > 0 || markUnread || org.telegram.tghub.TGHubSeen.readable(currentAccount, currentDialogId) /* TGHub: seen in Ghost Mode, the swipe reads it */) {
                             swipeMessage = getString(swipeMessageStringId = R.string.SwipeMarkAsRead);
                             translationDrawable = Theme.dialogs_swipeReadDrawable;
                         } else {

@@ -1354,7 +1354,7 @@ public class MessagesController extends BaseController implements NotificationCe
             final UnreadCounts counts = getCommunityUnreadCount(-d.id);
             return counts.unreadCount > 0 || counts.mentionCount > 0;
         }
-        if (org.telegram.tghub.TGHubUnseen.count(currentAccount, d.id, 0) > 0) { // TGHub: deleted before it was seen
+        if (org.telegram.tghub.TGHubUnseen.any(currentAccount, d)) { // TGHub: deleted before it was seen, or after the mark of a topic
             return true;
         }
         final TLRPC.Chat chat = d.id < 0 ? getChat(-d.id) : null;

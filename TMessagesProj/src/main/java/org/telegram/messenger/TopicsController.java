@@ -769,15 +769,16 @@ public class TopicsController extends BaseController {
             for (int i = 0; i < topics.size(); i++) {
                 TLRPC.TL_forumTopic topic = topics.get(i);
                 org.telegram.tghub.TGHubUnseen.addTopic(currentAccount, -chatId, topic, countsTmp); // TGHub: deleted before it was seen
-                if (org.telegram.tghub.TGHubSeen.hidesAll(currentAccount, -chatId, org.telegram.tghub.TGHubSeen.topicId(currentAccount, -chatId, topic), topic.unread_count)) { // TGHub: Ghost Mode v1.1, seen topic
+                final int tghubUnread = org.telegram.tghub.TGHubSeen.live(currentAccount, -chatId, org.telegram.tghub.TGHubSeen.topicId(currentAccount, -chatId, topic), topic.unread_count); // TGHub: Ghost Mode v1.1
+                if (tghubUnread == 0 && topic.unread_count > 0) { // TGHub: seen topic
                     countsTmp[4] += topic.unread_poll_votes_count;
                     continue;
                 }
-                countsTmp[0] += topic.unread_count > 0 ? 1 : 0;
+                countsTmp[0] += tghubUnread > 0 ? 1 : 0; // TGHub
                 countsTmp[1] += topic.unread_mentions_count > 0 ? 1 : 0;
                 countsTmp[2] += topic.unread_reactions_count > 0 ? 1 : 0;
                 if (!getMessagesController().isDialogMuted(-chatId, topic.id)) {
-                    countsTmp[3] += topic.unread_count;
+                    countsTmp[3] += tghubUnread; // TGHub
                 }
                 countsTmp[4] += topic.unread_poll_votes_count;
 
