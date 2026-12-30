@@ -43,8 +43,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * what the user has seen, per chat, forum topic and comments thread; a secret chat, which reads by date, keeps the
  * date. It only grows. Shown then: the incoming unread messages after the mark, and the mentions and reactions there,
  * counted in the account's database (storage queue) and kept here; never more than the real counts, but of a topic,
- * whose real count may lack some. A chat whose newest message is not in the database shows its real count, a topic with a
- * gap after the mark at least 1. The mark goes once a real read ("Read", "Read on
+ * whose real count may lack some. A chat whose newest message is not in the database, or with a gap after the mark
+ * ({@link ChatCount}), goes by its real count, a topic with a gap after the mark shows at least 1. The mark goes once a real read ("Read", "Read on
  * interaction", another device) reaches it; a topic's goes on with the read position while Telegram counts less than is
  * left ({@link TopicCount}). Kept in the app's preferences per user, like the Ghost Mode settings;
  * erased on logout ({@link TGHubAccount}).
@@ -65,7 +65,7 @@ public final class TGHubSeen {
         final int unread;
         final int mentions;
         final int reactions;
-        /** A topic's: messages after the mark are missing on the phone, {@code unread} is the least there can be. */
+        /** Messages after the mark are missing on the phone (not told of a bot's list of all topics), {@code unread} is the least there can be. */
         final boolean gap;
         /** A topic's: it has something unseen, and Telegram counts nothing. Of a bot's list of all topics: it has something, and maybe Telegram counts nothing. */
         final boolean uncounted;
@@ -155,7 +155,8 @@ public final class TGHubSeen {
             return bot ? lessTopics(account, dialogId, realUnread) : realUnread;
         }
         // The messages after the mark may not be on the phone (a full resync, differenceTooLong): then by the real counts
-        final int left = LeftUnread.byMark(realUnread, shown.unread, baselines[account].get(key(dialogId, topicId)));
+        final Integer before = baselines[account].get(key(dialogId, topicId));
+        final int left = shown.gap ? LeftUnread.withGap(realUnread, shown.unread, before) : LeftUnread.byMark(realUnread, shown.unread, before);
         // A bot with topics has its own mark, of the list of all, and those of its topics, also from other devices
         return bot && left > 0
             ? LeftUnread.byBoth(left, lessTopics(account, dialogId, realUnread)) : left;
@@ -550,7 +551,7 @@ public final class TGHubSeen {
     }
 
     private static Integer left(Counts shown) {
-        return shown == null || shown.unread < 0 ? null : (Integer) LeftUnread.ofTopic(shown.unread, shown.gap);
+        return shown == null || shown.unread < 0 || shown.gap ? null : (Integer) shown.unread;
     }
 
     /** Counts what is shown of the chat, or drops its mark once a real read has reached it. Storage queue. */
@@ -622,12 +623,15 @@ public final class TGHubSeen {
                     result = new Counts(-1, 0, 0); // the newest messages are not on the phone: the real count
                 } else {
                     final boolean bot = dialogId > 0 && MessagesStorage.getInstance(account).isForum(dialogId, MessagesStorage.FORUM_TYPE_BOT);
-                    final int unread = bot ? TopicCount.ofAll(query -> intQuery(database, query), dialogId, mark, borders(account, database, dialogId))
-                        : intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM messages_v2 WHERE uid = %d AND mid > %d AND out = 0 AND read_state IN(0,2)", dialogId, mark));
+                    final ChatCount chat = bot ? null : ChatCount.of(query -> intQuery(database, query), dialogId, mark, readMax);
+                    final int unread = bot ? TopicCount.ofAll(query -> intQuery(database, query), dialogId, mark, borders(account, database, dialogId)) : chat.after;
+                    if (chat != null && chat.seen >= 0) {
+                        baselines[account].put(key, chat.seen);
+                    }
                     result = new Counts(unread,
                         intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM messages_v2 WHERE uid = %d AND mid > %d AND mention = 1 AND read_state IN(0,1)", dialogId, mark)),
                         intQuery(database, String.format(Locale.US, "SELECT COUNT(*) FROM reaction_mentions WHERE dialog_id = %d AND state = 1 AND message_id > %d", dialogId, mark)),
-                        false, bot && unread > 0);
+                        chat != null && chat.gap, bot && unread > 0);
                 }
             }
             counts[account].put(key, result);

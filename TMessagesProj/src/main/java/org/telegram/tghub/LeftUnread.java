@@ -26,6 +26,14 @@ final class LeftUnread {
     }
 
     /**
+     * Of a chat where messages after the mark are missing on the phone: Telegram's count without what was seen, {@code before}
+     * (null: not known), and not less than the messages {@code after} the mark that are there.
+     */
+    static int withGap(int real, int after, Integer before) {
+        return Math.max(byMark(real, -1, before), Math.min(real, after));
+    }
+
+    /**
      * Of a topic with a mark: the messages {@code after} it, whatever Telegram counts. Its count may stand still where
      * the topic was never read, or be 0 in a list that came anew. {@code gap}: some messages after the mark are not on
      * the phone, and nobody knows how many: there is something, so not none.

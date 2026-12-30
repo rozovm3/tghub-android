@@ -16,10 +16,10 @@ import java.util.regex.Pattern;
 /** The queries of {@link TopicCount} run on rows in memory, with the read flags Telegram leaves there. */
 public class TopicCountTest {
 
-    private static final long GROUP = -100, TOPIC = 7, OTHER = 8;
+    static final long GROUP = -100, TOPIC = 7, OTHER = 8;
 
     /** The tables of messages and {@code messages_holes_topics} of a chat with topics, and the row of one topic. */
-    private static final class Topic implements TopicCount.Rows {
+    static final class Topic implements TopicCount.Rows {
         final List<int[]> messages = new ArrayList<>(); // messages_topics: mid, out, read_state, topic
         final List<int[]> chat = new ArrayList<>(); // messages_v2, the same
         final List<int[]> holes = new ArrayList<>(); // start, end
@@ -107,7 +107,7 @@ public class TopicCountTest {
             final Matcher parts = QUERY.matcher(query);
             assertTrue(query, parts.matches());
             final boolean ofMessages = parts.group(2).equals("messages_topics") || parts.group(2).equals("messages_v2");
-            assertTrue(query, ofMessages || parts.group(2).equals("messages_holes_topics"));
+            assertTrue(query, ofMessages || parts.group(2).equals("messages_holes_topics") || parts.group(2).equals("messages_holes"));
             int count = 0, least = 0, last = 0;
             for (int[] row : !ofMessages ? holes : parts.group(2).equals("messages_v2") ? chat : messages) {
                 boolean fits = among == null || among.contains(row[0]);
