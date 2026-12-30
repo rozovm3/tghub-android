@@ -6184,6 +6184,7 @@ public class NotificationsController extends BaseController implements Notificat
         if (post) {
             getNotificationCenter().postNotificationName(NotificationCenter.notificationsSettingsUpdated);
         }
+        org.telegram.tghub.TGHubSeen.onMuted(currentAccount); // TGHub: Ghost Mode v1.1
         if (DialogObject.isEncryptedDialog(dialogId)) {
             return;
         }

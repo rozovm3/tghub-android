@@ -179,6 +179,84 @@ public class TopicCountTest {
         assertEquals(0, topic.count(199).unread);
     }
 
+    /** A topic seen up to 26, which Telegram has as read up to 25 with nothing unread. */
+    private static Topic seen() {
+        return new Topic(25, 0).come(25, 26);
+    }
+
+    @Test
+    public void messagesThatCameWhileTheAppWasClosed() throws Exception {
+        final Topic all = seen().come(27, 28, 29, 30); // all of them were sent again
+        assertEquals(4, all.shown(26));
+        assertTrue(all.count(26).uncounted);
+        for (int count : new int[]{0, 5}) { // what the list of topics tells
+            final Topic newest = seen(); // only the newest one came, with the list
+            newest.top = 30;
+            newest.reload(count);
+            assertEquals(1, newest.shown(26));
+            assertEquals(count == 0, newest.count(26).uncounted);
+            newest.come(31);
+            assertEquals(2, newest.shown(26));
+
+            final Topic cleared = new Topic(25, count); // the group was too far behind: its topics came anew
+            cleared.top = 30;
+            cleared.holes.add(new int[]{0, 30});
+            assertEquals(1, cleared.shown(26)); // before the newest message is saved
+            cleared.reload(count);
+            assertEquals(1, cleared.shown(26));
+            cleared.come(31);
+            assertEquals(2, cleared.shown(26));
+        }
+    }
+
+    @Test
+    public void theCountOfTelegramComesAndGoes() throws Exception {
+        final Topic topic = seen();
+        assertEquals(26, topic.count(26).mark);
+        assertEquals(0, topic.count(26).unread);
+        topic.come(27);
+        for (int count : new int[]{0, 1, 0}) {
+            topic.reload(count);
+            assertEquals(26, topic.count(26).mark);
+            assertEquals(1, topic.shown(26));
+            assertEquals(27, topic.opensAt(26));
+        }
+    }
+
+    @Test
+    public void twoUnseenWhereTelegramCountsOne() throws Exception {
+        for (int readMax : new int[]{24, 25}) {
+            final Topic topic = new Topic(readMax, 0).come(24, 25, 26); // 26 is not seen, and nothing else is known after a start
+            topic.reload(0);
+            assertEquals(1, topic.shown(25));
+            topic.come(27);
+            topic.real = 1;
+            assertEquals(2, topic.shown(25));
+        }
+    }
+
+    @Test
+    public void theLastCountedMessageWasDeleted() throws Exception {
+        final Topic topic = seen().come(27);
+        topic.reload(1);
+        topic.delete(27); // it had no unread flag: Telegram's count stays
+        topic.top = 26;
+        assertEquals(0, topic.count(26).unread);
+        assertFalse(topic.count(26).uncounted);
+    }
+
+    @Test
+    public void readWithoutAKnownNewestMessage() throws Exception {
+        final Topic topic = seen().come(27);
+        topic.top = 0;
+        assertEquals(1, topic.shown(26));
+        assertEquals(27, topic.number(TopicCount.last(GROUP, TOPIC, topic.top, 27))); // the mark goes there
+        assertEquals(0, topic.count(27).unread);
+        topic.delete(27);
+        topic.top = topic.readMax = 27; // it was deleted and the row still names it: "Read" reaches it
+        assertEquals(0, topic.count(26).mark);
+    }
+
     @Test
     public void myOwnMessagesDoNotCount() throws Exception {
         final Topic topic = new Topic(0, 0).come(10, 11);

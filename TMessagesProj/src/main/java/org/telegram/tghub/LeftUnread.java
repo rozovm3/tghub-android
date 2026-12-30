@@ -52,4 +52,20 @@ final class LeftUnread {
     static int byBoth(int byMark, int byTopics) {
         return Math.min(byMark, byTopics);
     }
+
+    /**
+     * Whether a chat or topic with {@code before} unread messages and now {@code after} may come into a list of unread
+     * chats, or leave it. Null: it has no mark, or nothing is known of it, and Telegram's count is shown.
+     */
+    static boolean turned(Integer before, Integer after) {
+        return before == null || after == null || before > 0 != after > 0;
+    }
+
+    /**
+     * Whether a chat with something unseen is missing in the app badge: Telegram's sum has it by {@code real} (null: not
+     * at all), of which {@code left} are shown.
+     */
+    static boolean missingInBadge(Integer real, int left) {
+        return real == null || real > 0 && left <= 0;
+    }
 }

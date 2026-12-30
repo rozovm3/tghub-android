@@ -1,6 +1,8 @@
 package org.telegram.tghub;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -69,5 +71,23 @@ public class LeftUnreadTest {
         // the bot counts 3, its topic 1 of them; the topic shows all 3 that are after its mark
         assertEquals(3, LeftUnread.byTopics(3, Math.max(0, 1 - 3), true));
         assertEquals(0, LeftUnread.byBoth(LeftUnread.byMark(3, 0, 0), LeftUnread.byTopics(3, 0, true))); // all seen in the list of all
+    }
+
+    @Test
+    public void aListOfUnreadChatsIsSortedWhenOneComesOrGoes() {
+        assertTrue(LeftUnread.turned(0, 1)); // new, Telegram still counts none
+        assertTrue(LeftUnread.turned(3, 0)); // seen
+        assertFalse(LeftUnread.turned(3, 2)); // not at every message that is seen
+        assertFalse(LeftUnread.turned(0, 0));
+        assertTrue(LeftUnread.turned(null, 0)); // it went by Telegram's count until now
+        assertTrue(LeftUnread.turned(1, null));
+    }
+
+    @Test
+    public void theBadgeHasAChatOnce() {
+        assertTrue(LeftUnread.missingInBadge(null, 0)); // Telegram counts nothing in it
+        assertTrue(LeftUnread.missingInBadge(4, 0)); // it was taken off as seen
+        assertFalse(LeftUnread.missingInBadge(4, 1));
+        assertFalse(LeftUnread.missingInBadge(0, 0)); // it is there without a number
     }
 }

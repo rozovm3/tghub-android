@@ -239,11 +239,17 @@ public final class TGHubSeen {
 
     /** The chats with a topic where something is unseen and Telegram counts nothing. Any thread. */
     static Set<Long> uncounted(int account) {
+        return uncounted(account, false);
+    }
+
+    private static Set<Long> uncounted(int account, boolean notMuted) {
         final HashSet<Long> result = new HashSet<>();
         if (!marks(account).isEmpty()) {
             for (Map.Entry<String, Counts> entry : counts[account].entrySet()) {
-                if (entry.getValue().uncounted && active(account, dialogOf(entry.getKey()))) {
-                    result.add(dialogOf(entry.getKey()));
+                final long dialogId = dialogOf(entry.getKey());
+                if (entry.getValue().uncounted && active(account, dialogId)
+                    && !(notMuted && MessagesController.getInstance(account).isDialogMuted(dialogId, topicOf(entry.getKey())))) {
+                    result.add(dialogId);
                 }
             }
         }
@@ -535,9 +541,16 @@ public final class TGHubSeen {
             final Counts after = counts[account].get(key);
             if (after == null ? before != null : !after.same(before)) {
                 changed(account);
+                if (LeftUnread.turned(left(before), left(after))) {
+                    sortUnreadLists(account);
+                }
                 MessagesStorage.getInstance(account).updateWidgets(dialogOf(key));
             }
         });
+    }
+
+    private static Integer left(Counts shown) {
+        return shown == null || shown.unread < 0 ? null : (Integer) LeftUnread.ofTopic(shown.unread, shown.gap);
     }
 
     /** Counts what is shown of the chat, or drops its mark once a real read has reached it. Storage queue. */
@@ -548,9 +561,8 @@ public final class TGHubSeen {
             return;
         }
         final int mark = markValue;
-        final int split = key.indexOf('_');
         final long dialogId = dialogOf(key);
-        final long topicId = split < 0 ? 0 : Long.parseLong(key.substring(split + 1));
+        final long topicId = topicOf(key);
         final SQLiteDatabase database = MessagesStorage.getInstance(account).getDatabase();
         if (database == null) {
             return;
@@ -823,7 +835,7 @@ public final class TGHubSeen {
      * hidden of the chats it counts ({@code pushDialogs}: chat to unread count; forums count as 1 there and stay).
      */
     public static int badge(int account, int total, LongSparseArray<Integer> pushDialogs) {
-        return hideSeen(account, total, pushDialogs) + badgeOfCopies(account, pushDialogs, false);
+        return hideSeen(account, total, pushDialogs) + badgeOfUncounted(account, pushDialogs) + badgeOfCopies(account, pushDialogs, false);
     }
 
     /**
@@ -834,23 +846,49 @@ public final class TGHubSeen {
         int more = 0;
         final MessagesController controller = MessagesController.getInstance(account);
         for (Long dialogId : TGHubUnseen.chats(account)) {
-            if (dialogId < 0) {
-                final TLRPC.Chat chat = controller.getChat(-dialogId);
-                if (ChatObject.isNotInChat(chat) || ChatObject.isCommunity(chat)) {
-                    continue;
-                }
-            }
-            if (!TGHubUnseen.anyUnmuted(account, dialogId)) {
+            if (notInBadge(controller, dialogId) || !TGHubUnseen.anyUnmuted(account, dialogId)) {
                 continue;
             }
             if (countChats || controller.isForum(dialogId)) {
-                final Integer real = pushDialogs.get(dialogId);
-                more += real != null && (real <= 0 || live(account, dialogId, 0, real) > 0) ? 0 : 1; // it is there already
+                more += missingInBadge(account, dialogId, pushDialogs) ? 1 : 0;
             } else {
                 more += TGHubUnseen.count(account, dialogId, 0);
             }
         }
         return more;
+    }
+
+    /**
+     * What the chats with something unseen that Telegram does not count ({@link #uncounted}) add to the badge: one each,
+     * where a topic of theirs is not muted. Not those that {@link #badgeOfCopies} adds.
+     */
+    private static int badgeOfUncounted(int account, LongSparseArray<Integer> pushDialogs) {
+        int more = 0;
+        final MessagesController controller = MessagesController.getInstance(account);
+        for (Long dialogId : uncounted(account, true)) {
+            final boolean left = controller.getChat(-dialogId) != null && notInBadge(controller, dialogId); // at a start the chat may not be loaded yet
+            if (!left && !TGHubUnseen.anyUnmuted(account, dialogId) && missingInBadge(account, dialogId, pushDialogs)) {
+                more++;
+            }
+        }
+        return more;
+    }
+
+    /** A chat or topic was muted or not any more: Telegram's sum does not know of what is added to the badge. Any thread. */
+    public static void onMuted(int account) {
+        if (!uncounted(account).isEmpty() || !TGHubUnseen.chats(account).isEmpty()) {
+            recountLater(account);
+        }
+    }
+
+    private static boolean notInBadge(MessagesController controller, long dialogId) {
+        final TLRPC.Chat chat = dialogId < 0 ? controller.getChat(-dialogId) : null;
+        return dialogId < 0 && (ChatObject.isNotInChat(chat) || ChatObject.isCommunity(chat));
+    }
+
+    private static boolean missingInBadge(int account, long dialogId, LongSparseArray<Integer> pushDialogs) {
+        final Integer real = pushDialogs.get(dialogId);
+        return LeftUnread.missingInBadge(real, real == null ? 0 : live(account, dialogId, 0, real));
     }
 
     private static int hideSeen(int account, int total, LongSparseArray<Integer> pushDialogs) {
@@ -875,7 +913,7 @@ public final class TGHubSeen {
         if (!TGHubGhostRead.holdsAnywhere(account) || marks(account).isEmpty()) {
             return pushDialogs.size() + badgeOfCopies(account, pushDialogs, true);
         }
-        int chats = badgeOfCopies(account, pushDialogs, true);
+        int chats = badgeOfUncounted(account, pushDialogs) + badgeOfCopies(account, pushDialogs, true);
         for (int i = 0; i < pushDialogs.size(); i++) {
             final Integer count = pushDialogs.valueAt(i);
             if (count == null || count <= 0 || live(account, pushDialogs.keyAt(i), 0, count) > 0) {
@@ -1028,6 +1066,7 @@ public final class TGHubSeen {
                 count(account, key);
             }
             changed(account);
+            sortUnreadLists(account);
         });
     }
 
@@ -1042,13 +1081,28 @@ public final class TGHubSeen {
             for (Long dialogId : dialogs) {
                 storage.updateWidgets(dialogId);
             }
+            sortUnreadLists(account);
+        });
+    }
+
+    /** The lists of unread chats are on their way to be sorted (UI thread). */
+    private static final boolean[] sorting = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
+
+    /** What is shown as unread changed, and Telegram's counts did not: a chat comes into a list that hides read chats, or leaves it. Once for many changes. */
+    private static void sortUnreadLists(int account) {
+        AndroidUtilities.runOnUIThread(() -> {
+            if (sorting[account]) {
+                return;
+            }
+            sorting[account] = true;
             AndroidUtilities.runOnUIThread(() -> {
+                sorting[account] = false;
                 final MessagesController controller = MessagesController.getInstance(account);
-                if (controller.dialogsListsHideRead()) { // the chat comes into such a list, or leaves it
+                if (controller.dialogsListsHideRead()) {
                     controller.sortDialogs(null);
                     NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.dialogsNeedReload);
                 }
-            });
+            }, 100);
         });
     }
 
@@ -1122,6 +1176,12 @@ public final class TGHubSeen {
     private static long dialogOf(String key) {
         final int split = key.indexOf('_');
         return key.startsWith("c") ? 0 : Long.parseLong(split < 0 ? key : key.substring(0, split));
+    }
+
+    /** The topic of such a key, 0: the chat itself. Not for a comments thread's. */
+    private static long topicOf(String key) {
+        final int split = key.indexOf('_');
+        return split < 0 ? 0 : Long.parseLong(key.substring(split + 1));
     }
 
     private static String commentsKey(long postDialogId, int postId) {
